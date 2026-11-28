@@ -7,7 +7,7 @@ from PIL import Image
 here=Path(__file__).resolve().parent
 game=here.parents[1]
 bp=Path.home()/'Documents/Playground/Biplanes'
-sky=game.parents[1]/'borodino/game/nestor/lab/sky'
+sky=here/'sky-source'
 def encode(data): return base64.b64encode(data).decode()
 def compact(file):
     buf=file.read_bytes()
