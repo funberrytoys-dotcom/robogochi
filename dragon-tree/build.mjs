@@ -24,7 +24,8 @@ if(process.argv.includes('--pages')){
   const pages=path.join(root,'..','docs','dragons');
   fs.cpSync(path.join(root,'island'),path.join(pages,'island'),{recursive:true});
   fs.cpSync(path.join(root,'kochkar'),path.join(pages,'kochkar'),{recursive:true});
-  const code=['index.html','style.css','grove.css','activities.css','branches.js','branches.css','habitat.js','depth.js','depth.css','waterfalls.js','valley-scene.js','heart.js','heart.css','flight.js','flight.css','portrait.css','wildlife.js','assets/audio-soft/CREDITS.txt','icons.js','state.js','audio.js','activities.js','qr.js','game.js','vendor/jsQR.js','vendor/jsQR-LICENSE.txt','assets/fonts/OFL.txt'];
+  fs.copyFileSync(path.join(root,'kochkar-entry.html'),path.join(pages,'index.html'));
+  const code=['style.css','grove.css','activities.css','branches.js','branches.css','habitat.js','depth.js','depth.css','waterfalls.js','valley-scene.js','heart.js','heart.css','flight.js','flight.css','portrait.css','wildlife.js','assets/audio-soft/CREDITS.txt','icons.js','state.js','audio.js','activities.js','qr.js','game.js','vendor/jsQR.js','vendor/jsQR-LICENSE.txt','assets/fonts/OFL.txt'];
   const worldCode=['tree-skins.js','living-wood.js','heartwood-rig.js','resident-motion.js','grove-forage.js','grove-forage.css','listik-passage.js','listik-visit.js','art-notes/listik-motion/takeoff/glide-rig.js','art-notes/listik-motion/takeoff/rig-renderer.js','world.css','world-fog.js','world-camera.js','dragon-stage.js','grove-hud.css','grove-icons.js'];
   for(const file of [...code,...worldCode,...Object.keys(files)]){
     const target=path.join(pages,file);
