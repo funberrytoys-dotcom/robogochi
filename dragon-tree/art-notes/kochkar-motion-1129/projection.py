@@ -5,7 +5,7 @@ from PIL import Image
 from numba import njit
 from scipy.spatial.transform import Rotation
 D=Path(__file__).resolve().parent
-F=Path.home()/'Downloads/tripo_convert_bddad6ed-a1a1-4eef-b8d3-8203fc59ee92.glb'
+F=D/'Kochkar-original.glb'
 b=F.read_bytes(); k=struct.unpack_from('<I',b,12)[0]; g=json.loads(b[20:20+k]); blob=b[k+28:]
 def attr(i):
  a=g['accessors'][i];v=g['bufferViews'][a['bufferView']]; dim={'VEC2':2,'VEC3':3,'VEC4':4,'SCALAR':1,'MAT4':16}[a['type']]; dt={5126:'<f4',5123:'<u2',5125:'<u4',5121:'u1'}[a['componentType']]
