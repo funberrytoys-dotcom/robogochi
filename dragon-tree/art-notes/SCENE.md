@@ -1,0 +1,19 @@
+# Древо. Слои и задания художнику
+
+Оригинальные игровые иллюстрации созданы встроенным ImageGen. Лес, древо, передний план и яйцо рендерились отдельно. Для живой сцены крона, ствол и бортик гнезда разделены на прозрачные слои. Родительская иллюстрация древа используется также на занятиях.
+
+## forest
+
+Wide landscape 3:2 video game background plate, richly hand-painted children's storybook matte painting of a dreamy enchanted woodland at blue hour, celadon, teal, indigo and lilac landscape layers. Absolutely no central tree, no foreground hero object: distant layered forested hills, drifting lavender mist in a glade, softly radiant fading apricot horizon at center, silhouette of fir trees and small round deciduous trees at left and right edges, delicate stars above, dreamy gouache and visible painterly brushstrokes, elegant simplified organic shape language and broad clear masses of value, calm, whimsical magical sanctuary, no lettering characters buildings UI borders. Sky in upper 55% with enough visual space for a separate huge tree to overlay at runtime. Beautiful full-bleed game art.
+
+## tree
+
+Transparent background, isolated full ancient magical tree habitat sprite, landscape 3:2. Large majestic gnarled OLD OAK WITH A BROAD ASYMMETRIC LAYERED CROWN, centered composition from roots to canopy with full silhouette included, richly hand-painted premium cozy storybook game background asset, stylized gouache, hand-hewn forms, deep cool teal leaves with jade edge light and hints of golden rose flowers, bark violet warm umber edged by amber dusk, lovely warm-glowing small round hollow doorway at base to right, tiny hanging glass amber lanterns, three beautiful thick widely branching flat mossy perches on three levels for magical pets. A large distinct nest hollow made of moss on the central low branch in FRONT of the trunk, projecting toward viewer centered at 50% x and about 70% y, broad enough for a dragon to stand later. Crown frames open gaps. Luminous mushrooms, some ferns at roots. Organic elegance, individually readable big curved branches; legs/root flares grounded on narrow ellipse of mossy earth. No background scenery, transparent in all gaps around the tree. No creatures, no eggs, no text, no UI, no icons. Game production environment sprite.
+
+## egg
+
+Transparent background, isolated single magical dragon egg inventory sprite, perfectly centered 1:1 composition entire object with small blank margins. Premium collectible toy stylized 3D storybook render. An egg with a charming stout pear shape and tapered top, soft seafoam celadon and aqua dragon scales overlapping like sculpted leaves, tiny delicate golden flecks and a few amber crescent speckles, transitioning into luminous golden ivory belly, single tiny lilac curled dragon horn bud, gentle soft purple ambient shadows, warm softbox upper-left highlights, adorable intriguing and beautifully tangible. Egg all intact. No ground, no cast shadow, no background, no base, no nest, no wings no face no letters.
+
+## foreground
+
+Transparent background ultra wide 3:2 landscape stage foreground overlay for a nighttime enchanted forest diorama. All artwork ONLY in bottom left and bottom right corners and immediate sides, central 72% is completely transparent and EMPTY. Left corner large curved round-leaf sprigs, layered fern and violet bellflower, right corner mossy stone and little luminous honey amber mushrooms and delicate grass, side framing natural silhouettes in deep midnight petrol blue, elegant individually readable shapes with jade, lilac and amber highlights. Original children's storybook painted gouache fantasy game asset, polished whimsical forest, warm rim lighting, no characters, text, interface, no horizontal ground, canopy, tree or background, low profile details extend only to one third of canvas height.

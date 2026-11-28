@@ -1,0 +1,79 @@
+#world{
+  inset:0 auto auto 0;
+  transform:var(--world-transform,none);
+  transition:transform .72s cubic-bezier(.22,.78,.25,1),width .72s cubic-bezier(.22,.78,.25,1),height .72s cubic-bezier(.22,.78,.25,1);
+  filter:none;
+}
+#habitat[data-gesture] #world,#habitat[data-gesture] .depth-plane{transition:none}
+#habitat{touch-action:none;background:#332540}
+#near-plane{transform:none}
+.root-floor{position:absolute;pointer-events:none;left:-190%;right:-190%;top:96%;height:180%;background:linear-gradient(#526953,#294e4b 11%,#233d42 43%,#172d38);border-radius:50% 47% 0 0 / 2% 2% 0 0}
+.skinned-wood .root-floor{visibility:hidden}
+#island-homes{position:absolute;inset:0;pointer-events:none}
+.island-home{position:absolute;transform:translate(-50%,-21%);filter:saturate(.83) brightness(.94) sepia(.12);border:0;padding:0;background:none;pointer-events:auto}
+.island-home:disabled{pointer-events:none;opacity:1}
+.island-home img{display:block;width:100%;height:auto;pointer-events:none}
+#elder-rig,.nursery-nest,.root-woods{position:absolute;display:block;pointer-events:none}
+#elder-rig{inset:0;width:100%;height:100%;overflow:visible}
+.nursery-nest{left:23.45%;top:60.04%;width:4.9%;height:auto}
+.nest-front{z-index:3}
+.root-woods{height:auto;opacity:.87}
+[data-stem]{animation:branch-wind 4.7s ease-in-out var(--phase) infinite alternate;transform-origin:0 0}
+[data-stem=sprig]{animation-duration:3.8s}
+@keyframes branch-wind{from{transform:rotate(-4deg)}to{transform:rotate(5.5deg)}}
+@media(prefers-reduced-motion:reduce){[data-stem]{animation:none}}
+#world .bark-shade{display:none}
+#tree-heart{left:48.9%;top:43.75%;width:14%;transform:translate(-50%,-50%);z-index:2}
+#tree-heart img{filter:none}
+.heart-aura{inset:-27% -71%;background:radial-gradient(ellipse,#ffeb9d75 0%,#ffab6141 34%,#ff7b4816 55%,transparent 73%)}
+#heart-veins{transform:translate(-2%,2%);opacity:.55}
+#world #hero.egg,#world .fx-shell{width:2.4%}
+#world #hero.baby{width:2.7%}
+#world #hero.teen{width:4.2%}
+#world #hero.adult{width:6.3%}
+#world #hero.egg,#world .fx-shell{width:2.2%}
+#world #hero.baby:not([data-island-home]){width:2.8%}
+#world #hero.teen:not([data-island-home]){width:4.1%}
+#world #hero.adult:not([data-island-home]){width:6.8%}
+.perch-stop{width:24px;height:24px;padding:4px;border-width:1px}
+.decor-lantern{left:27.5%;top:54.7%;width:1.4%;height:1.9%}
+.decor-blossoms{left:5%;top:59%;width:10%;height:6%}
+.decor-mushrooms{left:28%;top:58%;width:8%;height:5%}
+#shrouds{mask-image:none}
+#world #hero[data-dragon-reaction] #hero-img{animation:none;transform:var(--reaction-transform,none);transform-origin:50% 86%}
+.dragon-lifted :is(#hero-img,.hero-halo){visibility:hidden}
+.dragon-stage-lift{position:absolute;height:auto;pointer-events:none;z-index:10;transform:translate(-50%,-30%);filter:drop-shadow(0 10px 8px #1a102c55)}
+.dragon-stage-lift[hidden]{display:none}
+#habitat[data-view=valley] .world-fog{opacity:.82}
+.world-fog{display:block;width:100%;height:100%;pointer-events:none}
+.depth-plane.middle img{filter:saturate(.88) brightness(.75) hue-rotate(12deg);opacity:.70}
+.forest-light{opacity:.47;mix-blend-mode:screen}
+.foreground{opacity:.42}
+.vignette{background:radial-gradient(ellipse at 48% 50%,transparent 42%,#271e3c42 90%),linear-gradient(0deg,#192a3eea,transparent 23%,transparent 87%,#291e3e65)}
+@media(prefers-reduced-motion:reduce){#world,.depth-plane{transition:none}}
+
+#habitat,#habitat *{user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+#habitat img{-webkit-user-drag:none}
+.island-home:focus:not(:focus-visible){outline:none}
+.island-home:focus-visible{outline:none}.island-home:focus-visible img{filter:drop-shadow(0 0 3px #ffe4ae)}
+.wood-skin{position:absolute;display:block;pointer-events:none}
+.nursery-fallback{position:absolute;pointer-events:none;left:21.19%;top:58.2%;width:14.26%}
+.skinned-wood :is(#elder-rig,.nursery-fallback){visibility:hidden}
+#game .foreground,.depth-plane.middle{display:none}
+.depth-plane.far{background:linear-gradient(#94c7d4,#7dc3bd 60%,#427e7c)}
+.nursery-nest{top:60.03%;width:4.65%;left:23.575%}
+#world #hero.baby:not([data-island-home]){width:2.95%}
+#world #hero.baby #hero-img{filter:drop-shadow(0 1px 1px #26484160)}
+#world #hero:not(.egg) .hero-halo{inset:88% 12% -4%;background:radial-gradient(ellipse,#34493c99,transparent 70%);opacity:.65}
+#tree-heart{width:9.2%;aspect-ratio:100/160;--beat:.56}
+#tree-heart img{transform:scale(calc(.91 + var(--beat)*.115));filter:brightness(calc(.94 + var(--beat)*.35))}
+#tree-heart .heart-aura{inset:-49% -77%;background:radial-gradient(ellipse,#ffe9aa80 5%,#d4e9ba50 27%,#e7a79022 49%,transparent 72%);animation:none;opacity:calc(.22 + var(--beat)*.62);transform:scale(calc(.79 + var(--beat)*.27))}
+#tree-heart .heart-fire{inset:33% 33% 27%;width:auto;height:auto;animation:none;opacity:var(--beat);background:radial-gradient(ellipse,#fffce5a6,transparent 71%)}
+#heart-veins{opacity:.34}
+#habitat[data-light=night] :is(.nursery-nest,.root-woods,.nursery-fallback){filter:brightness(.71) saturate(.85) hue-rotate(12deg)}
+#habitat[data-view=near] .forest-light{opacity:.21}
+
+#game.heart-awake #heart-veins{opacity:.93}
+#game.heart-awake .sap-lit{stroke:#ffefba;stroke-width:1.7;stroke-dasharray:17 95;animation:wood-current 1.32s cubic-bezier(.21,.61,.22,1) both;animation-delay:calc(var(--stream-order)*.038s)!important}
+@keyframes wood-current{0%{opacity:0;stroke-dashoffset:17}12%{opacity:1}78%{opacity:.92}100%{opacity:0;stroke-dashoffset:-110}}
+@media(prefers-reduced-motion:reduce){#game.heart-awake .sap-lit{animation:none;opacity:.62}}

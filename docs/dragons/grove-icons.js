@@ -71,6 +71,11 @@
       const island=document.createElement('a');island.className='gh-link';island.href='island/';
       island.innerHTML=icon('leaf')+'<span>Остров Листика</span>';more.querySelector('.gh-pop').append(island);
     }
+    if (!window.GROVE_FILES) {
+      const perch=document.createElement('a');
+      perch.className='gh-link';perch.href='kochkar/index.html';
+      perch.innerHTML=icon('purr')+'<span>Остров Кочкаря</span>';more.querySelector('.gh-pop').append(perch);
+    }
     more.querySelector('.gh-pop').append(audio);
     disclose(more);
     // The actual audio node stays mounted. Its existing click handler and live

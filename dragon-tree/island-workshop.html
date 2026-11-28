@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Древо драконов · Конструктор острова</title>
+<style>
+  *{box-sizing:border-box}body{margin:0;background:#142734;color:#eef3e7;font:16px system-ui}
+  main{max-width:1000px;margin:auto;padding:18px}
+  h1{font:normal 30px Georgia;margin:0 0 12px}
+  a{color:#cfedcb}canvas{display:block;width:100%;height:min(56svh,500px);border-radius:10px;touch-action:none;cursor:grab}
+  canvas[data-dragging]{cursor:grabbing}
+  form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;margin:14px 0}
+  label{display:grid;gap:5px;font-size:14px}select,button{font:inherit;padding:7px 10px;border:1px solid #647e8b;border-radius:7px}
+  select{min-width:0;color:#eef3e7;background:#213b49}
+  button{background:#d8edc6;color:#21382d;cursor:pointer}
+  footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+  output{font-size:14px;color:#b9c9d3} .wide{grid-column:1/-1}
+</style>
+<main>
+  <h1>Парящий остров</h1>
+  <canvas id="island-view" aria-label="3D-остров. Перетащите, чтобы осмотреть его с другой стороны."></canvas>
+  <form id="island-form">
+    <label>Основание<select name="base"></select></label>
+    <label>Пристыкованный модуль<select name="module"></select></label>
+    <label>Основание · биом<select name="climate"></select></label>
+    <label>Модуль · биом<select name="satellite"></select></label>
+    <label class="wide">Поворот модуля<input name="turn" type="range" min="0" max="360" step="1" value="53"></label>
+  </form>
+  <footer><output id="island-status"></output><button type="button" id="island-download">Скачать OBJ</button><a href="valley-preview.html">К долине</a></footer>
+</main>
+<script>
+  const form=document.querySelector('#island-form');
+  const shapes={disc:'Пятак',bar:'Брус',wedge:'Клин',lobes:'Доли',crescent:'Дуга',ring:'Кольцо'};
+  const climates={forest:'Лесной',crystal:'Кристальный',snow:'Снежный'};
+  for(const name of ['base','module','climate','satellite']) {
+    const choices=name==='base'||name==='module'?shapes:climates;
+    for(const [value,label] of Object.entries(choices))form.elements[name].add(new Option(label,value));
+  }
+  form.elements.base.value='lobes';
+  form.elements.module.value='wedge';
+  form.elements.satellite.value='crystal';
+</script>
+<script src="island-kit.js"></script>
+</html>

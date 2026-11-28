@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Древо драконов · Живая долина</title>
+<style>
+  *{box-sizing:border-box}body{margin:0;background:#101e2c;color:#edf2e8;font:15px system-ui}
+  main{width:min(100%,590px);min-height:100svh;margin:auto;display:grid;grid-template-rows:1fr auto}
+  canvas{display:block;width:100%;height:calc(100svh - 125px);touch-action:none;background:#223f58 url("assets/depth/valley.webp") center/100% 100%}
+  footer{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;padding:12px 16px}
+  fieldset{padding:0;margin:0;border:0;display:flex;gap:4px}legend{font-size:12px;color:#b5c7cb;margin-bottom:4px}
+  button{font:inherit;color:inherit;background:#233748;border:1px solid #58717e;border-radius:8px;padding:7px 10px;cursor:pointer}
+  button[aria-pressed="true"]{background:#d8edc6;border-color:#d8edc6;color:#1d392f}output:empty{display:none}
+  a{color:#dcf1c9}
+</style>
+<main>
+  <canvas aria-label="Живая долина с драконами и водопадами"></canvas>
+  <footer>
+    <fieldset data-setting="light"><legend>Время суток</legend><button data-value="0" aria-pressed="true">День</button><button data-value=".5" aria-pressed="false">Закат</button><button data-value="1" aria-pressed="false">Ночь</button></fieldset>
+    <fieldset data-setting="weather"><legend>Погода</legend><button data-value="0" aria-pressed="true">Ясно</button><button data-value="1" aria-pressed="false">Дождь</button></fieldset>
+    <button id="shuffle" type="button">Сменить острова</button>
+    <a href="island-workshop.html">Собрать 3D-остров</a>
+    <output role="status"></output>
+  </footer>
+</main>
+<script src="waterfalls.js"></script><script src="valley-scene.js"></script>
+<script>
+  GroveValley.mount(document.querySelector('canvas'),{preview:true}).then(scene=>{
+    document.getElementById('shuffle').onclick=scene.cycleIslands;
+    const fields=[...document.querySelectorAll('fieldset')];
+    for(const field of fields)field.addEventListener('click',event=>{
+      const chosen=event.target.closest('button');
+      if(!chosen)return;
+      for(const button of field.querySelectorAll('button'))button.setAttribute('aria-pressed',button===chosen);
+      scene.setAtmosphere(...fields.map(group=>Number(group.querySelector('[aria-pressed="true"]').dataset.value)));
+    });
+  }).catch(()=>{document.querySelector('output').value='Для интерактивной долины нужен WebGL.';});
+</script>
+</html>

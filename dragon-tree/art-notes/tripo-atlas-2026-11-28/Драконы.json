@@ -1,0 +1,155 @@
+{
+  "stages": [
+    "Малыш",
+    "Подросток",
+    "Зрелый дракон",
+    "Высший дракон"
+  ],
+  "species": [
+    {
+      "id": "leaf",
+      "name": "Листик",
+      "family": "Цветущий",
+      "origin": "В игре",
+      "body": "4 true walking feet, four independently rooted petal wings (two on EACH side, visibly separated at base and unequal lengths), green leaf mane, golden eyes, contrasting salmon bud at tail and cheek fins, ivory abdomen. The approved game art is the primary guide.",
+      "steps": [
+        "already",
+        "Slim spring adolescent with tall leaf ears, nimble long legs, two short coral horn buds, swept divided leaf blades and a tight salmon rosebud.",
+        "Canopy warden with a pronounced arched neck, bifurcating golden twig horns with two closed buds, layered green chest armor and semi-open flower tail. Shieldlike forewing leaves plus smaller rear wing pair.",
+        "Majestic woodland sovereign. Long athletic quadruped with long raised ivory plated neck, muscular limbs, huge green-and-salmon veined sails plus smaller second pair, branching golden antlers bearing pink buds and large fully open flower tail. Capture the grand adult in reference."
+      ]
+    },
+    {
+      "id": "ember",
+      "name": "Искорка",
+      "family": "Огненный",
+      "origin": "В игре",
+      "body": "Four feet, TWO separate swept dagger shaped flame wings; red coal ridges, orange iris, apricot ventral plates, flame-blade tail tip. No actual fire effects.",
+      "steps": [
+        "Copper orange hatchling, short two turquoise nubs, round soot-dark nose, apricot belly. Wing roots jade blue and coral flame tips; one coal-red spine.",
+        "Rust foxlike adolescent. Charcoal creeping from crown to spine, copper horns swept back, 3 blade crest, small sickle wings.",
+        "Powerful charcoal prowler with burnt orange shoulder tufts, sturdy haunches, vermilion blade collar and broad red-black wings.",
+        "Obsidian fire monarch: heavy low chest, dramatic mane of scarlet and orange blade-shaped scales, long split crown horns, immense tapering swept red sails, tail like a blacksmith's flame. Dominant charcoal."
+      ]
+    },
+    {
+      "id": "dew",
+      "name": "Капля",
+      "family": "Росистый",
+      "origin": "В игре",
+      "body": "Amphibious river dragon. Four webbed feet, TWO translucent solid aqua fin-wings, peach gill fans, a teardrop tail fin and droplet on brow, marine blue-green eyes.",
+      "steps": [
+        "Powder blue tadpole-like baby dragon with cobalt horns, tiny rounded heel fins, tiny peach gills, oversized expressive eyes, four short feet.",
+        "Turquoise reed-runner with longer sinuous neck, angular coral gill fringes, trailing fin ridges and longer webbed feet.",
+        "Lagoon diver, pearl turquoise with peach gill rosette, long hydrodynamic body, blade-like wing fins and muscular oar tail.",
+        "High estuary leviathan, long raised neck and flowing streamlined body, elaborate tiered peach/aqua gill crown, single dorsal sail, broad pearl-aqua fin wings and broad forked flowing tail fin; four strong amphibian legs."
+      ]
+    },
+    {
+      "id": "moon",
+      "name": "Слива",
+      "family": "Лунный",
+      "origin": "В игре",
+      "body": "Moon dragon with 4 feet, 2 featherlike purple wings, blueberry eyes, gold crescent horns, cream throat and a single upward-curled gold crescent at tip of tail. Lilac and primrose.",
+      "steps": [
+        "first",
+        "Lithe lilac juvenile, elongated legs, curved golden horns, wing feathers with creamy yellow tips; longer curved tail.",
+        "Dusk oracle with long neck, raised lavender mantle and ragged indigo-and-lilac wings, forehead star engraved, crescent tail enlarged.",
+        "Majestic long-bodied lunar dragon with full great horn crescents, swept indigo plumage around brow and huge feather fans edged in moon-gold. Dark violet dorsal scales, cream chest flowing down an elegant throat; crescent tail."
+      ]
+    },
+    {
+      "id": "coral",
+      "name": "Зорька",
+      "family": "Коралловый",
+      "origin": "В игре",
+      "body": "Four true limbs; two broad petal-like fins on shoulders with salmon-pink undersides, fan-shaped rose-coral tail tip, mint horn tips. Gentle bright brown eyes. Distinct reef animal.",
+      "steps": [
+        "Peach hatchling, round face, two mint nubs, coral scallop cheek plates, tiny fan wings, curly tail.",
+        "Long-legged coral beach runner, stronger peach back, salmon crest, emerging antler forks and wide scalloped wing fans.",
+        "Reef guardian with deep salmon armor, branched but stout coral crown, broad front limbs and an ornate rounded tail fan.",
+        "High reef empress, swept-back pale seafoam-and-rose coral crown, fanlike sails tiered in blush and oxblood, fine coral webbing between broad wing fingers. Large armored chest and long scalloped pink caudal plume. Balanced printable shapes."
+      ]
+    },
+    {
+      "id": "sun",
+      "name": "Лучик",
+      "family": "Солнечный",
+      "origin": "В игре",
+      "body": "Radiant quadruped, separate pair of broad feather-blade wings, umber iris and a diamond sun lozenge on forehead. Evolution: golden yellow to warm ivory and lavender.",
+      "steps": [
+        "Honey-gold chick-like dragon, two rose horns, rounded pink flight feathers, bright yellow brow, long tapered tail.",
+        "Lemon-and-cream adolescent, longer ivory muzzle, violet feathers beginning along shoulders; gold wing seams and pink tail vanes.",
+        "Ivory-gold sentinel with lavender mantle sweeping down neck, high shoulders and solar diamond chest insignia. Two blade-feather wings.",
+        "High solar dragon with vast ivory wings tipped in violet, long gold-banded antlers, crown of ray-shaped feather spines and a lightning-shaped lavender tail fan. Tall stately silhouette, prominent sun-diamond brow."
+      ]
+    },
+    {
+      "id": "silk",
+      "name": "Облачный шёлк",
+      "family": "Небесный змей",
+      "origin": "Новая линия",
+      "body": "East Asian sky dragon, NO wings, four tiny grasping talons, slender very long sinuous body, teal jade back, ivory belly, flowing mint whiskers and golden horns, hair tail brush. Full length floating gentle single S curve viewed from each angle.",
+      "steps": [
+        "Round jade hatchling on short rounded serpentine body, tiny gold nubs and short moustache, four tiny paws.",
+        "Longer supple sky serpent, swept green mane and fine gold horns, longer whiskers and paddle paws.",
+        "Long sinuous cloud lord, forked antlers, rippling azure mane along back and broad tail brush, slender four claws.",
+        "Celestial river sovereign, magnificent very long undulating emerald serpent, ivory ribbed belly, imperial golden antler rack, waterfall mane, long but solid whiskers, a great teal tail brush and four elegant clawed paws. NO wings."
+      ]
+    },
+    {
+      "id": "storm",
+      "name": "Черногром",
+      "family": "Грозовой",
+      "origin": "Новая линия",
+      "body": "Dark bipedal storm wyvern. Exactly two hind feet; forelimbs ARE the bat wings with thumb claws. No additional arms. Soot-black slate, cobalt highlights, lightning marking at temples, sulfur eyes.",
+      "steps": [
+        "Chubby charcoal hatchling stands on large back feet and two folded wing knuckles, short blue brows, bright sulfur eyes.",
+        "Lean blue-black cliff glider, sharper muzzle, pale lightning over cheek, rising wing elbows and forked lightning tail.",
+        "Heavy-chested thunder wyvern, big indigo wing-arms, white blue antler spurs, pale branching thorax mark.",
+        "Severe black storm monarch, very broad bat wing arms with silver-blue membrane veins, muscular spring-loaded hind legs and long blade tail, two long backward crown horns. Wing knuckles contact ground in rest."
+      ]
+    },
+    {
+      "id": "wyvern",
+      "name": "Шафран",
+      "family": "Заднекрылая виверна",
+      "origin": "Новая линия",
+      "body": "Exactly two grasping true forelegs near chest, no hind legs. Crucially wings attach LOW BACK at HIP GIRDLE near tail, behind ribcage, NOT shoulders. Saffron and dark terracotta back, turquoise iris, forked leaf-point tail. Belly rests low, tail counterweight.",
+      "steps": [
+        "Short saffron hatchling, two little front hands, tiny twin fan wings over hips, round copper snout.",
+        "Graceful runner held on two strong forearms; bigger saffron hip wings, long copper spear tail, twin orange horns.",
+        "Aerial acrobat with muscular forequarters, big swept hip wings, narrow waist & counterbalancing long tail, gold cheek pennant.",
+        "Glorious amber kestrel wyvern supported by great hooked forearms only, hip-mounted double-swept golden wings behind ribcage, crown of copper quills and long forked pennant tail. Wing placement strongly readable."
+      ]
+    },
+    {
+      "id": "hydra",
+      "name": "Трёхречье",
+      "family": "Озёрная гидра",
+      "origin": "Новая линия",
+      "body": "Exactly THREE separate necks and three dragon heads rising from one broad trunk, one tail and four webbed paws; wingless. Each head wears matching aqua gill crescents. Body burgundy, dusky rose ventral plates, blue-green gill fins.",
+      "steps": [
+        "Three curious baby heads on short separated necks, chubby burgundy body, single tail ending in turquoise fluke.",
+        "Three supple midlength necks of different heights, low body, developing turquoise gill crests and rose belly.",
+        "Lake sentinel with three distinct tall arching necks, broad purple body, four powerful paws and one long fork-finned tail, horn buds.",
+        "Ancient three-headed estuary crown, three towering serpent necks with matching fluted turquoise crowns, broad wine-red muscular trunk and four webbed feet. Pose necks at stepped heights for side-view readability, central tallest."
+      ]
+    },
+    {
+      "id": "moss",
+      "name": "Кочкарь",
+      "family": "Моховой толстяк",
+      "origin": "Новая линия",
+      "body": "Wingless stocky dragon, exactly four spread robust legs, wide expressive face with paired ram horns, heavy belly, moss cushion on shoulders and stone-like belly plates. Mocha, terracotta, fern green. Copper eyes.",
+      "steps": [
+        "Squat round chestnut hatchling with pebble horns, tiny moss shoulder tuft, stub tail. Chunky webbed toes.",
+        "Clumsy short-legged adolescent, shoulder moss develops russet shelf-like scale edges, stronger forked horns, blunt club tail.",
+        "Boulder guardian, long heavy belly, broad feet, moss draped down flanks; thick ram horns and stone club tail.",
+        "Huge earthen elder, long sloping mossy shoulders studded with shelf scales, grand curved copper ram horns, tremendous bear-like paws, layered clay breast and anvil-shaped stone tail. Clearly draconic head, stoic expression. No scenery on back."
+      ]
+    }
+  ],
+  "prompt": "A professional animation studio orthographic model-sheet for a stylized dragon collectible game. Square image divided invisibly in exactly 2 columns x 2 rows. ONE character at one age, rotated in the same neutral standing pose, level camera near orthographic, no perspective. Top left FRONT looking directly at viewer (symmetry), top right physical LEFT side profile muzzle pointing LEFT, bottom left BACK showing back of head (absolutely NO face), bottom right physical RIGHT side profile muzzle pointing RIGHT. Pure plain white field to edges, no text or labels, borders, shadow or pedestals. Every silhouette complete with 9 percent white padding in its own quadrant. Same natural scale: fit the widest dimension of the four poses in a cell; don't zoom frontal/back views. Clean elegant hand painted cel shapes, graphic light wedge under brow and cheek, expressive animal anatomy, matte, limited botanical storybook palette, visible eye iris, strong tapered shapes, sparse local cel shadow, no dark cartoon outlines, no 3D toy gloss or thick panel lips. Tail slightly curved to one side to show it head on, wings in neutral open A-pose leaving daylight between body and wing, no holes in joints. Design requested: ",
+  "moonBaby": "A professional animation studio orthographic model-sheet for a stylized dragon collectible game. Square image divided invisibly in exactly 2 columns x 2 rows. ONE character at one age, rotated in the same neutral standing pose, level camera near orthographic, no perspective. Top left FRONT looking directly at viewer (symmetry), top right physical LEFT side profile muzzle pointing LEFT, bottom left BACK showing back of head (absolutely NO face), bottom right physical RIGHT side profile muzzle pointing RIGHT. Pure plain white field to edges, no text or labels, borders, shadow or pedestals. Every silhouette complete with 9 percent white padding in its own quadrant. Same natural scale: fit the widest dimension of the four poses in a cell; don't zoom frontal/back views. Clean elegant hand painted cel shapes, graphic light wedge under brow and cheek, expressive animal anatomy, matte, limited botanical storybook palette, visible eye iris, strong tapered shapes, sparse local cel shadow, no dark cartoon outlines, no 3D toy gloss or thick panel lips. Tail slightly curved to one side to show it head on, wings in neutral open A-pose leaving daylight between body and wing, no holes in joints. Design requested: The moon dragon PLUM, baby, lavender body, cream belly, two little crescent golden horns, two purple feather wings with primrose tips, four paws, stubby curled tail ending in an upward pointing tiny golden crescent, broad forehead and short snout. Irises blueberry. Short chubby solitary quadruped, just hatched. Delicate pale star between brows."
+}

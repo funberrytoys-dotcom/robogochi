@@ -1,0 +1,71 @@
+import * as T from 'three';
+import {skyLife} from './sky-life.js';
+export async function dressIsland(scene,plateau,plants,treePos,surface,data,otherIslands){
+ let seed=19352;const random=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
+ const shade=new T.Color();
+ const loader=new T.TextureLoader(),[moss,slate]=await Promise.all(['moss','slate'].map(k=>loader.loadAsync('data:image/webp;base64,'+data[k])));
+ for(const map of [moss,slate]){map.wrapS=map.wrapT=T.MirroredRepeatWrapping;map.colorSpace=T.SRGBColorSpace;map.anisotropy=4}
+ plateau.traverse(o=>{if(!o.isMesh)return;
+   const m=o.material;m.roughness=.98;m.metalness=0;o.receiveShadow=true;
+   m.onBeforeCompile=s=>{
+     s.vertexShader='varying vec3 terrainPoint;\n'+s.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nterrainPoint=(modelMatrix*vec4(transformed,1.)).xyz;');
+     s.uniforms.mossTile={value:moss};s.uniforms.slateTile={value:slate};
+     s.fragmentShader='uniform sampler2D mossTile;uniform sampler2D slateTile;varying vec3 terrainPoint;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+       vec3 q=terrainPoint;
+       float wall=smoothstep(.18,.95,-q.y);
+       float fissure=sin(q.y*10.0+q.x*1.6+sin(q.z*2.2)+0.47*sin(q.z*8.1+q.x*4.2));
+       float grit=sin(q.x*51.+q.z*19.)*sin(q.y*37.+q.z*43.);
+       vec3 mineral=mix(vec3(.058,.083,.132),vec3(.24,.186,.16),.49+.29*sin(q.y*1.5+q.z)+.16*fissure);
+       mineral+=vec3(.06,.06,.064)*smoothstep(.86,.99,fissure);
+       float grassPatch=.5+.5*sin(q.x*2.+sin(q.z*2.))*sin(q.z*2.8+q.x*.3);
+       diffuseColor.rgb=mix(diffuseColor.rgb*mix(vec3(.57,.85,.68),vec3(.98,.95,.76),grassPatch),mineral,wall*.77);
+       diffuseColor.rgb*=1.+.055*grit;
+       vec3 lichen=texture2D(mossTile,q.xz*.36+vec2(.4,.68)).rgb;
+       vec3 cliffX=texture2D(slateTile,vec2(q.z*.36,q.y*.34)).rgb;
+       vec3 cliffZ=texture2D(slateTile,vec2(q.x*.36,q.y*.34+.34)).rgb;
+       vec3 N=normalize(cross(dFdx(q),dFdy(q)));
+       vec3 cliff=mix(cliffZ,cliffX,smoothstep(.18,.83,abs(N.x)));
+       vec3 stone=mix(lichen*1.44,cliff*vec3(1.22,1.29,1.41),smoothstep(.13,.59,-q.y));
+       diffuseColor.rgb=mix(diffuseColor.rgb,stone,.87);
+     `);
+   };
+ });
+ // Groups of plants leave the animal's habitual walking circuit bare.
+ const clusters=[];
+ for(let i=0;i<58;i++){let x=(random()-.5)*8.3,z=(random()-.5)*6.8;if(Math.hypot(x*.78,z)<1.5)continue;
+   if(surface(x,z)>-.40)clusters.push([x,z]);}
+ clusters.push([treePos.x,treePos.y],[treePos.x+.5,treePos.y+.2]);
+ function scatter(gltf,count,maxHeight){
+   const proto=gltf.scene;proto.updateMatrixWorld(true);
+   const box=new T.Box3().setFromObject(proto),size=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3());
+   const shift=new T.Matrix4().makeTranslation(-center.x,-box.min.y,-center.z),sites=[],d=new T.Object3D();
+   for(let i=0;i<count;i++){let [cx,cz]=clusters[i%clusters.length],x=cx+(random()-.5)*.96,z=cz+(random()-.5)*.93,h=surface(x,z);
+     if(h<-.38)continue;d.position.set(x,h-.025,z);d.rotation.y=random()*6.28;d.scale.setScalar(maxHeight*(.38+.68*random())/size.y);d.updateMatrix();sites.push(d.matrix.clone());}
+   proto.traverse(mesh=>{if(!mesh.isMesh)return;const inst=new T.InstancedMesh(mesh.geometry,mesh.material,sites.length);
+     mesh.material.roughness=1;mesh.material.alphaTest=.48;mesh.material.transparent=false;mesh.material.side=T.DoubleSide;mesh.material.metalness=0;
+     for(let i=0;i<sites.length;i++){inst.setMatrixAt(i,sites[i].clone().multiply(shift).multiply(mesh.matrixWorld));inst.setColorAt(i,shade.setRGB(.73+random()*.22,.76+random()*.18,.68+random()*.23))}
+     inst.receiveShadow=true;scene.add(inst);
+   });
+ }
+ scatter(plants[0],146,.30);scatter(plants[1],60,.52);scatter(plants[2],62,.34);
+ scatter(plants[3],12,.66);
+ // Rock needles and other islets emerge through cloud gaps in the middle distance.
+ const outcrops=[[-8.4,2.05,15,.41],[6.5,2.65,14,.53],[3.95,4.25,21,.20],[-4.2,3.0,24,.27],[14.5,-.9,19,.51],[-16,-.6,19,.66]];
+ const islets=[],forms=[otherIslands[0],otherIslands[1],plateau];
+ for(let i=0;i<13;i++){
+   const a=i*2.40+.5,r=18+i%3*5,far=forms[i%3].clone(true);
+   let s;
+   if(i<outcrops.length){const [x,y,z,scale]=outcrops[i];s=scale;far.position.set(.77*x-.63*z,y,-.63*x-.77*z);}
+   else{s=.26+(i%4)*.1;far.position.set(Math.sin(a)*r,.3+i%3*1.45,Math.cos(a)*r);}
+   far.rotation.y=a;far.scale.multiply(new T.Vector3(s,s*(1.15+i%3*.3),s*.78));
+   far.traverse(n=>{if(n.isMesh){const orig=n.material;n.material=new T.MeshStandardMaterial({map:orig.map,color:orig.map?0xc5c7d0:orig.color,roughness:1,emissive:0x444960,emissiveIntensity:.45});n.receiveShadow=false;}});
+   scene.add(far);islets.push(far);
+ }
+ const moveFallsAndFlock=skyLife(scene,islets);
+ const count=40,coords=new Float32Array(count*3),origin=[];
+ for(let i=0;i<count;i++)origin.push([(random()-.5)*9,.2+random()*2.4,(random()-.5)*6,random()*7]);
+ const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(coords,3));
+ const motes=new T.Points(geo,new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{t:{value:0}},vertexShader:`uniform float t;varying float fade;void main(){vec4 v=modelViewMatrix*vec4(position,1.);fade=.14+.72*pow(.5+.5*sin(t*1.4+position.x*2.),2.);gl_Position=projectionMatrix*v;gl_PointSize=clamp(24./-v.z,1.8,7.);}`,fragmentShader:`varying float fade;void main(){float a=1.-smoothstep(.06,.5,length(gl_PointCoord-.5));gl_FragColor=vec4(1.,.81,.38,a*fade);}`}));
+ motes.frustumCulled=false;scene.add(motes);
+ return t=>{moveFallsAndFlock(t);for(let i=0;i<count;i++){const [x,y,z,k]=origin[i];coords[3*i]=x+.25*Math.sin(t*.25+k);coords[3*i+1]=y+.19*Math.sin(t*.6+k);coords[3*i+2]=z+.18*Math.cos(t*.35+k)}geo.attributes.position.needsUpdate=true;motes.material.uniforms.t.value=t;};
+}

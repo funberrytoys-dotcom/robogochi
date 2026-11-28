@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>3D-Концепты драконов · ToysBerry Древо драконов</title>
+  <style>
+    :root {
+      --background: #0d171c;
+      --card: #132229;
+      --foreground: #eef5f2;
+      --muted-foreground: #96b0ab;
+      --border: rgba(255, 255, 255, 0.11);
+      --primary: #f2c36b;
+      --primary-foreground: #141d1b;
+      --secondary: #1b2f38;
+      --secondary-foreground: #cde3de;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100%;
+      background: var(--background); color: var(--foreground);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
+    .hdr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; }
+    .kicker { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted-foreground); font-weight: 600; }
+    h1 { margin: 2px 0 0; font-size: 20px; font-weight: 600; }
+    h2 { margin: 0; font-size: 14px; font-weight: 600; }
+    .pills { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pill { font-size: 12px; padding: 5px 10px; border-radius: 999px; background: var(--secondary); color: var(--secondary-foreground); border: 1px solid var(--border); }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
+    @media (min-width: 980px) { .grid { grid-template-columns: 8fr 4fr; } }
+    .col { display: flex; flex-direction: column; gap: 12px; }
+    .viewport { position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--border); height: 540px; }
+    canvas#gl { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+    canvas#gl:active { cursor: grabbing; }
+    .overlay-tl { position: absolute; top: 14px; left: 14px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
+    .overlay-tr { position: absolute; top: 14px; right: 14px; display: flex; gap: 8px; }
+    .overlay-b { position: absolute; bottom: 14px; left: 14px; right: 14px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; pointer-events: none; }
+    .glass { backdrop-filter: blur(10px); background: rgba(10,22,28,0.74); color: #f6f2e8; border: 1px solid rgba(255,255,255,0.16); border-radius: 12px; }
+    .badge-main { padding: 7px 12px; font-size: 14px; font-weight: 600; }
+    .badge-code { padding: 7px 10px; font-size: 12px; font-family: ui-monospace, Consolas, monospace; color: #b7e4d8; }
+    .top-btn { padding: 7px 12px; font-size: 12px; font-weight: 500; cursor: pointer; }
+    .bar { display: flex; gap: 6px; padding: 4px; pointer-events: auto; }
+    .bar button { border: 0; background: transparent; color: #dcebe7; padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s; }
+    .specs { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 12px; }
+    .spec-box { background: var(--background); border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
+    .muted { color: var(--muted-foreground); font-size: 13px; line-height: 1.55; margin: 6px 0 0; }
+    .fam-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .family-btn { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; border: 1px solid var(--border); background: var(--background); color: var(--foreground); text-align: left; cursor: pointer; transition: all 0.15s; }
+    .family-btn[data-active="true"] { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+    .swatch { width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; border: 1px solid rgba(0,0,0,0.2); }
+    .seg-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
+    .seg-btn { padding: 8px 6px; border-radius: 10px; font-size: 12px; font-weight: 600; border: 1px solid var(--border); background: var(--background); color: var(--foreground); cursor: pointer; transition: all 0.15s; }
+    .seg-btn[data-active="true"] { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="card hdr">
+      <div>
+        <div class="kicker">ToysBerry · Древо драконов · 3D Concept Studio</div>
+        <h1>Интерактивные 3D-концепты: 6 семейств × 3 стадии роста</h1>
+      </div>
+      <div class="pills">
+        <span class="pill">Вращайте мышью / пальцем</span>
+        <span class="pill">Колесо — зум</span>
+      </div>
+    </header>
+
+    <div class="grid">
+      <section class="col">
+        <div class="viewport" style="background: radial-gradient(circle at 26% 18%, #284b4d 0%, #10242c 54%, #091319 100%);">
+          <canvas id="gl"></canvas>
+          <div class="overlay-tl">
+            <span id="badge-name" class="glass badge-main">Листик · Большой дракон</span>
+            <span id="badge-code" class="glass badge-code">TB-LEAF-01</span>
+          </div>
+          <div class="overlay-tr">
+            <button id="btn-spin" class="glass top-btn">Автоповорот: ВКЛ</button>
+            <button id="btn-reset" class="glass top-btn">Сброс камеры</button>
+          </div>
+          <div class="overlay-b">
+            <div class="glass bar">
+              <button data-stage="0" class="stage-pill">Малыш</button>
+              <button data-stage="1" class="stage-pill">Подросток</button>
+              <button data-stage="2" class="stage-pill">Большой</button>
+            </div>
+            <div class="glass bar">
+              <button data-anim="idle" class="anim-pill">Покой</button>
+              <button data-anim="happy" class="anim-pill">Радость</button>
+              <button data-anim="flight" class="anim-pill">Полёт</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h2 id="notes-title">Развитие концепта</h2>
+            <span id="notes-motif" class="pill">Мотив</span>
+          </div>
+          <p id="notes-body" class="muted"></p>
+          <div class="specs">
+            <div class="spec-box"><div style="color:var(--muted-foreground);margin-bottom:4px;">Силуэт и венец</div><div id="spec-silhouette" style="font-weight:600;"></div></div>
+            <div class="spec-box"><div style="color:var(--muted-foreground);margin-bottom:4px;">3D-материал</div><div id="spec-material" style="font-weight:600;"></div></div>
+            <div class="spec-box"><div style="color:var(--muted-foreground);margin-bottom:4px;">Связь с игрушкой</div><div id="spec-toy" style="font-weight:600;"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="col">
+        <div class="card">
+          <div class="row-between">
+            <h2>Семейства ToysBerry (6)</h2>
+            <span style="font-size:12px;color:var(--muted-foreground);">Уникальная геометрия</span>
+          </div>
+          <div id="family-grid" class="fam-grid"></div>
+        </div>
+
+        <div class="card col">
+          <div>
+            <div style="font-size:12px;color:var(--muted-foreground);font-weight:600;">Режим материала</div>
+            <div class="seg-row">
+              <button data-mat="living" class="seg-btn">Живой 3D</button>
+              <button data-mat="toy" class="seg-btn">Фигурка</button>
+              <button data-mat="clay" class="seg-btn">Clay</button>
+            </div>
+          </div>
+          <div>
+            <div style="font-size:12px;color:var(--muted-foreground);font-weight:600;">Освещение сцены</div>
+            <div class="seg-row">
+              <button data-light="heart" class="seg-btn">Сердце древа</button>
+              <button data-light="mist" class="seg-btn">Ночь</button>
+              <button data-light="studio" class="seg-btn">Студия</button>
+            </div>
+          </div>
+          <div class="row-between" style="padding-top:10px;border-top:1px solid var(--border);font-size:12px;">
+            <span style="color:var(--muted-foreground);">Подставка-ветвь с мхом</span>
+            <button id="btn-pedestal" class="seg-btn" style="padding:5px 12px;">Показана</button>
+          </div>
+        </div>
+
+        <div class="card" style="font-size:12px;color:var(--muted-foreground);line-height:1.55;">
+          <div style="font-weight:600;color:var(--foreground);margin-bottom:4px;">Зачем режим «Clay» и «Фигурка»?</div>
+          Включи <strong style="color:var(--foreground);">Clay</strong>, чтобы проверить, что все 6 семейств различаются <em>силуэтом и формой короны/крыльев</em>, а не только цветом. Переключи на <strong style="color:var(--foreground);">Фигурка</strong>, чтобы оценить матовую тактильность 3D-печатных ToysBerry и шарнирный ритм хвоста.
+        </div>
+      </aside>
+    </div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  const FAMILIES = [
+    {
+      id: 0, name: 'Листик', family: 'Цветущий', code: 'TB-LEAF-01 / TB-BLOOM-02',
+      motif: 'leaf', motifLabel: 'Ботанические лепестки',
+      swatch: ['#52b955', '#f28eb0'],
+      baby:  { body: [0.50, 0.82, 0.38], belly: [0.87, 0.94, 0.74], horn: [0.76, 0.56, 0.86], tip: [0.82, 0.55, 0.88], eye: [0.24, 0.14, 0.08], glow: [0.95, 0.55, 0.72], glowAmt: 0.08 },
+      teen:  { body: [0.42, 0.76, 0.34], belly: [0.90, 0.92, 0.76], horn: [0.72, 0.50, 0.82], tip: [0.94, 0.52, 0.68], eye: [0.22, 0.13, 0.07], glow: [0.98, 0.55, 0.72], glowAmt: 0.12 },
+      adult: { body: [0.23, 0.66, 0.31], belly: [0.89, 0.91, 0.74], horn: [0.93, 0.51, 0.67], tip: [0.96, 0.49, 0.66], eye: [0.20, 0.12, 0.06], glow: [1.00, 0.54, 0.70], glowAmt: 0.14 },
+      silhouette: 'Широкий лепестковый венец, округлые крылья-листья, бутон из 3 лепестков на хвосте',
+      material: 'Бархатный изумруд + тёплый SSS-просвет розовых краёв на закатном солнце',
+      toy: 'Прямой наследник toy-leaf.webp и зелёного малыша из photo-babies.webp',
+      desc: 'Флагманское семейство рощи. В 3D широкие ботанические листья получают мягкую толщину и просвечивают тёплым розовым на контровом свете от Сердца древа, а сегменты хвоста аккуратно отсылают к шарнирной игрушке.'
+    },
+    {
+      id: 1, name: 'Искорка', family: 'Огненный', code: 'TB-EMBER-01 / TB-FLAME-02',
+      motif: 'flame', motifLabel: 'Вулканические перья-языки',
+      swatch: ['#2d2f3b', '#ff6b2b'],
+      baby:  { body: [0.96, 0.58, 0.18], belly: [0.99, 0.84, 0.54], horn: [0.22, 0.78, 0.76], tip: [0.24, 0.78, 0.75], eye: [0.22, 0.11, 0.05], glow: [1.00, 0.55, 0.15], glowAmt: 0.16 },
+      teen:  { body: [0.64, 0.39, 0.25], belly: [0.98, 0.74, 0.38], horn: [0.26, 0.74, 0.74], tip: [0.98, 0.34, 0.14], eye: [0.30, 0.14, 0.05], glow: [1.00, 0.42, 0.12], glowAmt: 0.32 },
+      adult: { body: [0.16, 0.17, 0.22], belly: [0.34, 0.29, 0.31], horn: [0.98, 0.44, 0.16], tip: [1.00, 0.36, 0.12], eye: [0.85, 0.45, 0.10], glow: [1.00, 0.38, 0.08], glowAmt: 0.55 },
+      silhouette: 'Острые загнутые языки пламени, динамичный гребень, пылающий веер хвоста',
+      material: 'Матовый вулканический обсидиан + тлеющий жар в стыках сегментов (emissive)',
+      toy: 'Точная метаморфоза в чёрно-огненного взрослого из toy-ember.webp',
+      desc: 'Самая выразительная эволюция в игре: яркий янтарный малыш с бирюзовыми рожками темнеет через дымчатого подростка в обсидианового взрослого, у которого на тёмном теле вспыхивают ало-оранжевые перья и тлеющие швы.'
+    },
+    {
+      id: 2, name: 'Капля', family: 'Росистый', code: 'TB-DEW-01',
+      motif: 'dew', motifLabel: 'Водные плавники и роса',
+      swatch: ['#48b2b6', '#f49c79'],
+      baby:  { body: [0.54, 0.80, 0.96], belly: [0.88, 0.95, 0.99], horn: [0.18, 0.38, 0.86], tip: [0.24, 0.46, 0.88], eye: [0.16, 0.12, 0.14], glow: [0.45, 0.90, 0.95], glowAmt: 0.10 },
+      teen:  { body: [0.40, 0.75, 0.86], belly: [0.86, 0.94, 0.95], horn: [0.22, 0.42, 0.84], tip: [0.95, 0.64, 0.48], eye: [0.18, 0.14, 0.14], glow: [0.55, 0.92, 0.96], glowAmt: 0.16 },
+      adult: { body: [0.34, 0.72, 0.71], belly: [0.86, 0.93, 0.88], horn: [0.95, 0.61, 0.46], tip: [0.96, 0.58, 0.43], eye: [0.24, 0.18, 0.10], glow: [0.52, 0.95, 0.92], glowAmt: 0.22 },
+      silhouette: 'Обтекаемые каплевидные плавники-лотосы, мягкие волновые крылья, рыбий хвост',
+      material: 'Гладкая речная галька с влажным бликом + полупрозрачный абрикосовый край',
+      toy: 'Развивает бело-голубых малышей с синими рожками из photo-babies.webp',
+      desc: 'Воздушный и водный образ: никаких острых шипов — только гладкие каплевидные плавники, отсылающие к водопадам долины в assets/depth/valley.webp, и тёплые абрикосовые кончики для контраста с бирюзой.'
+    },
+    {
+      id: 3, name: 'Слива', family: 'Лунный', code: 'TB-LILAC-01',
+      motif: 'moon', motifLabel: 'Лунные серпы и пыльца',
+      swatch: ['#9272cf', '#f4d378'],
+      baby:  { body: [0.68, 0.48, 0.88], belly: [0.91, 0.85, 0.97], horn: [0.96, 0.58, 0.24], tip: [0.96, 0.62, 0.28], eye: [0.20, 0.12, 0.18], glow: [0.98, 0.84, 0.42], glowAmt: 0.14 },
+      teen:  { body: [0.62, 0.47, 0.84], belly: [0.93, 0.89, 0.94], horn: [0.95, 0.62, 0.28], tip: [0.97, 0.84, 0.48], eye: [0.22, 0.13, 0.16], glow: [0.99, 0.88, 0.48], glowAmt: 0.26 },
+      adult: { body: [0.56, 0.46, 0.78], belly: [0.93, 0.90, 0.85], horn: [0.95, 0.82, 0.46], tip: [0.98, 0.87, 0.52], eye: [0.26, 0.16, 0.12], glow: [1.00, 0.90, 0.52], glowAmt: 0.42 },
+      silhouette: 'Изящные серповидные рога, вытянутые лепестки-луноцветы, звёздный веер',
+      material: 'Бархатный сумеречный фиолет + мягкое биолюминесцентное сияние золотых краёв',
+      toy: 'Продолжает фиолетовых малышей с оранжевыми крылышками из photo-babies.webp',
+      desc: 'Идеальный житель ночного тумана: мягкий бархатистый шейдер и золотисто-первоцветные кончики лепестков, которые мягко подсвечиваются в ночном пресете освещения и гармонируют со светлячками.'
+    },
+    {
+      id: 4, name: 'Зорька', family: 'Коралловый', code: 'TB-PEACH-01',
+      motif: 'coral', motifLabel: 'Рифовые лепестки гибискуса',
+      swatch: ['#f09b81', '#e8667d'],
+      baby:  { body: [0.96, 0.66, 0.55], belly: [0.99, 0.88, 0.82], horn: [0.46, 0.84, 0.72], tip: [0.50, 0.84, 0.72], eye: [0.24, 0.14, 0.12], glow: [1.00, 0.66, 0.62], glowAmt: 0.10 },
+      teen:  { body: [0.93, 0.62, 0.52], belly: [0.98, 0.87, 0.80], horn: [0.48, 0.82, 0.70], tip: [0.93, 0.42, 0.54], eye: [0.24, 0.14, 0.11], glow: [1.00, 0.55, 0.60], glowAmt: 0.14 },
+      adult: { body: [0.90, 0.61, 0.49], belly: [0.98, 0.88, 0.80], horn: [0.92, 0.44, 0.56], tip: [0.93, 0.41, 0.55], eye: [0.22, 0.13, 0.10], glow: [1.00, 0.52, 0.60], glowAmt: 0.16 },
+      silhouette: 'Двойной пышный волнистый воротник, самые мягкие пухлые лепестки и крылья',
+      material: 'Тёплая сатиновая персиковая керамика + розовый закатный просвет',
+      toy: 'Усиливает самую уютную, «обнимательную» позу из контакт-листа Codex',
+      desc: 'Самое «плюшевое» и добродушное семейство: округлые, слегка волнистые коралловые лепестки в два яруса создают мягкий силуэт цветка гибискуса, который невозможно спутать с острым Огненным.'
+    },
+    {
+      id: 5, name: 'Лучик', family: 'Солнечный', code: 'TB-SUN-01',
+      motif: 'sun', motifLabel: 'Солнечные кристалл-лучи',
+      swatch: ['#efe5cc', '#a985dc'],
+      baby:  { body: [0.98, 0.82, 0.34], belly: [0.99, 0.94, 0.76], horn: [0.88, 0.44, 0.58], tip: [0.90, 0.50, 0.64], eye: [0.26, 0.16, 0.08], glow: [1.00, 0.90, 0.55], glowAmt: 0.16 },
+      teen:  { body: [0.96, 0.82, 0.46], belly: [0.99, 0.95, 0.84], horn: [0.84, 0.46, 0.68], tip: [0.76, 0.58, 0.90], eye: [0.25, 0.15, 0.10], glow: [0.96, 0.86, 0.98], glowAmt: 0.24 },
+      adult: { body: [0.92, 0.88, 0.78], belly: [0.98, 0.96, 0.91], horn: [0.73, 0.58, 0.92], tip: [0.70, 0.54, 0.90], eye: [0.24, 0.15, 0.12], glow: [0.88, 0.78, 1.00], glowAmt: 0.34 },
+      silhouette: 'Лучистый ореол-корона, гранёные кристалло-лепестковые крылья и царственная осанка',
+      material: 'Перламутровый фарфор-слоновая кость + сиренево-аметистовые сияющие кончики',
+      toy: 'Сохраняет канон DRAGONS.md: золотой малыш взрослеет в кремового с сиреневыми листьями',
+      desc: 'Редкое «королевское» семейство: благородный переход от медово-жёлтого малыша к светящемуся фарфорово-кремовому взрослому с лучистым аметистовым венцом и перламутровым бликом.'
+    }
+  ];
+
+  const STAGE_NAMES = ['Малыш', 'Подросток', 'Большой дракон'];
+  const state = {
+    familyIdx: 0, stage: 2, anim: 'idle', matMode: 'living', lightMode: 'heart',
+    showPedestal: true, autoSpin: true,
+    yaw: -0.52, pitch: 0.22, zoom: 4.5,
+    targetYaw: -0.52, targetPitch: 0.22, targetZoom: 4.5
+  };
+
+  const vAdd = (a, b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]];
+  const vSub = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
+  const vScale = (a, s) => [a[0]*s, a[1]*s, a[2]*s];
+  const vLerp = (a, b, t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t];
+  const vCross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+  const vDot = (a, b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const vNorm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0]/l, a[1]/l, a[2]/l]; };
+  const mat4Identity = () => new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+  function mat4Mul(a, b) {
+    const o = new Float32Array(16);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
+      o[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+    return o;
+  }
+  function mat4Persp(fovy, aspect, near, far) {
+    const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+    return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+  }
+  function mat4LookAt(eye, center, up) {
+    const z = vNorm(vSub(eye, center)), x = vNorm(vCross(up, z)), y = vCross(z, x);
+    return new Float32Array([x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -vDot(x,eye),-vDot(y,eye),-vDot(z,eye),1]);
+  }
+  function mat4TRS(t, rx, ry, rz, s) {
+    const cx = Math.cos(rx), sx = Math.sin(rx), cy = Math.cos(ry), sy = Math.sin(ry), cz = Math.cos(rz), sz = Math.sin(rz);
+    return new Float32Array([
+      (cy*cz + sy*sx*sz)*s[0], (cx*sz)*s[0], (-sy*cz + cy*sx*sz)*s[0], 0,
+      (-cy*sz + sy*sx*cz)*s[1], (cx*cz)*s[1], (sy*sz + cy*sx*cz)*s[1], 0,
+      (sy*cx)*s[2], (-sx)*s[2], (cy*cx)*s[2], 0,
+      t[0], t[1], t[2], 1
+    ]);
+  }
+  const transformPos = (m, p) => [m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12], m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13], m[2]*p[0]+m[6]*p[1]+m[10]*p[2]+m[14]];
+  const transformNorm = (m, n) => vNorm([m[0]*n[0]+m[4]*n[1]+m[8]*n[2], m[1]*n[0]+m[5]*n[1]+m[9]*n[2], m[2]*n[0]+m[6]*n[1]+m[10]*n[2]]);
+
+  class MeshBuilder {
+    constructor() { this.verts = []; this.idx = []; }
+    pushVert(p, n, c, spec, em) { const i = this.verts.length / 11; this.verts.push(p[0],p[1],p[2],n[0],n[1],n[2],c[0],c[1],c[2],spec,em); return i; }
+    addTri(a, b, c) { this.idx.push(a, b, c); }
+    addSphere(opts) {
+      const { pos=[0,0,0], rot=[0,0,0], scale=[1,1,1], segU=20, segV=14, colorFn, spec=0.18, em=0.0, deform=null } = opts;
+      const m = mat4TRS(pos, rot[0], rot[1], rot[2], scale), base = this.verts.length / 11, grid = [];
+      for (let v = 0; v <= segV; v++) {
+        const phi = (v / segV) * Math.PI, sp = Math.sin(phi), cp = Math.cos(phi), row = [];
+        for (let u = 0; u <= segU; u++) {
+          const theta = (u / segU) * Math.PI * 2;
+          let p = [sp * Math.sin(theta), cp, sp * Math.cos(theta)];
+          if (deform) p = deform(p, u/segU, v/segV);
+          row.push(p);
+        }
+        grid.push(row);
+      }
+      for (let v = 0; v <= segV; v++) {
+        for (let u = 0; u <= segU; u++) {
+          const p = grid[v][u];
+          let n;
+          if (v === 0) n = [0,1,0]; else if (v === segV) n = [0,-1,0];
+          else n = vNorm(vCross(vSub(grid[Math.min(segV,v+1)][u], grid[Math.max(0,v-1)][u]), vSub(grid[v][(u+1)%segU], grid[v][(u-1+segU)%segU])));
+          const col = typeof colorFn === 'function' ? colorFn(p, u/segU, v/segV) : colorFn;
+          this.pushVert(transformPos(m, p), transformNorm(m, n), col, typeof spec==='function'?spec(p):spec, typeof em==='function'?em(p):em);
+        }
+      }
+      const stride = segU + 1;
+      for (let v = 0; v < segV; v++) for (let u = 0; u < segU; u++) {
+        const a = base + v*stride + u, b = a+1, c = a+stride, d = c+1;
+        this.addTri(a, c, b); this.addTri(b, c, d);
+      }
+    }
+    addTube(opts) {
+      const { points, radii, segR=12, colorA, colorB, spec=0.22, em=0.0, capStart=true, capEnd=true } = opts;
+      const rings = points.length, base = this.verts.length / 11;
+      let prevN = [0, 1, 0];
+      for (let i = 0; i < rings; i++) {
+        const t = i / (rings - 1), p = points[i];
+        const tan = vNorm(i===0 ? vSub(points[1],points[0]) : i===rings-1 ? vSub(points[i],points[i-1]) : vSub(points[i+1],points[i-1]));
+        let side = vCross(tan, prevN);
+        if (Math.hypot(side[0], side[1], side[2]) < 0.001) side = vCross(tan, [1,0,0]);
+        side = vNorm(side); const up = vNorm(vCross(side, tan)); prevN = up;
+        const r = radii[i], col = vLerp(colorA, colorB || colorA, Math.pow(t, 0.85));
+        for (let j = 0; j <= segR; j++) {
+          const ang = (j / segR) * Math.PI * 2;
+          const n = vNorm(vAdd(vScale(side, Math.cos(ang)), vScale(up, Math.sin(ang))));
+          this.pushVert(vAdd(p, vScale(n, r)), n, col, spec, typeof em==='function'?em(t):em);
+        }
+      }
+      const stride = segR + 1;
+      for (let i = 0; i < rings - 1; i++) for (let j = 0; j < segR; j++) {
+        const a = base + i*stride + j, b = a+1, c = a+stride, d = c+1;
+        this.addTri(a, c, b); this.addTri(b, c, d);
+      }
+      if (capEnd) {
+        const ci = this.pushVert(points[rings-1], vNorm(vSub(points[rings-1], points[rings-2])), colorB||colorA, spec, typeof em==='function'?em(1):em);
+        const rb = base + (rings-1)*stride;
+        for (let j = 0; j < segR; j++) this.addTri(rb+j+1, rb+j, ci);
+      }
+      if (capStart) {
+        const ci = this.pushVert(points[0], vNorm(vSub(points[0], points[1])), colorA, spec, typeof em==='function'?em(0):em);
+        for (let j = 0; j < segR; j++) this.addTri(base+j, base+j+1, ci);
+      }
+    }
+    addPetal(opts) {
+      const { pos=[0,0,0], rot=[0,0,0], length=0.5, width=0.22, thickness=0.055, curl=0.35, cup=0.14, motif='leaf', colorBase, colorTip, glowAmt=0.12 } = opts;
+      const m = mat4TRS(pos, rot[0], rot[1], rot[2], [1,1,1]), segL = 10, segR = 8, base = this.verts.length / 11, rings = [];
+      for (let i = 0; i <= segL; i++) {
+        const t = i / segL;
+        let wProf;
+        if (motif === 'leaf')  wProf = Math.sin(Math.pow(t, 0.78) * Math.PI);
+        else if (motif === 'flame') wProf = Math.sin(Math.pow(t, 0.55) * Math.PI) * (1 - 0.35*t) * (1 + 0.14*Math.sin(t*11));
+        else if (motif === 'dew')   wProf = Math.sin(Math.pow(t, 0.68) * Math.PI) * (0.85 + 0.25*Math.sin(t*Math.PI));
+        else if (motif === 'moon')  wProf = Math.sin(Math.pow(t, 0.60) * Math.PI) * 0.78;
+        else if (motif === 'coral') wProf = Math.sin(Math.pow(t, 0.85) * Math.PI) * (1.15 + 0.14*Math.sin(t*15));
+        else wProf = Math.pow(Math.sin(t * Math.PI), 0.75) * (1.0 - 0.22*t);
+        const w = Math.max(0.004, width * wProf), th = Math.max(0.004, thickness * Math.sin(Math.pow(t, 0.6) * Math.PI) * (1 - 0.3*t));
+        const z = t * length, y = Math.sin(t * Math.PI) * length * 0.12 - t * t * curl * length;
+        const swayX = motif === 'flame' ? Math.sin(t * Math.PI * 1.4) * length * 0.08 : motif === 'moon' ? t * t * length * 0.14 : 0;
+        const row = [];
+        for (let j = 0; j <= segR; j++) {
+          const ang = (j / segR) * Math.PI * 2, ca = Math.cos(ang), sa = Math.sin(ang);
+          row.push([swayX + ca * w, y + sa * th - (ca * ca) * cup * w, z]);
+        }
+        rings.push({ t, row });
+      }
+      for (let i = 0; i <= segL; i++) {
+        const { t, row } = rings[i], prevRow = rings[Math.max(0,i-1)].row, nextRow = rings[Math.min(segL,i+1)].row;
+        const grad = Math.min(1, Math.max(0, (t - 0.34) / 0.56));
+        const col = vLerp(colorBase, colorTip, grad*grad*(3-2*grad)), em = glowAmt * Math.pow(grad, 1.8);
+        const spec = motif === 'dew' ? 0.68 : motif === 'sun' ? 0.64 : 0.55;
+        for (let j = 0; j <= segR; j++) {
+          const p = row[j];
+          let n = vCross(vSub(row[(j+1)%segR], row[(j-1+segR)%segR]), vSub(nextRow[j], prevRow[j]));
+          n = Math.hypot(n[0],n[1],n[2]) < 1e-5 ? [0,1,0] : vNorm(n);
+          this.pushVert(transformPos(m, p), transformNorm(m, n), col, spec, em);
+        }
+      }
+      const stride = segR + 1;
+      for (let i = 0; i < segL; i++) for (let j = 0; j < segR; j++) {
+        const a = base + i*stride + j, b = a+1, c = a+stride, d = c+1;
+        this.addTri(a, b, c); this.addTri(b, d, c);
+      }
+    }
+    build(gl) {
+      const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(this.verts), gl.STATIC_DRAW);
+      const ibo = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(this.idx), gl.STATIC_DRAW);
+      return { vbo, ibo, count: this.idx.length };
+    }
+  }
+
+  function buildDragonRig(gl, fam, stage, matMode) {
+    const pal = stage === 0 ? fam.baby : stage === 1 ? fam.teen : fam.adult;
+    const isToy = matMode === 'toy', motif = fam.motif;
+    const cfg = stage === 0
+      ? { headScale:[0.56,0.48,0.54], headPos:[0,0.50,0.56], bodyLen:1.05, bodyRad:0.34, hornLen:0.24, hornRad:0.085, wingScale:0.46, petalCount:0, tailSegs:9, tailLen:1.15 }
+      : stage === 1
+      ? { headScale:[0.46,0.40,0.48], headPos:[0,0.96,0.62], bodyLen:1.15, bodyRad:0.33, hornLen:0.38, hornRad:0.072, wingScale:0.78, petalCount:5, tailSegs:11, tailLen:1.50 }
+      : { headScale:[0.44,0.38,0.48], headPos:[0,1.30,0.52], bodyLen:1.22, bodyRad:0.37, hornLen:0.52, hornRad:0.072, wingScale:1.12, petalCount:9, tailSegs:13, tailLen:1.92 };
+    const parts = {};
+
+    {
+      const mb = new MeshBuilder(), segs = 12;
+      for (let i = 0; i < segs; i++) {
+        const t = i / (segs - 1), z = (stage===0?0.42:0.48) - t * cfg.bodyLen;
+        const y = stage===0 ? 0.27+Math.sin(t*Math.PI)*0.06 : stage===1 ? 0.54+Math.sin(t*Math.PI)*0.06-t*0.04 : 0.78-t*0.46+Math.sin(t*Math.PI)*0.07;
+        const r = cfg.bodyRad * (0.76 + 0.36 * Math.sin(t * Math.PI) + (t < 0.25 ? 0.08 : 0));
+        mb.addSphere({
+          pos: [0, y, z], scale: [r*0.96, r*0.90, r*1.18*(isToy?0.92:1.04)], segU: 18, segV: 12,
+          colorFn: (p) => vLerp(pal.body, pal.belly, p[1] < -0.18 && Math.abs(p[0]) < 0.72 ? Math.min(1, (-p[1]-0.18)*2.2) : 0),
+          spec: motif === 'dew' ? 0.42 : 0.18
+        });
+        if (i > 1 && i < segs - 1 && i % 2 === 0) {
+          if (stage === 0) mb.addSphere({ pos:[0,y+r*0.86,z], scale:[0.065,0.075,0.095], segU:10, segV:8, colorFn:pal.horn, spec:0.28 });
+          else mb.addPetal({ pos:[0,y+r*0.78,z], rot:[-0.85,Math.PI,0], length:stage===2?0.34:0.22, width:stage===2?0.11:0.08, thickness:0.036, curl:0.22, cup:0.06, motif, colorBase:pal.body, colorTip:pal.tip, glowAmt:pal.glowAmt });
+        }
+      }
+      const neckPts = [], neckRads = [];
+      const chestPos = stage===0?[0,0.32,0.42]:stage===1?[0,0.60,0.44]:[0,0.76,0.42];
+      const neckEnd = [cfg.headPos[0], cfg.headPos[1]-0.14, cfg.headPos[2]-0.08];
+      const neckMid = [0, (chestPos[1]+neckEnd[1])*0.5+0.04, (chestPos[2]+neckEnd[2])*0.5+0.08];
+      for (let i = 0; i <= 8; i++) {
+        const t = i/8, omt = 1-t;
+        neckPts.push([omt*omt*chestPos[0]+2*omt*t*neckMid[0]+t*t*neckEnd[0], omt*omt*chestPos[1]+2*omt*t*neckMid[1]+t*t*neckEnd[1], omt*omt*chestPos[2]+2*omt*t*neckMid[2]+t*t*neckEnd[2]]);
+        neckRads.push((stage===0?0.24:0.22)*(1-0.28*t));
+      }
+      mb.addTube({ points: neckPts, radii: neckRads, segR: 16, colorA: pal.body, colorB: pal.body, spec: 0.2 });
+      for (let i = 0; i <= 5; i++) {
+        const t = i/5, p = vLerp(chestPos, neckEnd, t);
+        mb.addSphere({ pos:[0, p[1]-0.02, p[2]+0.13*(1-0.25*t)], scale:[0.16*(1-0.2*t),0.13,0.11], segU:12, segV:10, colorFn:pal.belly, spec:0.16 });
+      }
+      const addPaw = (px, py, pz, pawS, ang=0) => {
+        mb.addSphere({ pos:[px,py,pz], rot:[0,ang,0], scale:[pawS*1.1,pawS*0.62,pawS*1.35], segU:14, segV:10, colorFn:pal.body, spec:0.2 });
+        for (let toe = -1; toe <= 1; toe++)
+          mb.addSphere({ pos:[px+toe*pawS*0.44,py-pawS*0.08,pz+pawS*1.15-Math.abs(toe)*pawS*0.14], scale:[pawS*0.34,pawS*0.28,pawS*0.45], segU:10, segV:8, colorFn:vLerp(pal.body,pal.belly,0.25), spec:0.22 });
+      };
+      for (const side of [-1, 1]) {
+        if (stage === 0) {
+          addPaw(side*0.30, 0.09, 0.56, 0.13, side*0.2);
+          addPaw(side*0.33, 0.09, -0.34, 0.125, side*0.3);
+        } else if (stage === 1) {
+          const lift = side === -1 ? 0.12 : 0;
+          mb.addTube({ points:[[side*0.24,0.50,0.34],[side*0.27,0.30+lift*0.6,0.40+lift*0.6],[side*0.26,0.10+lift,0.44+lift]], radii:[0.12,0.095,0.085], segR:12, colorA:pal.body, colorB:pal.body, spec:0.2 });
+          addPaw(side*0.26, 0.09+lift, 0.48+lift, 0.115);
+          mb.addSphere({ pos:[side*0.26,0.42,-0.44], scale:[0.16,0.22,0.22], segU:12, segV:10, colorFn:pal.body, spec:0.2 });
+          mb.addTube({ points:[[side*0.26,0.38,-0.46],[side*0.28,0.22,-0.52],[side*0.27,0.10,-0.42]], radii:[0.11,0.085,0.08], segR:12, colorA:pal.body, colorB:pal.body, spec:0.2 });
+          addPaw(side*0.27, 0.09, -0.38, 0.115);
+        } else {
+          mb.addTube({ points:[[side*0.24,0.66,0.32],[side*0.25,0.36,0.38],[side*0.25,0.10,0.42]], radii:[0.125,0.092,0.085], segR:12, colorA:pal.body, colorB:pal.body, spec:0.2 });
+          addPaw(side*0.25, 0.09, 0.46, 0.12);
+          mb.addSphere({ pos:[side*0.30,0.34,-0.26], scale:[0.22,0.26,0.32], segU:14, segV:12, colorFn:pal.body, spec:0.2 });
+          addPaw(side*0.32, 0.09, -0.02, 0.135, side*0.18);
+        }
+      }
+      parts.body = mb.build(gl);
+    }
+
+    {
+      const mb = new MeshBuilder();
+      mb.addSphere({
+        pos:[0,0,0], scale:cfg.headScale, segU:28, segV:22,
+        deform: (p) => {
+          let [x,y,z] = p;
+          if (z > 0.1) { const sn = Math.pow((z-0.1)/0.9, 1.35), yl = Math.max(0, 1-Math.abs(y+0.18)*1.45); z += sn*yl*(stage===0?0.22:0.36); x *= 1-sn*0.24; y -= sn*0.08; }
+          if (y < 0.1 && y > -0.65) x *= 1 + Math.sin(((y+0.65)/0.75)*Math.PI)*(stage===0?0.14:0.08);
+          if (y > 0.25 && z > 0) y += 0.04*z;
+          return [x,y,z];
+        },
+        colorFn: (p) => {
+          const uj = p[1] < -0.22 && p[2] > -0.1 ? Math.min(1, (-p[1]-0.22)*2.4) : 0;
+          const bl = Math.exp(-((Math.abs(p[0])-0.68)**2*10 + (p[1]+0.22)**2*14 + (p[2]-0.42)**2*10));
+          return vLerp(vLerp(pal.body, pal.belly, uj), [0.98,0.62,0.66], bl*(stage===0?0.34:0.18));
+        },
+        spec: motif === 'dew' ? 0.38 : 0.18
+      });
+      const snoutZ = cfg.headScale[2]*(stage===0?1.13:1.24);
+      for (const side of [-1, 1]) mb.addSphere({ pos:[side*0.08,-0.05,snoutZ], scale:[0.025,0.022,0.022], segU:8, segV:6, colorFn:vScale(pal.body,0.48), spec:0.15 });
+      const eyeX = cfg.headScale[0]*0.56, eyeY = cfg.headScale[1]*0.12, eyeZ = cfg.headScale[2]*(stage===0?0.72:0.66), eyeR = stage===0?0.145:stage===1?0.122:0.112;
+      for (const side of [-1, 1]) {
+        mb.addSphere({ pos:[side*eyeX,eyeY,eyeZ], scale:[eyeR*0.92,eyeR*1.06,eyeR*0.85], segU:16, segV:12, colorFn:[0.98,0.96,0.91], spec:0.85 });
+        mb.addSphere({ pos:[side*(eyeX+0.018),eyeY+0.004,eyeZ+eyeR*0.26], scale:[eyeR*0.78,eyeR*0.90,eyeR*0.72], segU:16, segV:12, colorFn:pal.eye, spec:0.94, em:fam.id===1&&stage===2?0.18:0.02 });
+        mb.addSphere({ pos:[side*(eyeX+0.026),eyeY+0.008,eyeZ+eyeR*0.48], scale:[eyeR*0.52,eyeR*0.62,eyeR*0.52], segU:12, segV:10, colorFn:[0.04,0.04,0.06], spec:0.98 });
+        mb.addSphere({ pos:[side*(eyeX+0.015)-0.022,eyeY+eyeR*0.34,eyeZ+eyeR*0.86], scale:[eyeR*0.24,eyeR*0.24,eyeR*0.16], segU:8, segV:6, colorFn:[1,1,1], spec:1.0, em:0.95 });
+        mb.addSphere({ pos:[side*(eyeX+0.035)+0.018,eyeY-eyeR*0.24,eyeZ+eyeR*0.84], scale:[eyeR*0.11,eyeR*0.11,eyeR*0.09], segU:6, segV:6, colorFn:[1,0.98,0.92], spec:1.0, em:0.88 });
+      }
+      for (const side of [-1, 1]) {
+        const pts = [], rads = [], baseP = [side*cfg.headScale[0]*0.44, cfg.headScale[1]*0.74, -0.02], cr = motif==='moon'&&stage===2?0.16:0;
+        const midP = [baseP[0]+side*(0.09+cr), baseP[1]+cfg.hornLen*0.66, baseP[2]-cfg.hornLen*(stage===0?0.15:0.42)];
+        const tipP = [baseP[0]+side*(stage===0?0.06:0.15-cr*0.6), baseP[1]+cfg.hornLen*(stage===0?0.95:1.08), baseP[2]-cfg.hornLen*(stage===0?0.28:0.82)];
+        for (let i = 0; i <= 7; i++) {
+          const t = i/7, omt = 1-t;
+          pts.push([omt*omt*baseP[0]+2*omt*t*midP[0]+t*t*tipP[0], omt*omt*baseP[1]+2*omt*t*midP[1]+t*t*tipP[1], omt*omt*baseP[2]+2*omt*t*midP[2]+t*t*tipP[2]]);
+          rads.push(cfg.hornRad*(1-0.76*Math.pow(t,1.15)));
+        }
+        mb.addTube({ points:pts, radii:rads, segR:12, colorA:vLerp(pal.body,pal.horn,0.55), colorB:pal.horn, spec:motif==='sun'?0.62:0.32, em:(t)=>pal.glowAmt*0.45*t*t });
+        mb.addPetal({ pos:[side*cfg.headScale[0]*0.76,cfg.headScale[1]*0.34,-0.10], rot:[-0.25,Math.PI+side*0.85,side*0.25], length:stage===0?0.24:0.34, width:stage===0?0.11:0.12, thickness:0.04, curl:0.15, cup:0.16, motif, colorBase:pal.body, colorTip:stage===0?pal.body:pal.tip, glowAmt:pal.glowAmt*0.5 });
+      }
+      if (cfg.petalCount > 0) {
+        const layers = stage===2 && motif==='coral' ? 2 : 1;
+        for (let lay = 0; lay < layers; lay++) for (let k = 0; k < cfg.petalCount; k++) {
+          const frac = cfg.petalCount===1 ? 0 : (k/(cfg.petalCount-1))*2 - 1, ang = frac*2.15;
+          mb.addPetal({
+            pos: [Math.sin(ang)*cfg.headScale[0]*(0.76+lay*0.06), Math.cos(ang)*cfg.headScale[1]*0.78+0.04, -0.14-lay*0.08-Math.abs(frac)*0.05],
+            rot: [-0.45-Math.cos(ang)*0.32, Math.PI+Math.sin(ang)*0.68, -ang*0.65],
+            length: (stage===2?0.54:0.30)*(1-0.18*Math.abs(frac))*(1-lay*0.18),
+            width: (stage===2?0.175:0.115)*(motif==='coral'?1.18:motif==='moon'?0.86:1.0),
+            thickness: 0.045, curl: motif==='flame'?-0.22:0.28, cup: 0.12, motif, colorBase: pal.body, colorTip: pal.tip, glowAmt: pal.glowAmt
+          });
+        }
+        if (stage === 2) for (const side of [-1, 1]) mb.addSphere({ pos:[side*0.13,cfg.headScale[1]*0.72,0.24], scale:[0.055,0.065,0.085], segU:10, segV:8, colorFn:pal.tip, spec:0.45, em:pal.glowAmt*0.4 });
+      }
+      parts.head = mb.build(gl);
+    }
+
+    {
+      const mb = new MeshBuilder(), segs = cfg.tailSegs;
+      let prevP = [0,0,0], lastDir = [0,0,-1];
+      for (let i = 0; i < segs; i++) {
+        const t = i / (segs - 1), sweep = t*Math.PI*(stage===0?0.82:1.08), radius = (stage===0?0.56:0.82)*(0.45+0.55*t);
+        const x = Math.sin(sweep)*radius, z = -Math.sin(t*Math.PI*0.55)*cfg.tailLen*0.52 + (1-Math.cos(sweep))*0.34, y = Math.sin(t*Math.PI)*0.09 + t*t*(stage===0?0.16:0.22);
+        const r = (stage===0?0.21:0.24)*(1-0.74*Math.pow(t,0.82));
+        if (fam.id===1 && stage===2 && i>0 && i<segs-1) mb.addSphere({ pos:vLerp(prevP,[x,y,z],0.5), scale:[r*0.82,r*0.74,r*0.78], segU:12, segV:8, colorFn:pal.glow, spec:0.5, em:0.78 });
+        mb.addSphere({ pos:[x,y,z], scale:[r,r*0.88,r*(isToy?1.05:1.24)], segU:14, segV:10, colorFn:(p)=>p[1]<-0.25?vLerp(pal.body,pal.belly,0.7):pal.body, spec:motif==='dew'?0.42:0.20 });
+        if (i%2===1 && i<segs-1) mb.addPetal({ pos:[x,y+r*0.82,z], rot:[-0.7,Math.atan2(x-prevP[0],z-prevP[2]),0], length:(stage===0?0.11:0.22)*(1-0.4*t), width:(stage===0?0.05:0.085)*(1-0.3*t), thickness:0.028, curl:0.2, cup:0.08, motif, colorBase:pal.body, colorTip:stage===0?pal.horn:pal.tip, glowAmt:pal.glowAmt });
+        if (i > 0) lastDir = vNorm(vSub([x,y,z], prevP));
+        prevP = [x,y,z];
+      }
+      const yawTip = Math.atan2(lastDir[0], lastDir[2]), fanCount = stage===0 ? 1 : 3;
+      for (let f = 0; f < fanCount; f++) {
+        const sp = fanCount===1 ? 0 : (f-1)*0.58;
+        mb.addPetal({ pos:prevP, rot:[-0.35,yawTip+sp,sp*0.4], length:stage===0?0.20:stage===1?0.38:0.52, width:stage===0?0.09:stage===1?0.14:0.19, thickness:0.04, curl:0.22, cup:0.14, motif, colorBase:pal.body, colorTip:pal.tip, glowAmt:pal.glowAmt*1.1 });
+      }
+      parts.tail = mb.build(gl);
+    }
+
+    const buildWing = (side) => {
+      const mb = new MeshBuilder(), s = cfg.wingScale, fc = stage===0?2:stage===1?4:5;
+      mb.addTube({ points:[[0,0,0],[side*0.26*s,0.20*s,-0.06*s],[side*0.58*s,0.24*s,-0.22*s]], radii:[0.065*s,0.052*s,0.032*s], segR:10, colorA:pal.body, colorB:vLerp(pal.body,pal.tip,0.4), spec:0.25 });
+      for (let i = 0; i < fc; i++) {
+        const frac = fc===1 ? 0 : i/(fc-1);
+        mb.addPetal({
+          pos: [side*(0.14+frac*0.42)*s, (0.10+Math.sin(frac*Math.PI)*0.14)*s, (-0.04-frac*0.18)*s],
+          rot: [-0.25-frac*0.22, Math.PI+side*(0.68+frac*0.62), side*(-0.18-frac*0.25)],
+          length: (0.58+(1-Math.abs(frac-0.35))*0.48)*s, width: (0.18+(1-frac*0.35)*0.09)*s,
+          thickness: 0.042*s, curl: motif==='flame'?-0.18:0.26, cup: 0.14, motif, colorBase: pal.body, colorTip: pal.tip, glowAmt: pal.glowAmt
+        });
+      }
+      return mb.build(gl);
+    };
+    parts.wingL = buildWing(-1); parts.wingR = buildWing(1); parts.cfg = cfg;
+    return parts;
+  }
+
+  function buildPedestal(gl) {
+    const mb = new MeshBuilder();
+    mb.addSphere({
+      pos:[0,-0.24,0.04], scale:[1.38,0.32,1.30], segU:28, segV:14,
+      deform: (p) => { const a = Math.atan2(p[2],p[0]), b = 1+0.06*Math.sin(a*7+p[1]*3)+0.03*Math.cos(a*13); return [p[0]*b, p[1]>0.25?0.25+(p[1]-0.25)*0.35:p[1], p[2]*b]; },
+      colorFn: (p) => vLerp(vLerp([0.24,0.14,0.09],[0.46,0.27,0.13],Math.max(0,p[1]+0.6)), vLerp([0.22,0.44,0.18],[0.48,0.72,0.25],Math.max(0,0.6-Math.hypot(p[0],p[2])*0.45)), p[1]>0.08?Math.min(1,(p[1]-0.08)*3.8):0),
+      spec: 0.12
+    });
+    for (const [mx,my,mz,ms] of [[0.92,0.04,0.48,0.12],[1.06,0.02,0.32,0.085],[0.80,0.01,0.64,0.075]]) {
+      mb.addTube({ points:[[mx,my-0.08,mz],[mx,my+ms*0.9,mz]], radii:[ms*0.26,ms*0.18], segR:8, colorA:[0.82,0.76,0.62], colorB:[0.96,0.88,0.70], spec:0.2 });
+      mb.addSphere({ pos:[mx,my+ms*1.05,mz], scale:[ms*1.05,ms*0.62,ms*1.05], segU:12, segV:8, colorFn:[0.98,0.72,0.24], spec:0.45, em:0.68 });
+    }
+    for (const [fx,fz] of [[-0.92,0.46],[-0.76,0.68]]) {
+      for (let p = 0; p < 5; p++) { const a = (p/5)*Math.PI*2; mb.addSphere({ pos:[fx+Math.cos(a)*0.055,0.02,fz+Math.sin(a)*0.055], scale:[0.042,0.018,0.042], segU:8, segV:6, colorFn:[0.97,0.96,0.90], spec:0.22, em:0.12 }); }
+      mb.addSphere({ pos:[fx,0.032,fz], scale:[0.028,0.022,0.028], segU:8, segV:6, colorFn:[0.98,0.78,0.22], spec:0.3, em:0.4 });
+    }
+    return mb.build(gl);
+  }
+  function buildFirefly(gl) {
+    const mb = new MeshBuilder();
+    mb.addSphere({ pos:[0,0,0], scale:[0.035,0.035,0.035], segU:8, segV:6, colorFn:[1.0,0.94,0.62], spec:1.0, em:1.0 });
+    return mb.build(gl);
+  }
+
+  const VS = `attribute vec3 aPos,aNorm,aCol; attribute vec2 aMat; uniform mat4 uProj,uView,uModel; varying vec3 vWorldPos,vNorm,vCol; varying vec2 vMat;
+    void main(){ vec4 wp=uModel*vec4(aPos,1.0); vWorldPos=wp.xyz; vNorm=normalize(mat3(uModel)*aNorm); vCol=aCol; vMat=aMat; gl_Position=uProj*uView*wp; }`;
+  const FS = `precision mediump float; varying vec3 vWorldPos,vNorm,vCol; varying vec2 vMat;
+    uniform vec3 uCamPos,uKeyDir,uKeyCol,uFillDir,uFillCol,uHemiTop,uHemiBot,uRimCol; uniform float uMatMode,uTime;
+    void main(){
+      vec3 N=normalize(vNorm), V=normalize(uCamPos-vWorldPos), L1=normalize(uKeyDir), L2=normalize(uFillDir);
+      float isClay=step(1.5,uMatMode), isToy=step(0.5,uMatMode)*(1.0-isClay);
+      vec3 baseCol=mix(vCol,vec3(0.79,0.74,0.68),isClay);
+      float specAmt=mix(vMat.x,0.20,isClay), emAmt=mix(vMat.y,0.0,isClay)*mix(1.0,0.35,isToy);
+      float wrap=mix(0.42,0.25,isToy), ndl1=max(0.0,(dot(N,L1)+wrap)/(1.0+wrap)), ndl2=max(0.0,(dot(N,L2)+0.35)/1.35);
+      vec3 amb=mix(uHemiBot,uHemiTop,N.y*0.5+0.5);
+      vec3 heartGlow=uKeyCol*0.14*max(0.0,-N.y*0.5+0.5)*smoothstep(2.2,-0.2,vWorldPos.y)*(1.0-isClay);
+      vec3 H1=normalize(L1+V); float isEye=smoothstep(0.78,0.92,specAmt);
+      float spec=pow(max(0.0,dot(N,H1)),mix(mix(18.0,42.0,isToy),120.0,isEye))*mix(mix(0.14,0.28,isToy),1.15,isEye);
+      float isPetal=smoothstep(0.48,0.58,specAmt)*(1.0-isEye)*(1.0-isClay)*(1.0-isToy*0.65);
+      vec3 sss=baseCol*uKeyCol*pow(max(0.0,dot(V,-L1+N*0.35)),2.4)*0.62*isPetal;
+      vec3 rim=uRimCol*pow(1.0-max(0.0,dot(N,V)),2.7)*mix(0.55,0.32,isClay);
+      float ao=mix(0.72,1.0,smoothstep(-0.08,0.38,vWorldPos.y));
+      vec3 col=baseCol*(amb*0.65+uKeyCol*ndl1*0.92+uFillCol*ndl2*0.44+heartGlow)*ao+uKeyCol*spec+sss+rim+baseCol*emAmt*(0.92+0.14*sin(uTime*3.2));
+      col=(col*(2.51*col+0.03))/(col*(2.43*col+0.59)+0.14); col=pow(max(col,0.0),vec3(1.0/2.2));
+      gl_FragColor=vec4(col,1.0);
+    }`;
+
+  const canvas = document.getElementById('gl'), gl = canvas.getContext('webgl', { antialias: true, alpha: true });
+  if (!gl) return;
+  const compile = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); return sh; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  const loc = Object.fromEntries(['aPos','aNorm','aCol','aMat'].map(k=>[k,gl.getAttribLocation(prog,k)]).concat(['uProj','uView','uModel','uCamPos','uKeyDir','uKeyCol','uFillDir','uFillCol','uHemiTop','uHemiBot','uRimCol','uMatMode','uTime'].map(k=>[k,gl.getUniformLocation(prog,k)])));
+
+  function drawMesh(mesh, m) {
+    gl.uniformMatrix4fv(loc.uModel, false, m);
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vbo);
+    gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 44, 0);
+    gl.enableVertexAttribArray(loc.aNorm); gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 44, 12);
+    gl.enableVertexAttribArray(loc.aCol); gl.vertexAttribPointer(loc.aCol, 3, gl.FLOAT, false, 44, 24);
+    gl.enableVertexAttribArray(loc.aMat); gl.vertexAttribPointer(loc.aMat, 2, gl.FLOAT, false, 44, 36);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ibo);
+    gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+  }
+
+  let rig = null;
+  const pedestalMesh = buildPedestal(gl), fireflyMesh = buildFirefly(gl);
+  const freeMesh = (m) => { if (!m) return; gl.deleteBuffer(m.vbo); gl.deleteBuffer(m.ibo); };
+  const rebuildRig = () => { if (rig) { freeMesh(rig.body); freeMesh(rig.head); freeMesh(rig.tail); freeMesh(rig.wingL); freeMesh(rig.wingR); } rig = buildDragonRig(gl, FAMILIES[state.familyIdx], state.stage, state.matMode); };
+
+  const LIGHTS = {
+    heart:  { bg:'radial-gradient(circle at 26% 18%, #284b4d 0%, #10242c 54%, #091319 100%)', keyDir:[-0.8,0.9,0.7], keyCol:[1.18,0.92,0.64], fillDir:[0.9,0.25,-0.7], fillCol:[0.38,0.72,0.84], hemiTop:[0.40,0.58,0.68], hemiBot:[0.36,0.26,0.16], rimCol:[1.00,0.78,0.44] },
+    mist:   { bg:'radial-gradient(circle at 50% 22%, #242b52 0%, #10162c 58%, #070a16 100%)', keyDir:[-0.6,1.0,0.5], keyCol:[0.68,0.78,1.15], fillDir:[0.8,-0.1,-0.7], fillCol:[0.54,0.36,0.88], hemiTop:[0.28,0.36,0.62], hemiBot:[0.14,0.26,0.32], rimCol:[0.58,0.88,1.05] },
+    studio: { bg:'radial-gradient(circle at 50% 30%, #3d4854 0%, #242c35 65%, #181e25 100%)', keyDir:[-0.7,0.85,0.85], keyCol:[1.08,1.05,1.00], fillDir:[0.85,0.35,-0.5], fillCol:[0.58,0.66,0.78], hemiTop:[0.62,0.66,0.72], hemiBot:[0.34,0.34,0.36], rimCol:[0.85,0.90,0.98] }
+  };
+
+  let dragging = false, lastX = 0, lastY = 0;
+  canvas.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; state.autoSpin = false; syncSpinBtn(); canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => { if (!dragging) return; state.targetYaw -= (e.clientX-lastX)*0.0085; state.targetPitch = Math.max(-0.35, Math.min(1.05, state.targetPitch+(e.clientY-lastY)*0.0065)); lastX = e.clientX; lastY = e.clientY; });
+  canvas.addEventListener('pointerup', () => { dragging = false; });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); state.targetZoom = Math.max(2.6, Math.min(6.8, state.targetZoom + e.deltaY*0.0025)); }, { passive: false });
+  const resetCam = () => { state.targetYaw = -0.52; state.targetPitch = 0.22; state.targetZoom = state.stage===0?3.8:4.5; };
+  canvas.addEventListener('dblclick', resetCam);
+
+  const familyGrid = document.getElementById('family-grid');
+  function syncSpinBtn() { document.getElementById('btn-spin').textContent = 'Автоповорот: ' + (state.autoSpin ? 'ВКЛ' : 'ВЫКЛ'); }
+  function syncUI() {
+    const fam = FAMILIES[state.familyIdx];
+    familyGrid.innerHTML = '';
+    for (const f of FAMILIES) {
+      const btn = document.createElement('button');
+      btn.className = 'family-btn';
+      btn.dataset.active = String(f.id === state.familyIdx);
+      btn.innerHTML = `<span class="swatch" style="background:linear-gradient(135deg,${f.swatch[0]} 52%,${f.swatch[1]} 52%);"></span><span><div style="font-size:12px;font-weight:600;">${f.name}</div><div style="font-size:12px;color:var(--muted-foreground);">${f.family}</div></span>`;
+      btn.onclick = () => { state.familyIdx = f.id; rebuildRig(); syncUI(); };
+      familyGrid.appendChild(btn);
+    }
+    document.getElementById('badge-name').textContent = `${fam.name} · ${STAGE_NAMES[state.stage]}`;
+    document.getElementById('badge-code').textContent = fam.code;
+    document.getElementById('notes-title').textContent = `Развитие концепта · ${fam.family} (${fam.name})`;
+    document.getElementById('notes-motif').textContent = `Мотив: ${fam.motifLabel}`;
+    document.getElementById('notes-body').textContent = fam.desc;
+    document.getElementById('spec-silhouette').textContent = fam.silhouette;
+    document.getElementById('spec-material').textContent = fam.material;
+    document.getElementById('spec-toy').textContent = fam.toy;
+    document.querySelectorAll('.stage-pill').forEach(b => { const a = Number(b.dataset.stage)===state.stage; b.style.background = a?'rgba(244,198,108,0.92)':'transparent'; b.style.color = a?'#15201e':'#dcebe7'; });
+    document.querySelectorAll('.anim-pill').forEach(b => { const a = b.dataset.anim===state.anim; b.style.background = a?'rgba(116,212,196,0.92)':'transparent'; b.style.color = a?'#0d1f22':'#dcebe7'; });
+    document.querySelectorAll('[data-mat]').forEach(b => b.dataset.active = String(b.dataset.mat === state.matMode));
+    document.querySelectorAll('[data-light]').forEach(b => b.dataset.active = String(b.dataset.light === state.lightMode));
+    document.getElementById('btn-pedestal').textContent = state.showPedestal ? 'Показана' : 'Скрыта';
+    canvas.parentElement.style.background = LIGHTS[state.lightMode].bg;
+    syncSpinBtn();
+  }
+
+  document.querySelectorAll('.stage-pill').forEach(b => b.onclick = () => { state.stage = Number(b.dataset.stage); state.targetZoom = state.stage===0?3.8:4.5; rebuildRig(); syncUI(); });
+  document.querySelectorAll('.anim-pill').forEach(b => b.onclick = () => { state.anim = b.dataset.anim; syncUI(); });
+  document.querySelectorAll('[data-mat]').forEach(b => b.onclick = () => { state.matMode = b.dataset.mat; rebuildRig(); syncUI(); });
+  document.querySelectorAll('[data-light]').forEach(b => b.onclick = () => { state.lightMode = b.dataset.light; syncUI(); });
+  document.getElementById('btn-spin').onclick = () => { state.autoSpin = !state.autoSpin; syncSpinBtn(); };
+  document.getElementById('btn-reset').onclick = resetCam;
+  document.getElementById('btn-pedestal').onclick = () => { state.showPedestal = !state.showPedestal; syncUI(); };
+
+  rebuildRig(); syncUI();
+  const startTime = performance.now();
+  function frame(now) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.floor(canvas.clientWidth*dpr), h = Math.floor(canvas.clientHeight*dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const t = (now - startTime) * 0.001;
+    if (state.autoSpin) state.targetYaw += 0.0045;
+    state.yaw += (state.targetYaw - state.yaw)*0.1; state.pitch += (state.targetPitch - state.pitch)*0.1; state.zoom += (state.targetZoom - state.zoom)*0.1;
+    gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE);
+    const lookY = state.stage===0?0.42:state.stage===1?0.65:0.78;
+    const camPos = [Math.sin(state.yaw)*Math.cos(state.pitch)*state.zoom, lookY+Math.sin(state.pitch)*state.zoom, Math.cos(state.yaw)*Math.cos(state.pitch)*state.zoom];
+    const lt = LIGHTS[state.lightMode];
+    gl.uniformMatrix4fv(loc.uProj, false, mat4Persp(0.58, canvas.width/Math.max(1,canvas.height), 0.1, 40));
+    gl.uniformMatrix4fv(loc.uView, false, mat4LookAt(camPos, [0,lookY,0.05], [0,1,0]));
+    gl.uniform3fv(loc.uCamPos, camPos); gl.uniform3fv(loc.uKeyDir, lt.keyDir); gl.uniform3fv(loc.uKeyCol, lt.keyCol);
+    gl.uniform3fv(loc.uFillDir, lt.fillDir); gl.uniform3fv(loc.uFillCol, lt.fillCol);
+    gl.uniform3fv(loc.uHemiTop, lt.hemiTop); gl.uniform3fv(loc.uHemiBot, lt.hemiBot); gl.uniform3fv(loc.uRimCol, lt.rimCol);
+    gl.uniform1f(loc.uMatMode, state.matMode==='living'?0:state.matMode==='toy'?1:2); gl.uniform1f(loc.uTime, t);
+    if (state.showPedestal) drawMesh(pedestalMesh, mat4Identity());
+    let bodyY=0, bodyPitch=0, headNod=0, headTurn=0, headTilt=0, wingFlap=0, tailWag=0;
+    if (state.anim==='idle') { bodyY=Math.sin(t*2.1)*0.018; headNod=Math.sin(t*2.1-0.5)*0.05; headTurn=Math.sin(t*0.9)*0.14; wingFlap=Math.sin(t*2.1)*0.07; tailWag=Math.sin(t*1.6)*0.10; }
+    else if (state.anim==='happy') { bodyY=Math.abs(Math.sin(t*5.2))*0.16; bodyPitch=-Math.sin(t*5.2)*0.08; headNod=-0.10+Math.sin(t*5.2)*0.12; headTilt=Math.sin(t*2.6)*0.16; wingFlap=0.25+Math.sin(t*10.4)*0.36; tailWag=Math.sin(t*7.5)*0.28; }
+    else { bodyY=0.56+Math.sin(t*3.8)*0.12; bodyPitch=0.24+Math.cos(t*3.8)*0.06; headNod=-0.22; wingFlap=0.30+Math.sin(t*6.8)*0.62; tailWag=Math.sin(t*3.8-0.8)*0.18; }
+    const rootM = mat4TRS([0,bodyY,0], bodyPitch, 0, 0, [1,1,1]);
+    drawMesh(rig.body, rootM);
+    drawMesh(rig.head, mat4Mul(rootM, mat4TRS(rig.cfg.headPos, headNod, headTurn, headTilt, [1,1,1])));
+    const ta = state.stage===0?[0,0.24,-0.58]:state.stage===1?[0,0.44,-0.60]:[0,0.30,-0.66];
+    drawMesh(rig.tail, mat4Mul(rootM, mat4TRS(ta, state.anim==='flight'?-0.22:0, tailWag, 0, [1,1,1])));
+    const wy = state.stage===0?0.38:state.stage===1?0.64:0.72, wz = state.stage===2?0.04:0.10, wx = state.stage===0?0.24:0.25;
+    drawMesh(rig.wingL, mat4Mul(rootM, mat4TRS([-wx,wy,wz], 0, -wingFlap*0.32, -wingFlap, [1,1,1])));
+    drawMesh(rig.wingR, mat4Mul(rootM, mat4TRS([wx,wy,wz], 0, wingFlap*0.32, wingFlap, [1,1,1])));
+    if (state.matMode !== 'clay') for (let i = 0; i < 6; i++) {
+      const a = t*(0.45+i*0.09)+i*1.1, r = 1.25+0.35*Math.sin(t*0.8+i), fy = 0.45+i*0.22+Math.sin(t*1.9+i*2.1)*0.18, s = 0.65+0.35*Math.sin(t*4.2+i*1.7);
+      drawMesh(fireflyMesh, mat4TRS([Math.cos(a)*r, fy, Math.sin(a)*r], 0, 0, 0, [s,s,s]));
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 160">
+  <defs>
+    <radialGradient id="light"><stop stop-color="#fffada"/><stop offset=".31" stop-color="#f4daa2" stop-opacity=".65"/><stop offset="1" stop-color="#d99e89" stop-opacity="0"/></radialGradient>
+    <linearGradient id="shell" x1=".1" y1=".1" x2=".74" y2=".98"><stop stop-color="#ffefac"/><stop offset=".38" stop-color="#df9e8e"/><stop offset="1" stop-color="#815374"/></linearGradient>
+    <linearGradient id="bud"><stop stop-color="#cce5af"/><stop offset=".46" stop-color="#fffbd7"/><stop offset=".76" stop-color="#fbe7a2"/><stop offset="1" stop-color="#eba68b"/></linearGradient>
+  </defs>
+  <ellipse fill="url(#light)" cx="51" cy="84" rx="47" ry="63"/>
+  <path fill="#725a71" d="M45 147c7-21-15-32-20-51-6-18 0-34 13-55-2 18 4 25 11 38 12-24 17-40 14-66 17 21 19 40 14 62 6-5 10-14 14-23 2 34-6 61-24 73-10 8-16 16-22 22Z"/>
+  <path fill="url(#shell)" d="M46 141c4-19-15-28-18-49-2-11 0-22 6-32 1 14 8 20 14 29 3-15 18-32 19-57 8 18 7 31 2 49 7-4 13-12 18-20-2 23-10 45-25 59-6 6-12 14-16 21Z"/>
+  <path fill="url(#bud)" d="M49 123c1-16-16-22-15-43 0-4 0-9 2-14 8 15 14 18 17 25 3-14 9-26 19-39-1 18-5 27-2 42 4-4 7-8 11-16-2 23-22 32-32 45Z"/>
+  <path fill="#fffee8" d="M51 110c-2-8-9-12-10-22 5 3 10 7 12 12 2-9 7-15 11-18 1 14-7 22-13 28Z"/>
+</svg>

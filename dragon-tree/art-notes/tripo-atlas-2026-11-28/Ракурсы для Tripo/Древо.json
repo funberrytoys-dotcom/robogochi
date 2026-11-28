@@ -1,0 +1,45 @@
+{
+  "template": "Professional game prop rotation sheet, orthographic 2 by 2 grid on pure white, four equal invisible square quadrants. Top left exact FRONT, top right object LEFT side elevation, bottom left exact REAR, bottom right object RIGHT side elevation. Four complete views of a SINGLE matching sculpted object, same physical pose and size, unobstructed and centered in each tile with generous 10% white margins, no crossing between tiles. No borders labels letters ground plane cast shadows ambient particles or gradients in background. Matte storybook hand painted bold color planes and soft-edged cel shading in the same art direction as the leafy dragons. Source is silhouette reference only; remove yellow cast from bark and foliage. ",
+  "modules": [
+    [
+      "assembly",
+      "Древо в сборе",
+      "Whole immense rooted ancient habitat tree, full height from ground-penetrating buttress roots to terraced, wind-swept crown. Waist is a tall braided S-trunk with broad heart-shaped recess sitting at half height on the FRONT side, closed bark on the BACK. Three great habitat ledges off different heights and alternate sides, ordinary treelets would look tiny beside them. Broad mint-green leaf canopy, forest teal shadows, dusty-plum brown bark, ivory scars, a single golden-amber heart bud. No grass plane or island underneath. Restrained 2D painted cel forms, large angular planes and very few thin details."
+    ],
+    [
+      "trunk",
+      "Ствол и корни",
+      "Only single continuous base trunk with grounded broad buttress roots and large structural crown-fork ending in four thick broken-off attachment stubs. Silhouette is tapered column of living intertwined plum brown, cool teal-brown bark, frontal almond-shaped recessed hollow for separate heart halfway up, hollow has a solid dark interior; back smooth uninterrupted bark. Three short knotted sockets at alternating heights accept living platform branches. Nothing protrudes except roots and short stubs. No leaves, canopy, heart, grass or soil at all."
+    ],
+    [
+      "nursery",
+      "Ветка с гнездом",
+      "Only one nursery branch growing horizontally, on front view its thick round flared tenon on right and tip to left. Broad solid flattish top near tip for dragon and a SINGLE shallow woven twig nest here, mauve bark, restrained emerald moss along upper edge. No trunk, egg, foliage canopy or dangling objects. Show branch axially from sides as appropriate; squared registration makes all four images the same actual piece."
+    ],
+    [
+      "perch",
+      "Ветка для посадки",
+      "A solitary mature sweeping cantilever habitat branch module, a muscular plum bark bracket, flat clear oval landing pad at its outer end and narrow toe-hold ledges, substantial flared tenon at base, broad cool turquoise moss only on top. No nest, trunk, crown, flowers or floating ground. Build it so its base can be inserted into trunk."
+    ],
+    [
+      "crown",
+      "Сектор кроны",
+      "One wedge-shaped removable crown bough, with a short solid wood peg below joining a branch socket, forked woody ribs visible underneath, layered thick clusters of jade/teal broad pointed foliage with a few mint tips, geometric organic scallops. Cel painted, large legible planes, no loose individual leaves. Only ONE crown sector, no roots, trunk, whole tree, heart or scenery."
+    ],
+    [
+      "heart",
+      "Сердце древа",
+      "A single shaped solid heart bud, one coherent closed dragon-seed organ, from the game reference: warm coral/amber double-lobed heart-shaped faceted amber core cradled by two intertwined copper-dark wooden bracts sweeping in an elegant flame silhouette; tiny turquoise sap accents. On back the bracts join into a woody base, mounting nub on underside. Core and casing discernibly separate by color in the same assembled model; opaque surfaces; flat painted highlights only, NO glow, bloom, sparks or aura. No tree, branch or roots."
+    ],
+    [
+      "kernel",
+      "Ядро сердца",
+      "Isolated inner amber mineral seed ONLY; a solid plump asymmetric heart/seed-shaped kernel, twin curled lobes and pointed base, two broad golden facets flow downward, honey/coral gradient and tiny pale mint sap vein. No surrounding bark or petals, no vines, no bloom or light rays. Broad smooth back and a snug basal peg."
+    ],
+    [
+      "husk",
+      "Чашечка сердца",
+      "Only empty woody bract casing from the reference, TWO substantial spiralling tapered copper-plum woody bracts united at basal peg into one cradle. Central heart-shaped space visibly empty against white background so a separate heart seed can fit. Dark russet rear wall near bottom only, the back shows bract ridges. No amber seed, emitted light, branch or trunk."
+    ]
+  ]
+}
