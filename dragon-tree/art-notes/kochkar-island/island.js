@@ -153,7 +153,7 @@ async function main(){
   const STAGES={
     baby:{model:baby?'baby':'dragon',scale:.85,stride:.22,walk:.19,bury:.95,fly:true,flyH:.85,loopK:.5,flap:2.3,flyTime:7,title:'Малыш Кочкарь',rank:'Малыш каменного дракона'},
     teen:{model:baby?'baby':'dragon',scale:1.6,stride:.40,walk:.29,bury:.95,fly:true,flyH:1.35,loopK:.72,flap:1.6,flyTime:8,title:'Кочкарь-подросток',rank:'Подросток каменного дракона'},
-    elder:{model:'dragon',scale:3.55,stride:.88,walk:.48,bury:.325,fly:true,flyH:2.05,loopK:1,flap:1,flyTime:9.5,title:'Кочкарь',rank:'Древний каменный дракон'}
+    elder:{model:'dragon',scale:3.55,stride:.88,walk:.48,bury:.325,fly:true,flyH:3.15,loopK:2.05,flap:1.18,flyTime:10.6,title:'Кочкарь',rank:'Древний каменный дракон'}
   };
   const STAGE_ORDER=['baby','teen','elder'];
   const models={dragon:dragon.scene,baby:baby?.scene};
@@ -420,7 +420,7 @@ async function main(){
   // Flight loop: an oval over the open half of the plateau, well clear of the Heart Tree.
   const loop={c:new T.Vector2(1.1,.15),rx:2.1,rz:1.55,a0:0,dir:1,height:2.05};
   const loopPoint=(a,out=new T.Vector2())=>out.set(loop.c.x+loop.rx*Math.cos(a),loop.c.y+loop.rz*Math.sin(a));
-  let bank=0,landHeight=0,touchedDown=false,flightHeight=0;
+  let bank=0,landHeight=0,touchedDown=false,flightHeight=0,dive=0,diveRoar=0,diveWhooshed=false,diveRoared=false,divePuffT=0;
 
   function getMuzzlePos(){
     carrier.updateMatrixWorld(true);
@@ -503,14 +503,17 @@ async function main(){
     if(state==='recover'){voice.play('land');puff(2.1)}
     if(state==='takeoff'){
       voice.play('wing');flightOrigin.copy(pos);flightGoal.copy(pos);
+      dive=0;diveRoar=0;diveWhooshed=false;diveRoared=false;divePuffT=0;
+      loop.c.set(stageKey==='elder'?1.15:1.1,stageKey==='elder'?.2:.15);
       loop.rx=2.1*stage.loopK;loop.rz=1.55*stage.loopK;loop.height=stage.flyH;
       loop.a0=Math.atan2((pos.y-loop.c.y)/loop.rz,(pos.x-loop.c.x)/loop.rx);
       const ahead=fromYaw(),t0=new T.Vector2(-Math.sin(loop.a0)*loop.rx,Math.cos(loop.a0)*loop.rz);
       loop.dir=ahead.dot(t0)>=0?1:-1; // circle the way the dragon is already facing
     }
     if(state==='land'){
-      landFrom.copy(pos);touchedDown=false;
-      landSpot.copy(nav.nearest(loopPoint(loop.a0+loop.dir*(Math.PI*2+.35))));
+      landFrom.copy(pos);touchedDown=false;dive=0;diveRoar=0;
+      const aheadSpot=pos.clone().add(fromYaw().multiplyScalar(stageKey==='elder'?2.1:1.1));
+      landSpot.copy(nav.nearest(stageKey==='elder'?aheadSpot:loopPoint(loop.a0+loop.dir*(Math.PI*2+.35))));
     }
     if(state==='fall')voice.play('sigh');
     if(state==='sleep'){voice.play('snore');zTimer=.15;spawnZzz();}
@@ -746,19 +749,67 @@ async function main(){
       }else yawVel*=Math.exp(-dt*8);
     }else yawVel*=Math.exp(-dt*9);
     if(phase==='takeoff')height=Math.min(.46,stage.flyH*.5)*smooth((u-.32)/.68);
-    wingSlip=0;
+    wingSlip=0;dive=0;diveRoar=0;
     if(phase==='fly'){
-      // Ease from the take-off spot onto the oval, fly one full lap, climbing first.
-      const a=loop.a0+loop.dir*Math.PI*2*(u+.04*smooth(u/.2)),onLoop=loopPoint(a);
-      pos.lerpVectors(flightOrigin,onLoop,smooth(u/.18));
-      const lift0=Math.min(.46,loop.height*.5);height=lift0+(loop.height-lift0)*smooth(u/.28)+.10*Math.sqrt(scale/3.55)*Math.sin(age*5.15*stage.flap-.35);
-      const next=loopPoint(a+loop.dir*.12),want=Math.atan2(next.x-pos.x,next.y-pos.y);
-      const turn=Math.atan2(Math.sin(want-facing),Math.cos(want-facing));
-      const yawRate=clamp(turn*3.2,-1.6,1.6);facing+=yawRate*dt;
-      bank+=(clamp(yawRate*.36,-.42,.42)-bank)*(1-Math.exp(-dt*3));
-      roll=-bank;tilt=-.10*Math.cos(Math.PI*clamp(u/.28,0,1))*(1-smooth(u/.3));
-      flightHeight=height;
-      if(age>nextStep){voice.play('wing');nextStep+=1.2/stage.flap;}
+      const isElder=stageKey==='elder';
+      const lift0=Math.min(.46,loop.height*.5);
+      if(isElder){
+        // Wide, fast commanding sweep -> falcon wing-folded power dive -> explosive pull-out roar!
+        dive=windowBellJS(u,.31,.41,.52,.61);
+        diveRoar=windowBellJS(u,.55,.62,.72,.82);
+        const laps=1.46;
+        const speedBoost=.16*smooth((u-.29)/.34);
+        const a=loop.a0+loop.dir*Math.PI*2*(laps*u+.04*smooth(u/.18)+speedBoost);
+        const onLoop=loopPoint(a);
+        pos.lerpVectors(flightOrigin,onLoop,smooth(u/.16));
+        const climbPeak=loop.height+.82*windowBellJS(u,.16,.31,.38,.52);
+        const baseH=lift0+(climbPeak-lift0)*smooth(u/.24);
+        const diveDrop=-2.15*dive;
+        const pullUp=.72*diveRoar;
+        const wingBob=.11*Math.sin(age*5.15*stage.flap-.35)*(1-.85*dive);
+        const treeDist=pos.distanceTo(treePos);
+        const treeSafe=treeDist<2.4?3.2:1.35;
+        height=Math.max(treeSafe,baseH+diveDrop+pullUp+wingBob);
+        const next=loopPoint(a+loop.dir*.14),want=Math.atan2(next.x-pos.x,next.y-pos.y);
+        const turn=Math.atan2(Math.sin(want-facing),Math.cos(want-facing));
+        const yawRate=clamp(turn*4.2,-2.4,2.4);facing+=yawRate*dt;
+        bank+=(clamp(yawRate*.46,-.58,.58)-bank)*(1-Math.exp(-dt*3.8));
+        roll=-bank;
+        // True aerodynamic pitch: climbs nose-up, plunges sleekly nose-down during wing-folded dive, snaps up on roar!
+        const climbPitch=-.18*windowBellJS(u,.02,.14,.24,.36);
+        const divePitch=.42*dive;
+        const pullPitch=-.26*diveRoar;
+        tilt=climbPitch+divePitch+pullPitch;
+        flightHeight=height;
+        if(u>.33&&!diveWhooshed){
+          diveWhooshed=true;voice.play('wing');mood.textContent='Пикирует, сложив крылья!';
+        }
+        if(u>.56&&!diveRoared){
+          diveRoared=true;voice.play('roar');mood.textContent='Показывает свою мощь!';
+          games.burst(new T.Vector3(pos.x,groundY+height+.4,pos.y),0xffb84d,18,2.6,.95);
+          puff(1.35,pos.x,groundY+.12,pos.y);
+        }
+        if(dive>.35||diveRoar>.35){
+          divePuffT-=dt;
+          if(divePuffT<=0){
+            divePuffT=.09;
+            games.burst(new T.Vector3(pos.x,groundY+height+.3,pos.y),diveRoar>.35?0xffae42:0xa8f0c6,4,1.35,.55);
+          }
+        }
+        if(age>nextStep&&dive<.48){voice.play('wing');nextStep+=1.05/stage.flap;}
+      }else{
+        // Ease from the take-off spot onto the oval, fly one full lap, climbing first.
+        const a=loop.a0+loop.dir*Math.PI*2*(u+.04*smooth(u/.2)),onLoop=loopPoint(a);
+        pos.lerpVectors(flightOrigin,onLoop,smooth(u/.18));
+        height=lift0+(loop.height-lift0)*smooth(u/.28)+.10*Math.sqrt(scale/3.55)*Math.sin(age*5.15*stage.flap-.35);
+        const next=loopPoint(a+loop.dir*.12),want=Math.atan2(next.x-pos.x,next.y-pos.y);
+        const turn=Math.atan2(Math.sin(want-facing),Math.cos(want-facing));
+        const yawRate=clamp(turn*3.2,-1.6,1.6);facing+=yawRate*dt;
+        bank+=(clamp(yawRate*.36,-.42,.42)-bank)*(1-Math.exp(-dt*3));
+        roll=-bank;tilt=-.10*Math.cos(Math.PI*clamp(u/.28,0,1))*(1-smooth(u/.3));
+        flightHeight=height;
+        if(age>nextStep){voice.play('wing');nextStep+=1.2/stage.flap;}
+      }
     }else if(phase==='land'){
       // Glide down to the landing spot, flare, touch down and absorb the weight.
       const k=smooth(u/.72);
@@ -788,7 +839,7 @@ async function main(){
     }
     if(phase==='eat'){tilt=.12*Math.sin(Math.PI*u);berries.scale.setScalar(1-smooth((u-.28)/.65));}
 
-    fireIntensity=phase==='fire'?Math.max(0,Math.sin(Math.PI*clamp((u-.15)/.75,0,1))):fireIntensity*Math.exp(-dt*7);
+    fireIntensity=phase==='fire'?Math.max(0,Math.sin(Math.PI*clamp((u-.15)/.75,0,1))):Math.max(diveRoar*.72,fireIntensity*Math.exp(-dt*7));
     aimPitch*=Math.exp(-dt*3.5);
     aimYaw*=Math.exp(-dt*3.5);
 
@@ -807,16 +858,27 @@ async function main(){
       const lift=phase==='fly'||phase==='fall'||phase==='takeoff'||phase==='land'?Math.max(0,height+.8):0;
       const cameraLift=(aim.y+lift*(.44+.56*close)-controls.target.y)*(1-Math.exp(-dt*3));
       controls.target.y+=cameraLift;camera.position.y+=cameraLift;
+      if(stageKey==='elder'&&(phase==='fly'||phase==='takeoff'||phase==='land')){
+        const trackX=(aim.x+(pos.x-aim.x)*.32-controls.target.x)*(1-Math.exp(-dt*2.2));
+        const trackZ=(aim.z+(pos.y-aim.z)*.32-controls.target.z)*(1-Math.exp(-dt*2.2));
+        controls.target.x+=trackX;controls.target.z+=trackZ;
+      }else{
+        controls.target.x+=(aim.x-controls.target.x)*(1-Math.exp(-dt*1.8));
+        controls.target.z+=(aim.z-controls.target.z)*(1-Math.exp(-dt*1.8));
+      }
     }
 
     egg.update(dt);
     {const night=(skyState.hour>19.5||skyState.hour<6)?1:0;rimTint.value.setRGB(1-.25*night,.88-.05*night,.72+.25*night)}
-    groundY=surface(pos.x,pos.y);burial.value=bury;
+    const rawGroundY=surface(pos.x,pos.y);
+    const overIsland=rawGroundY>-1.5;
+    groundY=(phase==='fly'||phase==='takeoff'||phase==='land')?(overIsland?Math.max(rawGroundY,0):0):rawGroundY;
+    burial.value=bury;
     if(evoT<1){evoT=Math.min(1,evoT+dt/1.1);pose.scale.setScalar(scale*(evoFrom+(1-evoFrom)*easeBack(evoT)))}
     carrier.position.set(pos.x,groundY+height-scale*stage.bury*bury+.026*Math.sin(clock*1.4)*bury,pos.y);carrier.rotation.y=facing;
     if(skin)skin.castShadow=bury<.55;
-    pose.rotation.set(tilt,0,roll);shadow.scale.setScalar(scale/3.55);shadow.position.set(pos.x,groundY+.028,pos.y);shadow.rotation.z=-facing;
-    shadow.material.opacity=(1-.68*Math.max(0,height)/1.3)*(1-.70*bury);
+    pose.rotation.set(tilt,0,roll);shadow.scale.setScalar(scale/3.55);shadow.position.set(pos.x,rawGroundY+.028,pos.y);shadow.rotation.z=-facing;
+    shadow.material.opacity=overIsland?Math.max(0,(1-.55*Math.max(0,height)/2.4)*(1-.70*bury)):0;
 
     const stepDist=pos.distanceTo(prevPos);
     const turnRate=dt>1e-4?Math.atan2(Math.sin(facing-prevFacing),Math.cos(facing-prevFacing))/dt:0;
@@ -836,7 +898,7 @@ async function main(){
     const animState=rig.update(dt,{
       phase,age,limit,u,stepDist,turnRate,height,wingSlip,
       voiceSignal:voice.jawSignal(),
-      aimYaw,aimPitch,lookYaw,lookPitch,lookWeight,fireIntensity,bank,
+      aimYaw,aimPitch,lookYaw,lookPitch,lookWeight,fireIntensity,bank,dive,diveRoar,
       onFootstep:(pawId,isFront,wp)=>{
         if(scale<2)return;   // only the big dragon thuds and raises dust
         voice.play('step');

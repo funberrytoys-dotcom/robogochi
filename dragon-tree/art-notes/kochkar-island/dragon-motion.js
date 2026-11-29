@@ -594,6 +594,8 @@ export function createDragonMotion(dragonScene, opts = {}) {
       lookPitch = 0,    // Live camera/finger look-at pitch in rad (+ = look up)
       lookWeight = 0,   // 0..1 strength of player awareness tracking
       bank = 0,         // Aerial curved gliding bank angle (rad)
+      dive = 0,         // 0..1 falcon power-dive tuck (wings fold back into aerodynamic dart!)
+      diveRoar = 0,     // 0..1 explosive pull-out wing snap & sky roar!
       fireIntensity = 0,
       onFootstep = null,
       onShakeDust = null
@@ -980,48 +982,57 @@ export function createDragonMotion(dragonScene, opts = {}) {
     }
 
     if (phase === 'fly') {
-      const flapRate = (5.15 + 1.85 * wingSlip) * flapScale;
+      const d = clamp(dive, 0, 1);
+      const pr = clamp(diveRoar, 0, 1);
+      const flapAmp = 1 - 0.88 * d;
+      const flapRate = (5.15 + 1.85 * wingSlip + 1.4 * pr) * flapScale;
       flapPhase += dt * flapRate;
 
-      const sL = Math.sin(flapPhase) + 0.24 * Math.sin(2 * flapPhase);
-      const eL = Math.sin(flapPhase - 0.55);
-      const wL = Math.sin(flapPhase - 1.08);
-      const bankDeg = clamp(bank / DEG, -28, 28);
+      const sL = (Math.sin(flapPhase) + 0.24 * Math.sin(2 * flapPhase)) * flapAmp;
+      const eL = Math.sin(flapPhase - 0.55) * flapAmp;
+      const wL = Math.sin(flapPhase - 1.08) * flapAmp;
+      const flutter = Math.sin(clock * 31.0) * d;
+      const bankDeg = clamp(bank / DEG, -36, 36);
 
-      const bodyBob = Math.sin(flapPhase - 0.35);
-      tgtRootOff[1] += 0.038 + 0.032 * bodyBob;
+      const bodyBob = Math.sin(flapPhase - 0.35) * flapAmp;
+      tgtRootOff[1] += 0.038 + 0.032 * bodyBob - 0.025 * d + 0.026 * pr;
+      tgtRootOff[2] += 0.036 * d;
 
-      applyFlightLegs(1.0, 0, bodyBob);
+      applyFlightLegs(1.0 + 0.12 * d, 0, bodyBob);
 
       const strain = wingSlip;
-      addDeg(spineLow, -6 + 5.0 * bodyBob, -bankDeg * 0.22, -7 * strain);
-      addDeg(torso, -9 - 6.0 * bodyBob, 8 * strain - bankDeg * 0.28, -9 * strain);
-      addDeg(chest, -6 - 4.5 * bodyBob, 9 * strain - bankDeg * 0.22, -7 * strain);
-      addDeg(neckLow, 9 - 5.5 * bodyBob - 5 * strain, 11 * strain - bankDeg * 0.35, 0);
-      addDeg(neckHigh, -8 + 4.0 * bodyBob, 9 * strain - bankDeg * 0.35, -6 * strain);
-      addDeg(head, -7 + 3.5 * bodyBob - 4 * strain, 14 * strain - bankDeg * 0.45, -7 * strain + bankDeg * 0.25);
+      addDeg(spineLow, (-6 + 5.0 * bodyBob) * (1 - d) + 5 * d - 8 * pr, -bankDeg * 0.22, -7 * strain);
+      addDeg(torso, (-9 - 6.0 * bodyBob) * (1 - d) + 6 * d - 12 * pr, 8 * strain - bankDeg * 0.28, -9 * strain);
+      addDeg(chest, (-6 - 4.5 * bodyBob) * (1 - d) + 4 * d - 10 * pr, 9 * strain - bankDeg * 0.22, -7 * strain);
+      addDeg(neckLow, (9 - 5.5 * bodyBob - 5 * strain) * (1 - d) + 12 * d - 14 * pr, 11 * strain - bankDeg * 0.35, 0);
+      addDeg(neckHigh, (-8 + 4.0 * bodyBob) * (1 - d) - 10 * d + 6 * pr, 9 * strain - bankDeg * 0.35, -6 * strain);
+      addDeg(head, (-7 + 3.5 * bodyBob - 4 * strain) * (1 - d) - 12 * d + 18 * pr, 14 * strain - bankDeg * 0.45, -7 * strain + bankDeg * 0.25);
 
       const panic = 1 + 0.24 * strain;
+      const flareOut = 16 * pr;
+      // Blend smoothly between soaring wide wingbeats and sleek falcon-stoop folded arrowhead wings (zero membrane clip!)
       applyWing(wingL,
-        [13 * sL, 14 - 11 * sL, -(54 + 38 * sL * panic)],
-        [6, 12, -8 + 30 * eL * panic],
-        [0, 7, -14 + 36 * wL * panic],
-        0.90
+        [lerp(13 * sL, -5 + 1.8 * flutter, d) - 8 * pr, lerp(14 - 11 * sL + flareOut, -18, d), lerp(-(54 + 38 * sL * panic) - flareOut, 4 + 2.2 * flutter, d)],
+        [lerp(6, -2, d), lerp(12 + 8 * pr, -12, d), lerp(-8 + 30 * eL * panic - 12 * pr, 14 + 2.4 * flutter, d)],
+        [0, lerp(7 + 5 * pr, -10, d), lerp(-14 + 36 * wL * panic - 14 * pr, 16 + 3.0 * flutter, d)],
+        lerp(0.90, 0.88, d)
       );
 
       const spasm = strain * Math.sin(clock * 25.0) * 20;
       const rAmp = 1 - 0.70 * strain;
       applyWing(wingR,
-        [11 * sL * rAmp + 11 * strain, 11 * rAmp - 24 * strain, -(52 - 24 * strain + 35 * sL * rAmp) + spasm],
-        [5 * rAmp, 9 * rAmp - 18 * strain, (-8 + 26 * eL * rAmp) + 30 * strain + spasm * 0.85],
-        [0, 6 * rAmp - 15 * strain, (-12 + 32 * wL * rAmp) + 36 * strain + spasm],
-        0.75
+        [lerp(11 * sL * rAmp + 11 * strain, -4 + 1.6 * flutter, d) - 6 * pr, lerp(11 * rAmp - 24 * strain + flareOut * 0.8, -16, d), lerp(-(52 - 24 * strain + 35 * sL * rAmp) + spasm - flareOut * 0.8, 4 + 2.0 * flutter, d)],
+        [lerp(5 * rAmp, -2, d), lerp(9 * rAmp - 18 * strain + 6 * pr, -11, d), lerp((-8 + 26 * eL * rAmp) + 30 * strain + spasm * 0.85 - 10 * pr, 14 + 2.2 * flutter, d)],
+        [0, lerp(6 * rAmp - 15 * strain + 4 * pr, -9, d), lerp((-12 + 32 * wL * rAmp) + 36 * strain + spasm - 12 * pr, 16 + 2.8 * flutter, d)],
+        lerp(0.75, 0.84, d)
       );
 
       for (let i = 0; i < tail.length; i++) {
         const w = (i + 1) / tail.length;
-        const pWave = -7 * w * Math.sin(flapPhase - 0.8 - i * 0.55) - clamp(verticalVel * 4.8, -15, 15) * w;
-        const yWave = (8.5 + 8.5 * w) * Math.sin(clock * 2.6 - i * 0.65) - 12 * strain * w + bankDeg * 0.35 * w;
+        const pWave = (-7 * w * Math.sin(flapPhase - 0.8 - i * 0.55) - clamp(verticalVel * 4.8, -15, 15) * w) * (1 - 0.75 * d) + 12 * w * pr;
+        const yWave = (8.5 + 8.5 * w) * Math.sin(clock * 2.6 - i * 0.65) * (1 - 0.8 * d)
+          + 4.5 * w * Math.sin(clock * 24.0 - i * 0.85) * d
+          - 12 * strain * w + bankDeg * 0.35 * w;
         addDeg(tail[i], pWave, yWave, 0);
       }
     }
@@ -1395,6 +1406,9 @@ export function createDragonMotion(dragonScene, opts = {}) {
     if (phase === 'fire' || fireIntensity > 0.05) {
       const fEnv = phase === 'fire' ? windowBell(u, 0.18, 0.30, 0.74, 0.95) : fireIntensity;
       jawDeg = Math.max(jawDeg, 40 * fEnv + 3 * fEnv * Math.sin(clock * 26));
+    }
+    if (diveRoar > 0.05) {
+      jawDeg = Math.max(jawDeg, 36 * diveRoar + 3.2 * diveRoar * Math.sin(clock * 24));
     }
     if (phase === 'sleep') {
       jawDeg = Math.max(jawDeg, 2.5 + 3.2 * Math.max(0, breath));
