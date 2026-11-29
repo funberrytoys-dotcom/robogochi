@@ -133,57 +133,61 @@ export function enhanceDragonLook(dragonScene, burialUniform, nodes) {
                 // 5. Armored stone plates (remainder)
                 float kStoneMask = clamp(1.0 - max(max(kMossMask, kWingMask), max(kHornMask, kEyeMask)), 0.0, 1.0);
 
-                // Subtle albedo separation so moss, stone, horn & membrane read clearly at a glance
-                diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.90, 1.15, 0.84), kMossMask * 0.52);
-                diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.07, 0.99, 0.90), kHornMask * 0.38);
-                diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.08, 0.96, 0.86), kWingMask * 0.35);
-                // Crisp mineral stone micro-contrast
-                float mineralGrain = sin(vBindPos.x * 92.0 + vBindPos.z * 71.0) * sin(vBindPos.y * 84.0 - vBindPos.z * 63.0);
-                diffuseColor.rgb *= 1.0 + kStoneMask * 0.045 * mineralGrain;`
+                // World of Warcraft hand-painted vibrancy: preserve EVERY painted brushstroke, horn ring,
+                // wing vein, stone facet, and fierce dark pupil instead of washing them out with PBR noise!
+                vec3 kLuma = vec3(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));
+                diffuseColor.rgb = mix(kLuma, diffuseColor.rgb, 1.14);
+                diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.95, 1.09, 0.88), kMossMask * 0.35);
+                diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.05, 0.99, 0.92), kHornMask * 0.25);
+                diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 0.97, 0.88), kWingMask * 0.25);`
               )
               .replace(
                 '#include <roughnessmap_fragment>',
                 `#include <roughnessmap_fragment>
-                // Distinct surface roughness per material class
-                roughnessFactor = mix(roughnessFactor, 0.96, kMossMask * 0.88);
-                roughnessFactor = mix(roughnessFactor, 0.36, kHornMask * 0.82);
-                roughnessFactor = mix(roughnessFactor, 0.56, kWingMask * 0.72);
-                roughnessFactor = mix(roughnessFactor, 0.86 + 0.05 * mineralGrain, kStoneMask * 0.55);
-                roughnessFactor = mix(roughnessFactor, 0.08, kEyeMask * 0.95);`
+                // Matte painterly Blizzard/WoW finish — kills glossy 3D-plastic highlights that hide brushwork!
+                roughnessFactor = mix(roughnessFactor, 0.96, kMossMask * 0.92);
+                roughnessFactor = mix(roughnessFactor, 0.72, kHornMask * 0.85);
+                roughnessFactor = mix(roughnessFactor, 0.84, kWingMask * 0.85);
+                roughnessFactor = mix(roughnessFactor, 0.92, kStoneMask * 0.85);
+                roughnessFactor = mix(roughnessFactor, 0.18, kEyeMask * 0.90);`
               )
               .replace(
                 '#include <metalnessmap_fragment>',
                 `#include <metalnessmap_fragment>
-                metalnessFactor = mix(metalnessFactor, 0.14, kHornMask * 0.75);`
+                // Pure hand-painted dielectric (no metallic plastic sheen on keratin horns!)
+                metalnessFactor = 0.0;`
               )
               .replace(
                 '#include <opaque_fragment>',
                 `vec3 kN = normalize(normal);
                 vec3 kV = normalize(vViewPosition);
                 float kNdotV = max(0.0, dot(kN, kV));
-                float edge = pow(1.0 - kNdotV, 2.7);
+                float edge = pow(1.0 - kNdotV, 3.2);
                 vec3 towardKey = normalize(mat3(viewMatrix) * keyDir);
                 float side = dot(kN, towardKey);
 
-                // Crisp rim separation: warm sun edge vs cool slate sky edge
-                vec3 rimTint = mix(vec3(0.065, 0.125, 0.19), vec3(0.56, 0.31, 0.11) * (0.45 + 0.55 * sunWarmth), smoothstep(-0.22, 0.86, side));
-                outgoingLight += edge * rimTint * (0.85 + 0.25 * kStoneMask + 0.35 * kHornMask);
+                // Hand-painted WoW stylized wrap-lighting lift:
+                // Keeps the 2K painted texture crisp, vibrant, and readable in shadows (like Hearthstone/WoW!)
+                float wrapSun = clamp(side * 0.5 + 0.5, 0.0, 1.0);
+                vec3 paintedBase = diffuseColor.rgb * mix(vec3(0.76, 0.72, 0.82), vec3(1.06, 1.02, 0.95), wrapSun);
+                // Blend stylized painterly diffuse with real scene lighting so day/night & firelight still work!
+                outgoingLight = mix(outgoingLight, paintedBase * (0.48 + 0.44 * sunWarmth), 0.46);
 
-                // Velvety moss sheen on grazing angles
-                outgoingLight += kMossMask * pow(1.0 - kNdotV, 2.1) * vec3(0.11, 0.15, 0.055);
+                // Subtle single warm-sun rim (NO hazy grey-blue double Fresnel washing out stone facets!)
+                vec3 rimTint = mix(vec3(0.08, 0.11, 0.16), vec3(0.42, 0.24, 0.10) * (0.45 + 0.55 * sunWarmth), smoothstep(-0.1, 0.85, side));
+                outgoingLight += edge * rimTint * 0.48;
 
-                // Translucent backlit amber glow through thin wing membranes
-                float backScatter = pow(clamp(dot(-kV, towardKey) * 0.5 + 0.5, 0.0, 1.0), 1.6);
-                float thinEdge = 0.45 + 0.55 * pow(1.0 - kNdotV, 1.4);
-                outgoingLight += kWingMask * vec3(0.88, 0.34, 0.055) * (0.14 + 0.46 * backScatter) * thinEdge * (0.42 + 0.58 * sunWarmth);
+                // Subtle warm translucent glow through thin wing membranes without washing out painted veins
+                float backScatter = pow(clamp(dot(-kV, towardKey) * 0.5 + 0.5, 0.0, 1.0), 1.8);
+                outgoingLight += kWingMask * diffuseColor.rgb * vec3(0.85, 0.36, 0.08) * (0.12 + 0.34 * backScatter) * (0.45 + 0.55 * sunWarmth);
 
-                // Living glowing amber eye + crisp corneal catchlight
-                float eyeSpec = pow(max(0.0, dot(reflect(-kV, kN), towardKey)), 26.0);
-                outgoingLight += kEyeMask * (vec3(1.18, 0.50, 0.06) * (0.45 + 0.65 * eyeFocus) + vec3(1.0, 0.92, 0.72) * eyeSpec * 0.95);
+                // Preserve the crisp hand-painted amber iris & DARK PUPIL! Only gentle multiplicative warmth + tiny catchlight
+                float eyeSpec = pow(max(0.0, dot(reflect(-kV, kN), towardKey)), 42.0);
+                outgoingLight += kEyeMask * (diffuseColor.rgb * vec3(1.15, 0.55, 0.12) * (0.35 + 0.45 * eyeFocus) + vec3(1.0, 0.95, 0.82) * eyeSpec * 0.42);
 
                 // Warm inner-snout fire reflection near lips when breathing fire
                 float snoutHeat = smoothstep(0.32, 0.48, vBindPos.z) * (1.0 - smoothstep(0.28, 0.36, vBindPos.y)) * (1.0 - smoothstep(0.05, 0.11, abs(vBindPos.x)));
-                outgoingLight += snoutHeat * fireHeat * vec3(1.35, 0.42, 0.04) * 0.55;
+                outgoingLight += snoutHeat * fireHeat * vec3(1.35, 0.42, 0.04) * 0.52;
                 #include <opaque_fragment>`
               );
         };

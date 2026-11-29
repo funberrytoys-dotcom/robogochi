@@ -186,7 +186,7 @@ async function main(){
     const sceneObj=models[name];sceneObj.traverse(n=>{if(n.isMesh){n.castShadow=true;n.frustumCulled=false}});
     const rig=createDragonMotion(sceneObj,{weakHindFoot:name==='dragon'}); // only the elder's skin needs the damped foot
     const look=name==='dragon'?enhanceDragonLook(sceneObj,burial,rig.nodes):{update(){}};
-    addRim(sceneObj,name==='dragon'?.2:.26,name==='dragon'?0:.03);   // the baby a touch brighter, like a toy
+    if(name!=='dragon')addRim(sceneObj,.22,.14);   // baby gets clean painterly fill; elder already has stylized WoW shader in enhanceDragonLook
     const skin=sceneObj.getObjectByProperty('isSkinnedMesh',true),points=skin.geometry.getAttribute('position'),feet=new Map();
     for(let i=0;i<points.count;i++){
       const x=points.getX(i),y=points.getY(i),z=points.getZ(i);
