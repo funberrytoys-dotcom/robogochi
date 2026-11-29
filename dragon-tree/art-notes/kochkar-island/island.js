@@ -211,7 +211,7 @@ async function main(){
     pose.add(k.scene);
     if(skeleton&&skeleton!==k.skeleton)skeleton.visible=false;
     ({rig,look,skin,points,feet,skeleton}=k);
-    scale=stage.scale;pose.scale.setScalar(scale);rig.setStride?.(stage.stride);rig.setFlap?.(stage.flap);rig.setPlayful?.(key==='baby'?1:key==='teen'?.55:0);rig.setBody?.(key==='baby'?{neck:.45,tuck:.5}:key==='teen'?{neck:.65,tuck:.7}:{});voice.setVoice?.(key);
+    scale=stage.scale;pose.scale.setScalar(scale);rig.setStride?.(stage.stride);rig.setFlap?.(stage.flap);rig.setPlayful?.(key==='baby'?1:key==='teen'?.55:0);rig.setBody?.(key==='baby'?{neck:.45,tuck:.85}:key==='teen'?{neck:.65,tuck:.92}:{});voice.setVoice?.(key);
     document.body.dataset.stage=key;
   }
   useStage(stageKey);

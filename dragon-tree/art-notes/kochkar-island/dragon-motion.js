@@ -73,7 +73,8 @@ export function createDragonMotion(dragonScene, opts = {}) {
     return rec;
   }
 
-  const byName = name => dragonScene.getObjectByName(name) || null;
+  // Three.js GLTFLoader sanitizes colons out of node names ("tripo::Root" -> "tripoRoot")!
+  const byName = name => dragonScene.getObjectByName(name) || dragonScene.getObjectByName(name.replace(/::/g, '')) || null;
   const jaw = byName('Jaw_Kochkar');
   const muzzle = byName('Muzzle_FireSocket');
   const palate = byName('Palate');
@@ -349,27 +350,38 @@ export function createDragonMotion(dragonScene, opts = {}) {
     }
   }
 
+  /**
+   * Aerodynamic flight leg tuck:
+   *  - tuck = 1: front & hind legs fold tightly BACK & UP against belly/tail (zero dangling paws!)
+   *  - reach = 1: legs unfold & reach downward/forward with splayed claws to meet the ground on landing
+   */
   function applyFlightLegs(tuck, reach = 0, airBob = 0) {
-    const t = clamp(tuck * (bodyCfg.tuck ?? 1) * (1 - reach * 0.85), 0, 1);
+    const t = clamp(tuck * (bodyCfg.tuck ?? 1) * (1 - reach * 0.92), 0, 1);
+    const r = clamp(reach, 0, 1);
+    // Front legs: scapula + upper arm sweep sharply back & inward; forearm folds flat up along ribs!
     for (const leg of [frontL, frontR]) {
-      addDeg(leg.upper, 34 * t - 34 * reach + 4.5 * airBob, 0, leg.sg * (-7 * t + 5 * reach));
-      addDeg(leg.mid, 48 * t - 8 * reach - 4.5 * airBob, 0, 0);
-      addDeg(leg.foot, 24 * t + 14 * reach, 0, 0);
+      addDeg(leg.scapula, 16 * t - 4 * r, 0, leg.sg * (-8 * t));
+      addDeg(leg.upper, 66 * t - 16 * r + 3.5 * airBob * t, leg.sg * (-10 * t), leg.sg * (-15 * t + 4 * r));
+      addDeg(leg.mid, 46 * t + 10 * r - 4.0 * airBob * t, 0, 0);
+      addDeg(leg.foot, 38 * t + 12 * r, 0, 0);
     }
+    // Hind legs: thigh sweeps horizontal back along hips, shin & claws streamline sleekly under tail!
     for (const leg of [hindL, hindR]) {
-      const uX = 48 * t - 24 * reach + 5.5 * airBob;
-      const mX = 34 * t - 12 * reach - 4.5 * airBob;
-      const eX = -15 * t + 8 * reach;
-      const lX = 24 * t + 10 * reach;
-      const uZ = leg.sg * (-6 * t + 4 * reach);
+      const uX = 72 * t - 16 * r + 4.0 * airBob * t;
+      const mX = 28 * t + 8 * r - 3.5 * airBob * t;
+      const eX = -16 * t + 8 * r;
+      const lX = (44 * t + 10 * r) * (weakHindFoot ? 0.72 : 1.0);
+      const uZ = leg.sg * (-12 * t + 3 * r);
       addDeg(leg.upper, uX, 0, uZ);
       addDeg(leg.mid, mX, 0, 0);
       addDeg(leg.extra, eX, 0, 0);
       addDeg(leg.lower, lX, 0, 0);
-      addDeg(leg.auxUpper, uX * 0.9, 0, uZ * 0.85);
-      addDeg(leg.auxMid, mX * 0.9, 0, 0);
-      addDeg(leg.auxExtra, eX * 0.85, 0, 0);
-      addDeg(leg.auxLower, lX * 0.8, 0, 0);
+      if (leg.toe) addDeg(leg.toe, lX * 0.55, 0, 0);
+      // Lockstep parallel hind armor/muscle chain (95% so zero mesh lag!)
+      addDeg(leg.auxUpper, uX * 0.95, 0, uZ * 0.90);
+      addDeg(leg.auxMid, mX * 0.95, 0, 0);
+      addDeg(leg.auxExtra, eX * 0.90, 0, 0);
+      addDeg(leg.auxLower, lX * 0.85, 0, 0);
     }
   }
 
@@ -666,10 +678,10 @@ export function createDragonMotion(dragonScene, opts = {}) {
     // 2. MAJESTIC FLUID FLIGHT WITH ANTICIPATION, SPRING WING-LAG & IMPACT
     // =========================================================================
     if (phase === 'takeoff') {
-      const crouch = windowBell(u, 0.0, 0.26, 0.36, 0.56);
-      const launch = smooth((u - 0.34) / 0.32);
-      const airborne = smooth((u - 0.42) / 0.40);
-      const pushBurst = windowBell(u, 0.30, 0.44, 0.52, 0.72);
+      const crouch = windowBell(u, 0.0, 0.24, 0.34, 0.52);
+      const launch = smooth((u - 0.32) / 0.30);
+      const airborne = smooth((u - 0.36) / 0.42); // Legs tuck cleanly up as soon as paws leave the moss!
+      const pushBurst = windowBell(u, 0.28, 0.42, 0.50, 0.66);
 
       if (u < 0.36) {
         flapPhase = lerp(-1.25, -1.60, u / 0.36);
@@ -763,15 +775,15 @@ export function createDragonMotion(dragonScene, opts = {}) {
     }
 
     if (phase === 'land') {
-      // Graceful aerial flare -> reach paws downward -> cushioned heavy touchdown squash -> settle!
-      const flare = windowBell(u, 0.08, 0.38, 0.56, 0.78);
-      const reach = smooth(clamp((u - 0.24) / 0.46, 0, 1)) * (1 - smooth((u - 0.72) / 0.22));
+      // High glide keeps legs tucked (0..38%) -> unfold & reach downward (38..70%) -> cushioned touchdown!
+      const flare = windowBell(u, 0.14, 0.42, 0.58, 0.78);
+      const reach = smooth(clamp((u - 0.36) / 0.34, 0, 1)) * (1 - smooth((u - 0.72) / 0.18));
       const impact = windowBell(u, 0.68, 0.76, 0.82, 0.99);
       flapPhase += dt * (4.6 * flapScale) * (1 - 0.65 * smooth((u - 0.62) / 0.3));
       const brk = Math.sin(flapPhase) * (1 - smooth((u - 0.68) / 0.25));
 
       tgtRootOff[1] += 0.02 * flare - 0.056 * impact;
-      applyFlightLegs(1 - smooth((u - 0.64) / 0.16), reach, brk);
+      applyFlightLegs(1 - smooth((u - 0.36) / 0.34), reach, brk);
       applyLegSquash(0.72 * impact);
 
       addDeg(spineLow, -10 * flare + 10 * impact, 0, 0);
