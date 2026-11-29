@@ -44,7 +44,7 @@ function saveProgress(p){
 }
 
 export function createMiniGames(ctx){
-  const {scene,camera,canvas,surface,carrier,pulseHeart,voice,getMuzzlePos,onAimAndFire,onEatBerry,onCelebrate,onStateChange}=ctx;
+  const {scene,camera,canvas,surface,carrier,pulseHeart,voice,getMuzzlePos,onAimAndFire,onEatBerry,onCelebrate,onStateChange,data}=ctx;
   const progress=loadProgress();
   const root=new T.Group();root.name='MiniGamesRoot';scene.add(root);
   const fxRoot=new T.Group();fxRoot.name='IslandFXRoot';scene.add(fxRoot);
@@ -54,12 +54,54 @@ export function createMiniGames(ctx){
   const goldTex=makeGlowTex('rgba(255,248,205,1)','rgba(255,196,86,.62)','rgba(255,140,36,0)');
   const softTex=makeGlowTex('rgba(255,255,255,1)','rgba(255,255,255,.45)','rgba(255,255,255,0)');
 
-  // Transient 3D particles, rings, fireballs & flying berries
+  // Arcadia Effects 2.0 Flipbook Atlases (base64 WebP baked into standalone data)
+  const texLoader=new T.TextureLoader();
+  function makeAtlasBase(key){
+    if(!data||!data[key])return null;
+    const t=texLoader.load('data:image/webp;base64,'+data[key]);
+    t.colorSpace=T.SRGBColorSpace;
+    t.wrapS=t.wrapT=T.ClampToEdgeWrapping;
+    t.generateMipmaps=false;
+    t.minFilter=T.LinearFilter;
+    t.magFilter=T.LinearFilter;
+    return t;
+  }
+  const atlasFireball=makeAtlasBase('fx-fireball');
+  const atlasBurst=makeAtlasBase('fx-fireburst');
+  const atlasFlame=makeAtlasBase('fx-flamethrower');
+
+  function cloneFlipTex(base,cols,rows){
+    if(!base)return null;
+    const t=base.clone();
+    t.image=base.image;
+    t.needsUpdate=true;
+    t.repeat.set(1/cols,1/rows);
+    t.offset.set(0,1-1/rows);
+    return t;
+  }
+  function setFlipFrame(tex,idx,cols,rows){
+    if(!tex)return;
+    const c=idx%cols,r=Math.floor(idx/cols)%rows;
+    tex.offset.set(c/cols,1-(r+1)/rows);
+  }
+
+  // Crossed-ribbon geometry for 3D volumetric flamethrower jet (z=0 at muzzle, z=+1 at flame tip)
+  const flameRibbonGeo=(()=>{
+    const g=new T.PlaneGeometry(1,1);
+    g.translate(.5,0,0);
+    g.rotateY(-Math.PI/2);
+    return g;
+  })();
+
+  // Transient 3D particles, rings, flipbook bursts, flame streams & projectiles
   const sparks=[];
   const rings=[];
+  const flipBursts=[];
+  const flameStreams=[];
   const projectiles=[];
   const sparkGeo=new T.OctahedronGeometry(.055,0);
   const ringGeo=new T.RingGeometry(.16,.24,32);
+  const _pA=new T.Vector3(),_pB=new T.Vector3(),_dirV=new T.Vector3(),_lookV=new T.Vector3();
 
   // Dynamic point light for active fireballs / explosions
   const flashLight=new T.PointLight(0xff8e36,0,8.5,1.8);
@@ -96,17 +138,83 @@ export function createMiniGames(ctx){
     rings.push({mesh:m,life:0,max:.52,maxScale,flat});
   }
 
+  function spawnFireBurst(pos,scale=2.55){
+    if(!atlasBurst)return;
+    const tex=cloneFlipTex(atlasBurst,4,4);
+    const mat=new T.SpriteMaterial({map:tex,transparent:true,depthWrite:false,opacity:1});
+    const sp=new T.Sprite(mat);
+    sp.position.copy(pos);
+    sp.scale.set(scale,scale,1);
+    fxRoot.add(sp);
+    flipBursts.push({sprite:sp,tex,mat,cols:4,rows:4,frames:16,life:0,dur:.64,scale});
+  }
+
+  function startFlameBreath(getPose,duration=1.65,scaleK=1.0){
+    const group=new T.Group();
+    const len=4.25*scaleK,wid=1.95*scaleK;
+    const texA=cloneFlipTex(atlasFlame,4,3);
+    const texB=cloneFlipTex(atlasFlame,4,3);
+    const mats=[];
+    if(texA){
+      const mainMat=new T.MeshBasicMaterial({map:texA,transparent:true,depthWrite:false,side:T.DoubleSide,opacity:.98});
+      const coreMat=new T.MeshBasicMaterial({map:texB,color:0xffe6a8,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,opacity:.78});
+      mats.push(mainMat,coreMat);
+      for(let i=0;i<3;i++){
+        const m=new T.Mesh(flameRibbonGeo,mainMat);
+        m.rotation.z=i*(Math.PI/3);
+        m.scale.set(wid,wid,len);
+        group.add(m);
+      }
+      for(let i=0;i<2;i++){
+        const c=new T.Mesh(flameRibbonGeo,coreMat);
+        c.rotation.z=i*(Math.PI/2)+Math.PI/4;
+        c.scale.set(wid*.68,wid*.68,len*.92);
+        group.add(c);
+      }
+    }
+    const muzzleGlow=new T.Sprite(new T.SpriteMaterial({map:fireTex,color:0xffbe55,transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.95}));
+    muzzleGlow.scale.setScalar(.95*scaleK);
+    muzzleGlow.position.set(0,0,.18*scaleK);
+    group.add(muzzleGlow);
+    mats.push(muzzleGlow.material);
+
+    const p0=getPose();
+    group.position.copy(p0.origin);
+    _lookV.copy(p0.origin).add(p0.dir);
+    group.lookAt(_lookV);
+    fxRoot.add(group);
+    flameStreams.push({group,texA,texB,mats,getPose,life:0,dur:duration,scaleK,sparkT:0,len});
+  }
+
   function launchFireball(fromPos,toPos,onHit,color=0xff8624){
     const group=new T.Group();group.position.copy(fromPos);
-    const core=new T.Mesh(new T.SphereGeometry(.12,14,10),new T.MeshBasicMaterial({color:0xfff3b8}));
-    const halo=new T.Sprite(new T.SpriteMaterial({map:fireTex,color,transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.95}));
-    halo.scale.setScalar(.82);
-    group.add(core,halo);
+    let fbTex=null,fbSprite=null;
+    if(atlasFireball){
+      fbTex=cloneFlipTex(atlasFireball,4,3);
+      fbSprite=new T.Sprite(new T.SpriteMaterial({map:fbTex,transparent:true,depthWrite:false,opacity:1}));
+      fbSprite.scale.set(2.15,1.08,1);
+      group.add(fbSprite);
+      const glow=new T.Sprite(new T.SpriteMaterial({map:fireTex,color,transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.65}));
+      glow.scale.setScalar(1.15);
+      group.add(glow);
+    }else{
+      const core=new T.Mesh(new T.SphereGeometry(.12,14,10),new T.MeshBasicMaterial({color:0xfff3b8}));
+      const halo=new T.Sprite(new T.SpriteMaterial({map:fireTex,color,transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.95}));
+      halo.scale.setScalar(.82);
+      group.add(core,halo);
+    }
     fxRoot.add(group);
-    triggerFlash(fromPos,0xff8b2c,3.6);
+    triggerFlash(fromPos,0xff8b2c,4.0);
     const dist=fromPos.distanceTo(toPos);
-    const duration=T.MathUtils.clamp(dist/11.5,.20,.44);
-    projectiles.push({kind:'fireball',mesh:group,from:fromPos.clone(),to:toPos.clone(),t:0,dur:duration,arc:.35+dist*.06,trail:0,onHit});
+    const duration=T.MathUtils.clamp(dist/7.8,.32,.58);
+    projectiles.push({
+      kind:'fireball',mesh:group,fbTex,fbSprite,from:fromPos.clone(),to:toPos.clone(),prev:fromPos.clone(),
+      t:0,dur:duration,arc:.22+dist*.04,trail:0,
+      onHit(){
+        spawnFireBurst(toPos,2.95);
+        onHit?.();
+      }
+    });
   }
 
   function launchBerryArc(fromPos,toPos,onArrive){
@@ -612,6 +720,64 @@ export function createMiniGames(ctx){
       if(!r.flat)r.mesh.lookAt(camera.position);
     }
 
+    // 3b. Update Arcadia Effects flipbook fire bursts
+    for(let i=flipBursts.length-1;i>=0;i--){
+      const b=flipBursts[i];b.life+=dt;
+      if(b.life>=b.dur){
+        fxRoot.remove(b.sprite);b.tex.dispose();b.mat.dispose();flipBursts.splice(i,1);continue;
+      }
+      const p=b.life/b.dur;
+      const frame=Math.min(b.frames-1,Math.floor(p*b.frames));
+      setFlipFrame(b.tex,frame,b.cols,b.rows);
+      b.sprite.scale.setScalar(b.scale*(.88+.26*p));
+    }
+
+    // 3c. Update 3D crossed-ribbon flamethrower streams
+    for(let i=flameStreams.length-1;i>=0;i--){
+      const f=flameStreams[i];f.life+=dt;
+      if(f.life>=f.dur){
+        fxRoot.remove(f.group);
+        f.texA?.dispose();f.texB?.dispose();
+        for(const m of f.mats)m.dispose();
+        flameStreams.splice(i,1);continue;
+      }
+      const u=f.life/f.dur;
+      const p=f.getPose();
+      f.group.position.copy(p.origin);
+      _lookV.copy(p.origin).add(p.dir);
+      f.group.lookAt(_lookV);
+      // Punchy ignition thrust -> roaring pulse -> clean dissipation
+      const grow=Math.min(1,u/.15);
+      const fade=u>.78?Math.max(0,1-(u-.78)/.22):1;
+      const pulse=1+.08*Math.sin(f.life*28);
+      f.group.scale.set((.55+.45*grow)*pulse,(.55+.45*grow)*pulse,Math.max(.08,grow*pulse));
+      if(f.texA){
+        const fr=Math.floor(f.life*20)%12;
+        setFlipFrame(f.texA,fr,4,3);
+        setFlipFrame(f.texB,(fr+5)%12,4,3);
+        f.mats[0].opacity=.96*fade;
+        f.mats[1].opacity=.72*fade;
+      }
+      if(f.mats[2])f.mats[2].opacity=.92*fade*pulse;
+      // Flickering dynamic light along the flame cone
+      _dirV.copy(p.origin).addScaledVector(p.dir,1.15*f.scaleK*grow);
+      triggerFlash(_dirV,0xff7f22,(3.8+1.1*Math.sin(f.life*34))*fade);
+      // Stream roaring golden sparks out through the flame jet
+      f.sparkT+=dt;
+      if(f.sparkT>=.026&&u<.82){
+        f.sparkT=0;
+        const m=new T.Mesh(sparkGeo,new T.MeshBasicMaterial({color:Math.random()>.35?0xffca54:0xff6a1a,transparent:true,opacity:1,blending:T.AdditiveBlending,depthWrite:false}));
+        m.position.copy(p.origin).addScaledVector(p.dir,.25*f.scaleK);
+        const sp=(4.8+Math.random()*3.8)*f.scaleK;
+        const v=p.dir.clone().multiplyScalar(sp);
+        v.x+=(Math.random()-.5)*1.4;v.y+=(Math.random()-.3)*1.2;v.z+=(Math.random()-.5)*1.4;
+        const sc=(.65+Math.random()*.75)*f.scaleK;
+        m.scale.setScalar(sc);
+        fxRoot.add(m);
+        sparks.push({mesh:m,vel:v,life:0,max:.32+Math.random()*.28,scale:sc,grav:.8});
+      }
+    }
+
     // 4. Update projectiles (fireballs & flying berries)
     for(let i=projectiles.length-1;i>=0;i--){
       const pr=projectiles[i];pr.t+=dt;
@@ -620,11 +786,20 @@ export function createMiniGames(ctx){
       pos.y+=Math.sin(Math.PI*u)*pr.arc;
       pr.mesh.position.copy(pos);
       if(pr.kind==='fireball'){
-        triggerFlash(pos,0xff8b2c,3.0);
+        if(pr.fbTex&&pr.fbSprite){
+          setFlipFrame(pr.fbTex,Math.floor(pr.t*26)%12,4,3);
+          // Rotate directional fireball sprite in screen space so blazing head ALWAYS leads!
+          _pA.copy(pr.prev).project(camera);
+          _pB.copy(pos).project(camera);
+          const dx=(_pB.x-_pA.x)*camera.aspect,dy=_pB.y-_pA.y;
+          if(dx*dx+dy*dy>1e-7)pr.fbSprite.material.rotation=Math.atan2(dy,dx);
+        }
+        pr.prev.copy(pos);
+        triggerFlash(pos,0xff8b2c,3.4);
         pr.trail+=dt;
-        if(pr.trail>=.022){
+        if(pr.trail>=.020){
           pr.trail=0;
-          burst(pos,0xffaa3b,2,.85,.65);
+          burst(pos,0xffaa3b,2,.95,.68);
         }
       }else{
         pr.mesh.rotation.y+=dt*7;
@@ -632,6 +807,7 @@ export function createMiniGames(ctx){
       }
       if(u>=1){
         fxRoot.remove(pr.mesh);
+        pr.fbTex?.dispose();
         projectiles.splice(i,1);
         pr.onHit?.();
       }
@@ -749,6 +925,8 @@ export function createMiniGames(ctx){
     burst,
     shockwave,
     launchFireball,
+    spawnFireBurst,
+    startFlameBreath,
     triggerFlash,
     award,
     progress:()=>progress

@@ -96,6 +96,10 @@ for key in ('horizon','moss','slate'):
 for key in ['03','09','12']:
     image=bp/f'apps/web/public/assets/clouds-3d/cloud_{key}.webp'
     data['cloud'+key]=encode(image.read_bytes())
+for key in ('fx-fireball','fx-fireburst','fx-flamethrower'):
+    fp=here/'light'/(key+'.webp')
+    if fp.exists():
+        data[key]=encode(fp.read_bytes())
 for key in ['roar','grumble','purr']:
     data[key]=encode((here/('kochkar-'+key+'.mp3')).read_bytes())
 for f in sorted((here/'baby-voice').glob('baby-*.mp3')):

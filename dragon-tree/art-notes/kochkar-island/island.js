@@ -14,7 +14,7 @@ import {createEgg} from './egg.js';
 
 const canvas=document.querySelector('canvas'),loading=document.querySelector('#loading');
 const mood=document.querySelector('#mood'),hint=document.querySelector('#hint'),feed=document.querySelector('#feed');
-const fireBtn=document.querySelector('#fire-btn'),sleepBtn=document.querySelector('#sleep-btn'),camBtn=document.querySelector('#cam-view');
+const fireBtn=document.querySelector('#fire-btn'),flameBtn=document.querySelector('#flame-btn'),sleepBtn=document.querySelector('#sleep-btn'),camBtn=document.querySelector('#cam-view');
 const data=JSON.parse(document.querySelector('#assets').textContent);document.querySelector('#assets').remove();
 const smooth=x=>{x=T.MathUtils.clamp(x,0,1);return x*x*(3-2*x)};
 const voice=makeVoice(data);
@@ -429,6 +429,15 @@ async function main(){
     const dir=fromYaw();
     return new T.Vector3(pos.x+dir.x*.9,groundY+.92,pos.y+dir.y*.9);
   }
+  function getMuzzlePose(pitchBias=.04){
+    const origin=getMuzzlePos();
+    const f=fromYaw();
+    const pitch=T.MathUtils.clamp(pitchBias+aimPitch-(phase==='fly'?tilt*.55:0),-.45,.65);
+    const cp=Math.cos(pitch);
+    const dir=new T.Vector3(f.x*cp,Math.sin(pitch),f.y*cp).normalize();
+    origin.addScaledVector(dir,.18*(scale/3.55));
+    return {origin,dir};
+  }
 
   let camGoal=null,camPresetIdx=0;
   const camLabels=['Вид','Портрет','Древо'];
@@ -436,7 +445,7 @@ async function main(){
   controls.addEventListener('start',()=>{camGoal=null});
 
   const games=createMiniGames({
-    scene,camera,canvas,surface,carrier,pulseHeart,voice,getMuzzlePos,
+    scene,camera,canvas,surface,carrier,pulseHeart,voice,getMuzzlePos,data,
     onAimAndFire(targetPos){
       desiredFacing=Math.atan2(targetPos.x-pos.x,targetPos.z-pos.y);
       const horiz=Math.hypot(targetPos.x-pos.x,targetPos.z-pos.y);
@@ -553,7 +562,7 @@ async function main(){
   }
   // While the egg waits, the care buttons only hint at tapping it.
   document.addEventListener('click',e=>{
-    if(eggMode&&e.target.closest?.('#games-btn,#fire-btn,#sleep-btn,#feed,#st-feed-btn,#st-sleep-btn')){e.stopPropagation();e.preventDefault();eggHint()}
+    if(eggMode&&e.target.closest?.('#games-btn,#fire-btn,#flame-btn,#sleep-btn,#feed,#st-feed-btn,#st-sleep-btn')){e.stopPropagation();e.preventDefault();eggHint()}
   },true);
 
   function decide(){
@@ -598,30 +607,40 @@ async function main(){
     if(['idle','walk','grumble','sleep'].includes(phase))decide();
   };
 
-  if(fireBtn){
-    fireBtn.onclick=()=>{
-      if(games.isActive())return;
-      voice.start();
-      if(['sleep','dig','wake','takeoff','fly','land','fall','recover'].includes(phase)){
-        hint.textContent=phase==='sleep'?'Разбуди его ягодами или кнопкой Сон':'Дождись, пока Кочкарь приземлится';
-        return;
-      }
-      start('fire',1.75);
-      voice.play('fireball');
-      const fromP=getMuzzlePos();
-      const dir=fromYaw();
-      const toP=new T.Vector3(pos.x+dir.x*3.4,groundY+2.25,pos.y+dir.y*3.4);
-      games.burst(fromP,0xffb84a,12,1.8,.8);
-      games.launchFireball(fromP,toP,()=>{
-        games.triggerFlash(toP,0xff9a36,4.2);
-        games.burst(toP,0xffc858,24,3.2,1.15);
-        games.shockwave(toP,0xffc864,6.5,false);
-      });
-      pulseHeart.boost(.45);
-      games.award(3,4);
-      tweakStats({mood:8,energy:-5,flame:-7});
-    };
+  let pendingFire=null;
+  function triggerFireball(){
+    if(games.isActive())return;
+    voice.start();
+    if(['sleep','dig','wake','takeoff','fly','land','fall','recover'].includes(phase)){
+      hint.textContent=phase==='sleep'?'Разбуди его ягодами или кнопкой Сон':'Дождись, пока Кочкарь приземлится';
+      return;
+    }
+    start('fire',1.35);
+    mood.textContent='Пускает огненный шар!';
+    voice.play('fireball');
+    pendingFire={kind:'fireball',wait:.22};
+    pulseHeart.boost(.45);
+    games.award(3,4);
+    tweakStats({mood:8,energy:-5,flame:-7});
   }
+  function triggerFlameBreath(){
+    if(games.isActive())return;
+    voice.start();
+    if(['sleep','dig','wake','takeoff','fly','land','fall','recover'].includes(phase)){
+      hint.textContent=phase==='sleep'?'Разбуди его ягодами или кнопкой Сон':'Дождись, пока Кочкарь приземлится';
+      return;
+    }
+    start('fire',1.95);
+    mood.textContent='Выдыхает струю пламени!';
+    voice.play('fireball');
+    voice.play('roar');
+    pendingFire={kind:'breath',wait:.24};
+    pulseHeart.boost(.62);
+    games.award(4,5);
+    tweakStats({mood:11,energy:-7,flame:-10});
+  }
+  if(fireBtn)fireBtn.onclick=triggerFireball;
+  if(flameBtn)flameBtn.onclick=triggerFlameBreath;
 
   if(sleepBtn){
     sleepBtn.onclick=()=>{
@@ -787,6 +806,7 @@ async function main(){
         if(u>.56&&!diveRoared){
           diveRoared=true;voice.play('roar');mood.textContent='Показывает свою мощь!';
           games.burst(new T.Vector3(pos.x,groundY+height+.4,pos.y),0xffb84d,18,2.6,.95);
+          games.startFlameBreath(()=>getMuzzlePose(.18),.88,1.12);
           puff(1.35,pos.x,groundY+.12,pos.y);
         }
         if(dive>.35||diveRoar>.35){
@@ -840,6 +860,27 @@ async function main(){
     if(phase==='eat'){tilt=.12*Math.sin(Math.PI*u);berries.scale.setScalar(1-smooth((u-.28)/.65));}
 
     fireIntensity=phase==='fire'?Math.max(0,Math.sin(Math.PI*clamp((u-.15)/.75,0,1))):Math.max(diveRoar*.72,fireIntensity*Math.exp(-dt*7));
+    if(pendingFire){
+      pendingFire.wait-=dt;
+      if(pendingFire.wait<=0){
+        const pf=pendingFire;pendingFire=null;
+        const mp=getMuzzlePose(.12);
+        const sK=Math.max(.55,Math.pow(scale/3.55,.65));
+        if(pf.kind==='fireball'){
+          const toP=mp.origin.clone().addScaledVector(mp.dir,3.6*sK);
+          toP.y=Math.max(groundY+.65,mp.origin.y+.18);
+          games.burst(mp.origin,0xffb84a,14,2.1,.85*sK);
+          games.launchFireball(mp.origin,toP,()=>{
+            games.triggerFlash(toP,0xff9a36,4.5);
+            games.burst(toP,0xffc858,24,3.4,1.15*sK);
+            games.shockwave(toP,0xffc864,6.5*sK,false);
+          });
+        }else if(pf.kind==='breath'){
+          games.burst(mp.origin,0xffc456,16,2.4,.9*sK);
+          games.startFlameBreath(()=>getMuzzlePose(.03),1.52,sK);
+        }
+      }
+    }
     aimPitch*=Math.exp(-dt*3.5);
     aimYaw*=Math.exp(-dt*3.5);
 
@@ -1081,7 +1122,7 @@ async function main(){
     clearFeed(){pending=false;berries.visible=false;feed.disabled=false;feed.textContent='Дать ягоды'},
     hatchNow(){if(eggMode)hatch()},
     eggReset(){backToEgg()},
-    feedNow(){feed.click()},fireNow(){fireBtn?.onclick?.()},sleepNow(){sleepBtn?.onclick?.()},
+    feedNow(){feed.click()},fireNow(){fireBtn?.onclick?.()},breathNow(){flameBtn?.onclick?.()},sleepNow(){sleepBtn?.onclick?.()},
     evolveTo(k){evolve(k)},
     cam(p,t){camGoal=null;camera.position.set(...p);controls.target.set(...t);controls.update();camera.lookAt(...t)},
     where(){return {pos:[pos.x,groundY,pos.y],facing,height:carrier.position.y,tree:[treePos.x,treePos.y],egg:[eggSpot.x,eggSpot.y],heart:pulseHeart.worldPos(new T.Vector3()).toArray()}},

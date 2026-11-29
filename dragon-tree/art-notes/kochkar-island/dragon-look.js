@@ -203,10 +203,10 @@ export function enhanceDragonLook(dragonScene, burialUniform, nodes) {
   });
   oralMaterials.push(throatMat);
   if (nodes.palate) {
-    const gullet = new T.Mesh(new T.SphereGeometry(0.068, 16, 12), throatMat);
+    const gullet = new T.Mesh(new T.SphereGeometry(0.056, 16, 12), throatMat);
     gullet.name = 'InnerThroat';
-    gullet.scale.set(0.88, 0.72, 1.15);
-    gullet.position.set(0, -0.024, -0.022);
+    gullet.scale.set(0.86, 0.68, 1.05);
+    gullet.position.set(0, -0.022, -0.036);
     gullet.castShadow = false;
     nodes.palate.add(gullet);
   }

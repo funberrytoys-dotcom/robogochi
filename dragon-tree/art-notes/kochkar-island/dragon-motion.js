@@ -1477,8 +1477,20 @@ export function createDragonMotion(dragonScene, opts = {}) {
     return { jawDeg: lastJawDeg, wingSlip: lastWingSlip, gaitPhase, flapPhase, micro: microType };
   }
 
+  const _mwA = new T.Vector3(), _mwB = new T.Vector3();
   function getMouthWorld(posOut = new T.Vector3(), dirOut = new T.Vector3()) {
-    const anchor = muzzle || palate || head;
+    if (palate && jaw) {
+      palate.updateWorldMatrix(true, false);
+      jaw.updateWorldMatrix(true, false);
+      palate.getWorldPosition(_mwA);
+      jaw.getWorldPosition(_mwB);
+      // Exact center between upper palate and lower jaw (dead-center inside the roaring fangs!)
+      posOut.lerpVectors(_mwA, _mwB, 0.45);
+      palate.getWorldDirection(dirOut);
+      dirOut.normalize();
+      return { pos: posOut, dir: dirOut };
+    }
+    const anchor = palate || muzzle || head;
     if (anchor) {
       anchor.updateWorldMatrix(true, false);
       anchor.getWorldPosition(posOut);
