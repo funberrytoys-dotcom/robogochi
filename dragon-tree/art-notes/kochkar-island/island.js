@@ -22,7 +22,8 @@ const names={
   walk:'Обходит свои владения',
   grumble:'Ворчит себе под нос',
   takeoff:'Расправляет крылья',
-  fly:'Держится в воздухе',
+  fly:'Облетает остров',
+  land:'Заходит на посадку',
   fall:'Больное крыло подвело',
   recover:'Переводит дух',
   dig:'Зарывается в землю',
@@ -132,6 +133,9 @@ async function main(){
     if(!feet.has(cell)||y<points.getY(feet.get(cell)))feet.set(cell,i);
   }
 
+  // Paw vertices per leg (model +X = left, +Z = forward) for the per-leg ground feedback.
+  const pawOf=i=>(points.getZ(i)>.08?(points.getX(i)>0?'LF':'RF'):(points.getX(i)>0?'LH':'RH'));
+  const pawGap={LF:0,RF:0,LH:0,RH:0};
   const skeleton=new T.SkeletonHelper(dragon.scene);
   skeleton.material.depthTest=false;skeleton.material.depthWrite=false;skeleton.material.transparent=true;skeleton.material.opacity=.87;skeleton.renderOrder=50;skeleton.visible=false;scene.add(skeleton);
   const bones=document.createElement('label'),toggle=document.createElement('input');
@@ -312,7 +316,11 @@ async function main(){
     return new T.Vector2().lerpVectors(route[j-1],route[j],(d-lengths[j-1])/segLen);
   }
   const fromYaw=()=>new T.Vector2(Math.sin(facing),Math.cos(facing));
-  const flightOrigin=new T.Vector2(),flightGoal=new T.Vector2();
+  const flightOrigin=new T.Vector2(),flightGoal=new T.Vector2(),landFrom=new T.Vector2(),landSpot=new T.Vector2();
+  // Flight loop: an oval over the open half of the plateau, well clear of the Heart Tree.
+  const loop={c:new T.Vector2(1.1,.15),rx:2.1,rz:1.55,a0:0,dir:1,height:2.05};
+  const loopPoint=(a,out=new T.Vector2())=>out.set(loop.c.x+loop.rx*Math.cos(a),loop.c.y+loop.rz*Math.sin(a));
+  let bank=0,landHeight=0,touchedDown=false,flightHeight=0;
 
   function getMuzzlePos(){
     carrier.updateMatrixWorld(true);
@@ -382,9 +390,14 @@ async function main(){
     }
     if(state==='recover'){voice.play('land');puff(2.1)}
     if(state==='takeoff'){
-      voice.play('wing');flightOrigin.copy(pos);flightGoal.copy(pos).addScaledVector(fromYaw(),1.05);
-      while(!nav.clear(flightOrigin,flightGoal)&&flightGoal.distanceToSquared(pos)>.0001)flightGoal.lerp(pos,.5);
-      if(!nav.clear(flightOrigin,flightGoal))flightGoal.copy(pos);
+      voice.play('wing');flightOrigin.copy(pos);flightGoal.copy(pos);
+      loop.a0=Math.atan2((pos.y-loop.c.y)/loop.rz,(pos.x-loop.c.x)/loop.rx);
+      const ahead=fromYaw(),t0=new T.Vector2(-Math.sin(loop.a0)*loop.rx,Math.cos(loop.a0)*loop.rz);
+      loop.dir=ahead.dot(t0)>=0?1:-1; // circle the way the dragon is already facing
+    }
+    if(state==='land'){
+      landFrom.copy(pos);touchedDown=false;
+      landSpot.copy(nav.nearest(loopPoint(loop.a0+loop.dir*(Math.PI*2+.35))));
     }
     if(state==='fall')voice.play('sigh');
     if(state==='sleep'){voice.play('snore');zTimer=.15;spawnZzz();}
@@ -413,8 +426,9 @@ async function main(){
   function advance(){
     if(games.isActive()){start('idle',4);return}
     switch(phase){
-      case 'takeoff':start('fly',3.35);break;
-      case 'fly':start('fall',.70);break;
+      case 'takeoff':start('fly',9.5);break;
+      case 'fly':landHeight=flightHeight;start('land',1.8);break;
+      case 'land':start('idle',2.4);break;
       case 'fall':start('recover',2.2);break;
       case 'recover':start('angry',3.15);break;
       case 'dig':start('sleep',10);break;
@@ -446,7 +460,7 @@ async function main(){
     fireBtn.onclick=()=>{
       if(games.isActive())return;
       voice.start();
-      if(['sleep','dig','wake','takeoff','fly','fall','recover'].includes(phase)){
+      if(['sleep','dig','wake','takeoff','fly','land','fall','recover'].includes(phase)){
         hint.textContent=phase==='sleep'?'Разбуди его ягодами или кнопкой Сон':'Дождись, пока Кочкарь приземлится';
         return;
       }
@@ -580,13 +594,30 @@ async function main(){
       }else yawVel*=Math.exp(-dt*8);
     }else yawVel*=Math.exp(-dt*9);
     if(phase==='takeoff')height=.46*smooth((u-.32)/.68);
+    wingSlip=0;
     if(phase==='fly'){
-      pos.lerpVectors(flightOrigin,flightGoal,smooth(u));
-      height=.46+.82*smooth(u/.36)+.09*Math.sin(u*6.28);
-      wingSlip=smooth((u-.58)/.42);
-      roll=.18*wingSlip;
-      if(age>nextStep){voice.play('wing');nextStep+=1.15;}
-    }else wingSlip=0;
+      // Ease from the take-off spot onto the oval, fly one full lap, climbing first.
+      const a=loop.a0+loop.dir*Math.PI*2*(u+.04*smooth(u/.2)),onLoop=loopPoint(a);
+      pos.lerpVectors(flightOrigin,onLoop,smooth(u/.18));
+      height=.46+(loop.height-.46)*smooth(u/.28)+.10*Math.sin(age*5.15-.35);
+      const next=loopPoint(a+loop.dir*.12),want=Math.atan2(next.x-pos.x,next.y-pos.y);
+      const turn=Math.atan2(Math.sin(want-facing),Math.cos(want-facing));
+      const yawRate=clamp(turn*3.2,-1.6,1.6);facing+=yawRate*dt;
+      bank+=(clamp(yawRate*.36,-.42,.42)-bank)*(1-Math.exp(-dt*3));
+      roll=-bank;tilt=-.10*Math.cos(Math.PI*clamp(u/.28,0,1))*(1-smooth(u/.3));
+      flightHeight=height;
+      if(age>nextStep){voice.play('wing');nextStep+=1.2;}
+    }else if(phase==='land'){
+      // Glide down to the landing spot, flare, touch down and absorb the weight.
+      const k=smooth(u/.72);
+      pos.lerpVectors(landFrom,landSpot,k);
+      height=landHeight*(1-k)*(1-k*.15);
+      const want=Math.atan2(landSpot.x-landFrom.x,landSpot.y-landFrom.y);
+      facing+=Math.atan2(Math.sin(want-facing),Math.cos(want-facing))*(1-Math.exp(-dt*3));
+      bank*=Math.exp(-dt*5);roll=-bank;tilt=-.12*windowBellJS(u,.25,.5,.62,.78);
+      if(!touchedDown&&u>.72){touchedDown=true;voice.play('land');puff(1.6)}
+      if(age>nextStep&&u<.7){voice.play('wing');nextStep+=.6;}
+    }else bank*=Math.exp(-dt*6);
     if(phase==='fall'){height=1.28*(1-u*u)-.96*u*u;roll=.18+.24*Math.sin(Math.PI*u);tilt=.14*Math.sin(Math.PI*u);}
     if(phase==='recover'){height=-.96*(1-smooth(age/1.05));roll=.18*(1-smooth(u/.6));if(age>=.65&&nextStep<.6){voice.play('sigh');nextStep=3}}
     if(phase==='dig'){
@@ -616,7 +647,7 @@ async function main(){
       if(camera.position.distanceTo(camGoal.pos)<.05&&controls.target.distanceTo(camGoal.target)<.04)camGoal=null;
     }else if(!games.isActive()){
       const close=1-smooth((camera.position.distanceTo(controls.target)-4.3)/6);
-      const lift=phase==='fly'||phase==='fall'||phase==='takeoff'?Math.max(0,height+.8):0;
+      const lift=phase==='fly'||phase==='fall'||phase==='takeoff'||phase==='land'?Math.max(0,height+.8):0;
       const cameraLift=(aim.y+lift*(.44+.56*close)-controls.target.y)*(1-Math.exp(-dt*3));
       controls.target.y+=cameraLift;camera.position.y+=cameraLift;
     }
@@ -632,7 +663,7 @@ async function main(){
     const animState=rig.update(dt,{
       phase,age,limit,u,stepDist,turnRate,height,wingSlip,
       voiceSignal:voice.jawSignal(),
-      aimYaw,aimPitch,fireIntensity,
+      aimYaw,aimPitch,fireIntensity,bank,
       onFootstep:(pawId,isFront,wp)=>{
         voice.play('step');
         puff(.28,wp.x,groundY+.03,wp.z);
@@ -662,16 +693,25 @@ async function main(){
 
     if(!['sleep','dig','wake'].includes(phase)){
       carrier.updateMatrixWorld(true);let adjustment=0;clearance=Infinity;
+      for(const k in pawGap)pawGap[k]=1;
       for(const i of feet.values()){
         skin.getVertexPosition(i,contactPoint).applyMatrix4(skin.matrixWorld);
         const gap=contactPoint.y-nav.height(contactPoint.x,contactPoint.z);
         clearance=Math.min(clearance,gap);adjustment=Math.max(adjustment,-gap);
+        const leg=pawOf(i);pawGap[leg]=Math.min(pawGap[leg],gap);
+      }
+      // A paw that would sink bends its own leg a little (next frame); it straightens when lifted.
+      for(const k in pawGap){
+        const f=rig.legFlex,g=pawGap[k];
+        // Spring toward 'paw just touching': bend when sinking, straighten when the paw floats.
+        f[k]=Math.max(0,Math.min(1,f[k]+clamp(-(g+.004)/.1,-1,1)*dt*7));
       }
       // Smooth downward relaxation, instant upward lift so paws never clip terrain OR jitter
-      if(adjustment>=smoothAdj)smoothAdj=adjustment;
-      else smoothAdj+=(adjustment-smoothAdj)*(1-Math.exp(-dt*14));
+      // Rise a little slower and settle slower, so a paw brushing the moss doesn't bounce the whole body.
+      adjustment=Math.min(Math.max(0,adjustment-.05),.12); // the legs take up small dips themselves
+      smoothAdj+=(adjustment-smoothAdj)*(1-Math.exp(-dt*(adjustment>smoothAdj?16:5)));
       carrier.position.y+=smoothAdj;clearance+=smoothAdj;
-    }else smoothAdj=0;
+    }else{smoothAdj=0;for(const k in rig.legFlex)rig.legFlex[k]=0}
 
     // Update flying earth clods
     for(let i=clods.length-1;i>=0;i--){
@@ -720,6 +760,7 @@ async function main(){
   }
 
   function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
+  function windowBellJS(t,a,b,c,d){return smooth((t-a)/(b-a))*(1-smooth((t-c)/(d-c)))}
 
   start('idle',3.2);loading.hidden=true;let last=performance.now(),manual=false,frameIdx=0;
   function frame(t){
@@ -741,6 +782,16 @@ async function main(){
     status(){return {phase,age,pos:pos.toArray(),safe:nav.valid(pos.x,pos.y),clearance,bones:skeleton.visible,groundY,burial:burial.value,camera:camera.position.toArray(),sky:skyState,triangles:renderer.info.render.triangles,treeY:tree.position.y,game:games.type(),jawDeg:rig.getJawDeg(),zzz:zSprites.length,dust:dustClouds.length,stats:{...stats},progress:games.progress()}},
     games,
     upgrades,
+    tuck:rig.tuck,
+    flex:rig.legFlex,
+    dragon:dragon.scene,
+    // Which paw vertex is lowest under the ground right now (for tuning contact).
+    contact(){carrier.updateMatrixWorld(true);let worst=null;for(const i of feet.values()){skin.getVertexPosition(i,contactPoint).applyMatrix4(skin.matrixWorld);const gap=contactPoint.y-nav.height(contactPoint.x,contactPoint.z);if(!worst||gap<worst.gap)worst={gap:+gap.toFixed(3),i,local:[points.getX(i),points.getY(i),points.getZ(i)].map(v=>+v.toFixed(3))}}return {lift:+smoothAdj.toFixed(3),worst}},
+    // QA helpers: start a state now, park the camera beside the dragon.
+    act(state,sec=2){start(state,sec);return phase},
+    fly(){flightWait=clock+60;start('takeoff',1.15);return phase},
+    side(dist=6,h=.6,around=1.57){camGoal=null;const p=carrier.position,a=facing+around;
+      controls.target.set(p.x,p.y+.9,p.z);camera.position.set(p.x+Math.sin(a)*dist,p.y+.9+h,p.z+Math.cos(a)*dist);controls.update();return [phase,+age.toFixed(2),+carrier.position.y.toFixed(2)]},
     resume(){manual=false}
   };
 

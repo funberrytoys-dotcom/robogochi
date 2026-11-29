@@ -28,6 +28,16 @@ const lerp = (a, b, t) => a + (b - a) * t;
  *     for Right) move in lockstep with tripo::1_Left/Right_Limb_* so hind legs deform smoothly.
  */
 export function createDragonMotion(dragonScene) {
+  // three.js strips ':' from glTF node names ("tripo::Root" -> "tripoRoot"); look up both spellings.
+  const findBone = name => dragonScene.getObjectByName(name) || dragonScene.getObjectByName(name.replace(/\s/g, '_').replace(/[\[\].:\/]/g, ''));
+  // The Tripo auto-rig hung both shoulder blades on the neck. Move them to the chest (world pose kept)
+  // so the front legs stay planted while the head moves.
+  dragonScene.updateMatrixWorld(true);
+  const chestBone = findBone('bone_8');
+  for (const name of ['bone_12', 'bone_16']) {
+    const b = findBone(name);
+    if (b && chestBone && b.parent !== chestBone) chestBone.attach(b);
+  }
   dragonScene.updateMatrixWorld(true);
   const invScene = dragonScene.matrixWorld.clone().invert();
   const tmpMat = new T.Matrix4();
@@ -64,7 +74,7 @@ export function createDragonMotion(dragonScene) {
     return rec;
   }
 
-  const byName = name => dragonScene.getObjectByName(name) || null;
+  const byName = name => findBone(name) || null;
   const jaw = byName('Jaw_Kochkar');
   const muzzle = byName('Muzzle_FireSocket');
   const palate = byName('Palate');
@@ -225,7 +235,8 @@ export function createDragonMotion(dragonScene) {
     const swing = Math.pow(0.5 - 0.5 * Math.cos(phi - 2.35), 2.1); // peaks smoothly during swing [0.65..0.95]
     const upperX = -19.5 * Math.cos(phi - 0.18) - 3.2 * Math.sin(2 * phi);
     const midX = 30.0 * swing - 5.5 * Math.max(0, Math.sin(phi)) * (1 - swing);
-    const footX = -(upperX * 0.48) + 16.0 * swing;
+    // Paw stays flat on the ground while it carries weight (no claws digging in), curls only in the air.
+    const footX = -(upperX * 1.18 + midX) * (1 - swing) - 6.0 * swing; // toes tip up a touch as the paw lifts
     const scapX = upperX * 0.18;
     const upperZ = leg.sg * (2.4 * Math.sin(phi) - 3.6 * swing + turnLean * 3.2);
     addDeg(leg.scapula, scapX * amp, 0, 0);
@@ -242,7 +253,7 @@ export function createDragonMotion(dragonScene) {
     const upperX = -17.0 * Math.cos(phi - 0.25) + 4.5 * push;
     const midX = 28.0 * swing - 9.0 * push + 5.0 * Math.max(0, Math.sin(phi)) * (1 - swing);
     const extraX = -16.0 * swing + 12.0 * push - upperX * 0.24;
-    const lowerX = 12.0 * swing + 7.5 * push - upperX * 0.28;
+    const lowerX = 12.0 * swing - (upperX + midX + extraX) * (1 - swing) * 0.85;
     const upperZ = leg.sg * (2.2 * Math.sin(phi) - 3.2 * swing - turnLean * 2.8);
     const uX = upperX * amp, mX = midX * amp, eX = extraX * amp, lX = lowerX * amp, uZ = upperZ * amp;
     addDeg(leg.upper, uX, 0, uZ);
@@ -298,20 +309,23 @@ export function createDragonMotion(dragonScene) {
     }
   }
 
-  // Flight leg tuck (tuck = 1 tucks paws sleekly back under belly; reach = 1 extends paws for landing)
+  // Flight leg tuck (tuck = 1 folds the paws up under the chest and belly; reach = 1 extends them for landing).
+  // Front legs: upper arm swings back, forearm folds forward-up, paw curls. Hind legs trail back.
+  // Front paws drawn forward and up under the chin, hind legs stretched back along the tail.
+  const TUCK = { fu: -62, fm: 55, ff: 30, fz: -7, hu: 80, hm: -10, he: 10, hl: 30, hz: -6, ru: -32, rm: -8, rf: 14 };
   function applyFlightLegs(tuck, reach = 0, airBob = 0) {
     const t = clamp(tuck * (1 - reach * 0.85), 0, 1);
     for (const leg of [frontL, frontR]) {
-      addDeg(leg.upper, 34 * t - 32 * reach + 4 * airBob, 0, leg.sg * (-7 * t + 5 * reach));
-      addDeg(leg.mid, 46 * t - 8 * reach - 4 * airBob, 0, 0);
-      addDeg(leg.foot, 22 * t + 14 * reach, 0, 0);
+      addDeg(leg.upper, TUCK.fu * t + TUCK.ru * reach + 4 * airBob, 0, leg.sg * (TUCK.fz * t + 5 * reach));
+      addDeg(leg.mid, TUCK.fm * t + TUCK.rm * reach - 4 * airBob, 0, 0);
+      addDeg(leg.foot, TUCK.ff * t + TUCK.rf * reach, 0, 0);
     }
     for (const leg of [hindL, hindR]) {
-      const uX = 48 * t - 22 * reach + 5 * airBob;
-      const mX = 32 * t - 12 * reach - 4 * airBob;
-      const eX = -14 * t + 8 * reach;
-      const lX = 24 * t + 10 * reach;
-      const uZ = leg.sg * (-6 * t + 4 * reach);
+      const uX = TUCK.hu * t - 22 * reach + 5 * airBob;
+      const mX = TUCK.hm * t - 12 * reach - 4 * airBob;
+      const eX = TUCK.he * t + 8 * reach;
+      const lX = TUCK.hl * t + 10 * reach;
+      const uZ = leg.sg * (TUCK.hz * t + 4 * reach);
       addDeg(leg.upper, uX, 0, uZ);
       addDeg(leg.mid, mX, 0, 0);
       addDeg(leg.extra, eX, 0, 0);
@@ -320,6 +334,24 @@ export function createDragonMotion(dragonScene) {
       addDeg(leg.auxMid, mX * 0.9, 0, 0);
       addDeg(leg.auxExtra, eX * 0.85, 0, 0);
       addDeg(leg.auxLower, lX * 0.8, 0, 0);
+    }
+  }
+
+  // Per-leg give: the island measures each paw against the ground and asks that leg to bend a
+  // little when it would sink in (0 = straight, 1 = deep bend). Behaves like a soft spring.
+  const legFlex = { LF: 0, RF: 0, LH: 0, RH: 0 };
+  function applyLegFlex() {
+    for (const [leg, a] of [[frontL, legFlex.LF], [frontR, legFlex.RF]]) {
+      if (a < 1e-3) continue;
+      addDeg(leg.upper, -16 * a, 0, 0);
+      addDeg(leg.mid, 36 * a, 0, 0);
+      addDeg(leg.foot, -20 * a, 0, 0);
+    }
+    for (const [leg, a] of [[hindL, legFlex.LH], [hindR, legFlex.RH]]) {
+      if (a < 1e-3) continue;
+      const uX = -22 * a, mX = 40 * a, eX = -20 * a, lX = 2 * a;
+      addDeg(leg.upper, uX, 0, 0); addDeg(leg.mid, mX, 0, 0); addDeg(leg.extra, eX, 0, 0); addDeg(leg.lower, lX, 0, 0);
+      addDeg(leg.auxUpper, uX * 0.9, 0, 0); addDeg(leg.auxMid, mX * 0.9, 0, 0); addDeg(leg.auxExtra, eX * 0.85, 0, 0); addDeg(leg.auxLower, lX * 0.8, 0, 0);
     }
   }
 
@@ -337,6 +369,7 @@ export function createDragonMotion(dragonScene) {
       aimYaw = 0,
       aimPitch = 0,
       fireIntensity = 0,
+      bank = 0,
       onFootstep = null
     } = state;
 
@@ -403,7 +436,7 @@ export function createDragonMotion(dragonScene) {
     const breathFreq = phase === 'sleep' ? 1.15 : (phase === 'recover' ? 3.2 : 1.75);
     const breath = Math.sin(clock * breathFreq);
     const breathAmp = phase === 'sleep' ? 1.55 : (phase === 'recover' ? 1.7 : 1.0);
-    const isAirborne = phase === 'takeoff' || phase === 'fly' || phase === 'fall';
+    const isAirborne = phase === 'takeoff' || phase === 'fly' || phase === 'fall' || phase === 'land';
 
     // Base living breath & rested wing posture on ground
     if (!isAirborne && phase !== 'dig' && phase !== 'sleep') {
@@ -458,9 +491,9 @@ export function createDragonMotion(dragonScene) {
       tgtRootOff[1] += (0.0085 * heave - 0.006) * walkW;
 
       // Smooth progressive S-wave undulation traveling from hips through chest & neck
-      addDeg(spineLow, 2.4 * heave * walkW, 6.2 * Math.sin(theta - 0.1) * walkW, 4.0 * hipRoll * walkW);
-      addDeg(torso, -2.0 * heave * walkW, 7.0 * Math.sin(theta - 0.6) * walkW, -4.4 * shRoll * walkW);
-      addDeg(chest, 1.8 * heave * walkW, 5.2 * Math.sin(theta - 1.1) * walkW, -2.6 * shRoll * walkW);
+      addDeg(spineLow, 1.2 * heave * walkW, 4.0 * Math.sin(theta - 0.1) * walkW, 1.3 * hipRoll * walkW);
+      addDeg(torso, -1.0 * heave * walkW, 4.5 * Math.sin(theta - 0.6) * walkW, -1.4 * shRoll * walkW);
+      addDeg(chest, 0.9 * heave * walkW, 3.4 * Math.sin(theta - 1.1) * walkW, -0.8 * shRoll * walkW);
 
       // Head floats smoothly with gentle counter-stabilization
       addDeg(neckLow, 2.8 * heave * walkW, -3.5 * sway * walkW, 0);
@@ -483,8 +516,8 @@ export function createDragonMotion(dragonScene) {
     // Mass-aware body banking & head lead during turns
     if (Math.abs(smoothTurn) > 0.02 && !isAirborne && phase !== 'sleep') {
       const t = smoothTurn;
-      addDeg(torso, 0, 7.5 * t, -4.5 * t);
-      addDeg(chest, 0, 8.5 * t, -3.5 * t);
+      addDeg(torso, 0, 7.5 * t, -1.5 * t);
+      addDeg(chest, 0, 8.5 * t, -1.0 * t);
       addDeg(neckLow, 0, 10.0 * t, 0);
       addDeg(neckHigh, 0, 11.0 * t, 0);
       addDeg(head, 0, 14.0 * t, 5.0 * t);
@@ -590,6 +623,16 @@ export function createDragonMotion(dragonScene) {
         0.72
       );
 
+      // Banked turn: head looks into the curve, tail swings out of it.
+      const bankDeg = clamp(bank, -0.6, 0.6) / DEG;
+      addDeg(neckLow, 0, 0.30 * bankDeg, 0);
+      addDeg(neckHigh, 0, 0.35 * bankDeg, 0);
+      addDeg(head, 0, 0.30 * bankDeg, -0.4 * bankDeg);
+      for (let i = 0; i < tail.length; i++) {
+        const w = (i + 1) / tail.length;
+        addDeg(tail[i], 0, -0.45 * bankDeg * w, 0);
+      }
+
       for (let i = 0; i < tail.length; i++) {
         const w = (i + 1) / tail.length;
         const pWave = -6 * w * Math.sin(flapPhase - 0.8 - i * 0.55) - clamp(verticalVel * 4.5, -14, 14) * w;
@@ -659,6 +702,47 @@ export function createDragonMotion(dragonScene) {
     // =========================================================================
     // 3. EXPRESSIVE DIGGING, SLEEPING UNDERGROUND, WAKING, ROARING, EATING & FIRE
     // =========================================================================
+    // Landing: big braking beats with the wings spread wide, legs reach forward for the ground,
+    // touchdown at u≈0.72 is absorbed in all four legs, then the wings fold back to rest.
+    if (phase === 'land') {
+      const air = 1 - smooth((u - 0.62) / 0.16);
+      const reach = smooth(u / 0.45) * air;
+      const absorb = windowBell(u, 0.64, 0.74, 0.80, 1.0);
+      const flare = windowBell(u, 0.25, 0.5, 0.62, 0.78);
+      flapPhase += dt * (5.4 * air + 0.4);
+      const sL = (Math.sin(flapPhase) + 0.24 * Math.sin(2 * flapPhase)) * (0.35 + 0.45 * air);
+      const eL = Math.sin(flapPhase - 0.58), wL = Math.sin(flapPhase - 1.15);
+      tgtRootOff[1] += 0.03 * air - 0.08 * absorb;
+      applyFlightLegs(air, reach, 0);
+      applyLegSquash(0.85 * absorb + 0.15 * (1 - air) * (1 - absorb));
+
+      addDeg(spineLow, -12 * flare + 8 * absorb, 0, 0);
+      addDeg(torso, -8 * flare + 10 * absorb, 0, 0);
+      addDeg(chest, -4 * flare + 6 * absorb, 0, 0);
+      addDeg(neckLow, -8 * air + 14 * absorb, 0, 0);
+      addDeg(neckHigh, -4 * air + 6 * absorb, 0, 0);
+      addDeg(head, 8 * air - 10 * absorb, 0, 0);
+
+      // Flight beats blend into the resting (guarded) wing posture after touchdown.
+      const g = 1 - air;
+      applyWing(wingL,
+        [12 * sL * air + 2 * g, (14 - 10 * sL) * air - 6 * g, -(58 + 34 * sL) * air - 8 * g],
+        [5 * air, 10 * air - 4 * g, (-10 + 26 * eL) * air + 10 * g],
+        [0, 6 * air - 3 * g, (-14 + 30 * wL) * air + 12 * g],
+        0.85
+      );
+      applyWing(wingR,
+        [10 * sL * air + 5 * g, (12 - 8 * sL) * air - 14 * g, -(54 + 30 * sL) * air - 19 * g],
+        [4 * air + 3 * g, 8 * air - 10 * g, (-8 + 24 * eL) * air + 16 * g],
+        [0, 5 * air - 6 * g, (-12 + 28 * wL) * air + 18 * g],
+        0.72
+      );
+      for (let i = 0; i < tail.length; i++) {
+        const w = (i + 1) / tail.length;
+        addDeg(tail[i], (10 * flare - 14 * absorb) * w, 6 * w * Math.sin(clock * 2.2 - i * 0.6) * air, 0);
+      }
+    }
+
     if (phase === 'dig') {
       // Energetic alternating front-paw scrabbling into the mossy earth!
       const digWave = Math.sin(clock * 11.5);
@@ -822,13 +906,7 @@ export function createDragonMotion(dragonScene) {
     // subtract neckLow + neckHigh rotations from both scapulas so turning or
     // lifting the head NEVER swings or lifts Kochkar's front legs!
     // =========================================================================
-    const nLo = neckLow ? records.get(neckLow).tgt : [0, 0, 0];
-    const nHi = neckHigh ? records.get(neckHigh).tgt : [0, 0, 0];
-    const compX = -(nLo[0] + nHi[0]);
-    const compY = -(nLo[1] + nHi[1]);
-    const compZ = -(nLo[2] + nHi[2]);
-    addDeg(frontL.scapula, compX, compY, compZ);
-    addDeg(frontR.scapula, compX, compY, compZ);
+    // (No longer needed: the shoulder blades now hang on the chest, see createDragonMotion.)
 
     // =========================================================================
     // 5. JAW ARTICULATION (SYNCED TO ELEVENLABS VOICES + EAT + FIRE + SNORE)
@@ -880,9 +958,15 @@ export function createDragonMotion(dragonScene) {
     // =========================================================================
     // 6. SMOOTH BLEND & APPLY TO ALL 64 BONES IN BIND-WORLD BASIS
     // =========================================================================
-    const blendRate = (phase === 'recover' || phase === 'fall' || phase === 'dig' || phase === 'fire') ? 15.0 : (isWalking ? 8.2 : 9.5);
+    const blendRate = (phase === 'recover' || phase === 'fall' || phase === 'dig' || phase === 'fire' || phase === 'land') ? 15.0 : (isWalking ? 8.2 : 9.5);
     const alpha = dt > 0 ? 1 - Math.exp(-dt * blendRate) : 1;
     const jawAlpha = dt > 0 ? 1 - Math.exp(-dt * 22.0) : 1;
+
+    if (!isAirborne && phase !== 'dig' && phase !== 'sleep') applyLegFlex();
+
+    // tripo::1_Left_Limb_3 is also skinned to belly vertices; full rotation drags the belly into the moss.
+    const weak = hindL.lower ? records.get(hindL.lower) : null;
+    if (weak) { weak.tgt[0] *= 0.3; weak.tgt[1] *= 0.3; weak.tgt[2] *= 0.3; }
 
     for (const r of records.values()) {
       const k = r.node === jaw ? jawAlpha : alpha;
@@ -922,6 +1006,8 @@ export function createDragonMotion(dragonScene) {
     update,
     getMouthWorld,
     getJawDeg: () => lastJawDeg,
+    tuck: TUCK,
+    legFlex,
     nodes: { root, spineLow, torso, chest, neckLow, neckHigh, head, jaw, muzzle, palate, wingL, wingR, frontL, frontR, hindL, hindR, tail }
   };
 }

@@ -9,6 +9,10 @@ game=here.parents[1]
 bp=Path.home()/'Documents/Playground/Biplanes'
 sky=game.parents[1]/'borodino/game/nestor/lab/sky'
 def encode(data): return base64.b64encode(data).decode()
+def light(path):
+    # Same model with WebP textures (dragon-island/tools/lighten-old.mjs), if it has been made.
+    alt=here/'light'/path.name
+    return alt if alt.exists() else path
 def compact(file):
     buf=file.read_bytes()
     n=struct.unpack_from('<I',buf,12)[0]
@@ -64,7 +68,7 @@ dist=distance_transform_edt(np.tile(seed,(3,3)))[256:512,256:512]
 g=.45*r+.55*(1-np.clip(dist/25,0,1));b=smooth(4)
 noise=Image.fromarray((np.dstack((r,g,b,r*.65+b*.35))*255).astype('uint8'))
 out=io.BytesIO();noise.save(out,format='PNG')
-data={'shader':frag,'pal':pal,'noise':encode(out.getvalue()),'dragon':encode((here.parent/'kochkar-motion-1129/Kochkar.glb').read_bytes()),'plateau':encode((here/'plateau.glb').read_bytes())}
+data={'shader':frag,'pal':pal,'noise':encode(out.getvalue()),'dragon':encode(light(here.parent/'kochkar-motion-1129/Kochkar.glb').read_bytes()),'plateau':encode(light(here/'plateau.glb').read_bytes())}
 data['rock']=encode(compact(here/'rock.glb'))
 kit=bp/'.3dwork/kit/megakit'
 def pack_kit(name):
@@ -82,7 +86,7 @@ def pack_kit(name):
     return encode(json.dumps(source,separators=(',',':')).encode())
 for key,name in [('grass','Grass_Common_Short'),('fern','Fern_1'),('flower','Flower_4_Group'),('bush','Bush_Common_Flowers')]:
     data[key]=pack_kit(name)
-data['elderTree']=encode((here/'heart-tree.glb').read_bytes())
+data['elderTree']=encode(light(here/'heart-tree.glb').read_bytes())
 for key in ('ridge','fork'):
     data[key]=encode((here/(key+'.glb')).read_bytes())
 for key in ('horizon','moss','slate'):
