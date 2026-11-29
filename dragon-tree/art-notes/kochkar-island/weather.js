@@ -1,5 +1,5 @@
 import * as T from 'three';
-export async function makeWeather(scene,data){
+export async function makeWeather(scene,data,isMobile=false){
   const loader=new T.TextureLoader(), tile=await loader.loadAsync('data:image/png;base64,'+data.noise);
   tile.wrapS=tile.wrapT=T.RepeatWrapping;tile.premultiplyAlpha=false;
   const U={};
@@ -8,11 +8,11 @@ export async function makeWeather(scene,data){
   }
   U.cloud_noise.value=tile;U.sun_dir.value=new T.Vector3();U.moon_dir.value=new T.Vector3();U.lightning_dir.value=new T.Vector3(-.8,.3,-.5);
   U.moon_phase.value=.79;U.moon_scale.value=1.5;U.nebula_col_a.value.set('#816caa');U.nebula_col_b.value.set('#2c828a');
-  const dome=new T.Mesh(new T.SphereGeometry(100,40,26),new T.ShaderMaterial({uniforms:U,vertexShader:'varying vec3 vDir; void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:data.shader,depthWrite:false,side:T.BackSide}));
+  const dome=new T.Mesh(new T.SphereGeometry(100,isMobile?24:40,isMobile?16:26),new T.ShaderMaterial({uniforms:U,vertexShader:'varying vec3 vDir; void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:data.shader,depthWrite:false,side:T.BackSide}));
   dome.renderOrder=-100;scene.add(dome);
   const hemi=new T.HemisphereLight(0xffffff,0x8f8278,1.5),sun=new T.DirectionalLight(0xffe0ac,1.7),rim=new T.DirectionalLight(0xb6ddff,1.25);
   rim.color.setHex(0x96d2f5);rim.position.set(4.5,4.2,-6.5);
-  sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.radius=2.6;
+  sun.castShadow=true;const smSize=isMobile?1024:2048;sun.shadow.mapSize.set(smSize,smSize);sun.shadow.radius=isMobile?1.8:2.6;
   Object.assign(sun.shadow.camera,{left:-6.2,right:6.2,top:6.2,bottom:-6.2,near:.1,far:26});
   sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.022;sun.shadow.bias=-.00028;
   const softbox=new T.DirectionalLight(0xffe4c1,.92);softbox.position.set(-3,3,6);
@@ -28,15 +28,16 @@ export async function makeWeather(scene,data){
       gl_FragColor=vec4(mix(lit,air,.12),c.a*smoothstep(0.,.23,st.y));
       #include <colorspace_fragment>
       }`,side:T.BackSide,transparent:true,depthWrite:false});
-  const ridge=new T.Mesh(new T.CylinderGeometry(46,46,24,96,1,true),distant);ridge.position.y=-2.6;ridge.renderOrder=-80;scene.add(ridge);
-  for(let i=0;i<16;i++){
+  const ridge=new T.Mesh(new T.CylinderGeometry(46,46,24,isMobile?48:96,1,true),distant);ridge.position.y=-2.6;ridge.renderOrder=-80;scene.add(ridge);
+  const bankCount=isMobile?9:16;
+  for(let i=0;i<bankCount;i++){
     const a=i*2.39996, distance=17+(i%5)*4,tex=textures[i%3];tex.colorSpace=T.SRGBColorSpace;
     const c=new T.Sprite(new T.SpriteMaterial({map:tex,transparent:true,depthWrite:false,opacity:.82}));
     const w=12+(i%4)*3;c.scale.set(w,w*tex.image.height/tex.image.width*.55,1);
     c.position.set(Math.cos(a)*distance,-5.5+(i%6)*1.2,Math.sin(a)*distance);
     c.material.opacity=.48;scene.add(c);banks.push({c,a,distance});
   }
-  const drops=180,coords=new Float32Array(drops*6),seeds=Array.from({length:drops},()=>[Math.random()*16-8,Math.random()*11,Math.random()*16-8]);
+  const drops=isMobile?90:180,coords=new Float32Array(drops*6),seeds=Array.from({length:drops},()=>[Math.random()*16-8,Math.random()*11,Math.random()*16-8]);
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(coords,3));
   const rain=new T.LineSegments(geo,new T.LineBasicMaterial({color:0xcadfed,transparent:true,opacity:.52,depthWrite:false}));
   scene.add(rain);rain.frustumCulled=false;

@@ -218,67 +218,38 @@ export function createDragonMotion(dragonScene) {
     return b < a;
   }
 
-  // Front leg: negative X swings FORWARD, positive X pushes BACKWARD
+  // C2-continuous smooth harmonic front-leg gait (zero slope kinks at plant/lift!)
   function applyFrontLeg(leg, cyclePos, amp, turnLean) {
-    const duty = 0.66;
-    const s = ((cyclePos % 1) + 1) % 1;
-    let scapX = 0, upperX = 0, midX = 0, footX = 0, upperZ = 0;
-    if (s < duty) {
-      const p = s / duty;
-      scapX = lerp(-4.5, 4.5, p);
-      upperX = lerp(-24.0, 20.0, p);
-      const cushion = Math.sin(clamp(p / 0.34, 0, 1) * Math.PI);
-      midX = -8.5 * cushion + 4.0 * smooth((p - 0.64) / 0.36);
-      footX = -(upperX + midX) * 0.55;
-      upperZ = leg.sg * (2.6 * Math.sin(p * Math.PI) + turnLean * 3.8);
-    } else {
-      const u = (s - duty) / (1 - duty);
-      const reach = smooth(clamp(u / 0.84, 0, 1));
-      const plant = smooth((u - 0.80) / 0.20);
-      scapX = lerp(4.5, -5.0, reach);
-      upperX = lerp(20.0, -27.5, reach) + 3.5 * plant;
-      const lift = Math.sin(Math.PI * Math.pow(u, 0.82));
-      midX = 44.0 * lift * (1 - 0.78 * plant); // Forearm folds back cleanly as paw clears ground!
-      footX = 24.0 * lift * (1 - plant);
-      upperZ = leg.sg * (-4.5 * lift + turnLean * 4.2);
-    }
+    const phi = (((cyclePos % 1) + 1) % 1) * Math.PI * 2;
+    // Asymmetric smooth stride: slower grounded stance sweep, fluid arched swing return
+    const swing = Math.pow(0.5 - 0.5 * Math.cos(phi - 2.35), 2.1); // peaks smoothly during swing [0.65..0.95]
+    const upperX = -19.5 * Math.cos(phi - 0.18) - 3.2 * Math.sin(2 * phi);
+    const midX = 30.0 * swing - 5.5 * Math.max(0, Math.sin(phi)) * (1 - swing);
+    const footX = -(upperX * 0.48) + 16.0 * swing;
+    const scapX = upperX * 0.18;
+    const upperZ = leg.sg * (2.4 * Math.sin(phi) - 3.6 * swing + turnLean * 3.2);
     addDeg(leg.scapula, scapX * amp, 0, 0);
     addDeg(leg.upper, upperX * amp, 0, upperZ * amp);
     addDeg(leg.mid, midX * amp, 0, 0);
     addDeg(leg.foot, footX * amp, 0, 0);
   }
 
-  // Hind leg: drives BOTH primary and parallel armor/muscle chain in exact unison
+  // C2-continuous smooth harmonic hind-leg gait driving BOTH primary & parallel chains in lockstep
   function applyHindLeg(leg, cyclePos, amp, turnLean) {
-    const duty = 0.66;
-    const s = ((cyclePos % 1) + 1) % 1;
-    let upperX = 0, midX = 0, extraX = 0, lowerX = 0, upperZ = 0;
-    if (s < duty) {
-      const p = s / duty;
-      upperX = lerp(-18.0, 27.0, Math.pow(p, 0.92));
-      const absorb = Math.sin(clamp(p / 0.32, 0, 1) * Math.PI);
-      const push = smooth((p - 0.54) / 0.46);
-      midX = 11.0 * absorb - 14.0 * push;
-      extraX = -upperX * 0.32 + 16.0 * push;
-      lowerX = -(upperX * 0.35) + 10.0 * push;
-      upperZ = leg.sg * (2.8 * Math.sin(p * Math.PI) - turnLean * 3.0);
-    } else {
-      const u = (s - duty) / (1 - duty);
-      const swing = smooth(u);
-      const lift = Math.sin(Math.PI * Math.pow(u, 0.85));
-      upperX = lerp(27.0, -18.0, swing);
-      midX = 36.0 * lift;
-      extraX = -22.0 * lift;
-      lowerX = 16.0 * lift;
-      upperZ = leg.sg * (-3.8 * lift - turnLean * 3.5);
-    }
+    const phi = (((cyclePos % 1) + 1) % 1) * Math.PI * 2;
+    const swing = Math.pow(0.5 - 0.5 * Math.cos(phi - 2.35), 2.1);
+    const push = Math.pow(0.5 + 0.5 * Math.sin(phi - 0.55), 2.0) * (1 - swing);
+    const upperX = -17.0 * Math.cos(phi - 0.25) + 4.5 * push;
+    const midX = 28.0 * swing - 9.0 * push + 5.0 * Math.max(0, Math.sin(phi)) * (1 - swing);
+    const extraX = -16.0 * swing + 12.0 * push - upperX * 0.24;
+    const lowerX = 12.0 * swing + 7.5 * push - upperX * 0.28;
+    const upperZ = leg.sg * (2.2 * Math.sin(phi) - 3.2 * swing - turnLean * 2.8);
     const uX = upperX * amp, mX = midX * amp, eX = extraX * amp, lX = lowerX * amp, uZ = upperZ * amp;
     addDeg(leg.upper, uX, 0, uZ);
     addDeg(leg.mid, mX, 0, 0);
     addDeg(leg.extra, eX, 0, 0);
     addDeg(leg.lower, lX, 0, 0);
     if (leg.toe) addDeg(leg.toe, lX * 0.45, 0, 0);
-    // Lockstep parallel hind chain
     addDeg(leg.auxUpper, uX * 0.92, 0, uZ * 0.85);
     addDeg(leg.auxMid, mX * 0.92, 0, 0);
     addDeg(leg.auxExtra, eX * 0.85, 0, 0);
@@ -468,44 +439,44 @@ export function createDragonMotion(dragonScene) {
     }
 
     // =========================================================================
-    // 1. WEIGHTY QUADRUPED WALK & TURNING
+    // 1. FLUID WEIGHTY QUADRUPED WALK & S-WAVE SPINE
     // =========================================================================
-    if (isWalking || smoothSpeed > 0.03) {
-      const walkW = isWalking ? clamp(smoothSpeed, 0.2, 1.05) : smoothSpeed * 0.65;
+    if (isWalking || smoothSpeed > 0.02) {
+      const walkW = isWalking ? smooth(clamp(smoothSpeed, 0.12, 1.0)) : smoothSpeed * 0.6;
       const theta = gaitPhase * Math.PI * 2;
       applyFrontLeg(frontL, gaitPhase - PAW_OFFSETS.LF, walkW, smoothTurn);
       applyFrontLeg(frontR, gaitPhase - PAW_OFFSETS.RF, walkW, smoothTurn);
       applyHindLeg(hindL, gaitPhase - PAW_OFFSETS.LH, walkW, smoothTurn);
       applyHindLeg(hindR, gaitPhase - PAW_OFFSETS.RH, walkW, smoothTurn);
 
-      const heave = -Math.cos(2 * theta - 0.55);
+      const heave = -Math.cos(2 * theta - 0.50);
       const sway = Math.sin(theta - 0.85);
-      const hipRoll = Math.sin(theta + 0.45);
+      const hipRoll = Math.sin(theta + 0.35);
       const shRoll = Math.sin(theta - 1.15);
 
-      tgtRootOff[0] += 0.017 * sway * walkW;
-      tgtRootOff[1] += (0.010 * heave - 0.008) * walkW;
+      tgtRootOff[0] += 0.015 * sway * walkW;
+      tgtRootOff[1] += (0.0085 * heave - 0.006) * walkW;
 
-      // Living reptilian/draconic counter-torsion across spine
-      addDeg(spineLow, 3.0 * heave * walkW, -7.0 * sway * walkW, 4.8 * hipRoll * walkW);
-      addDeg(torso, -2.5 * heave * walkW, 8.0 * sway * walkW, -5.5 * shRoll * walkW);
-      addDeg(chest, 2.2 * heave * walkW, 4.5 * sway * walkW, -3.2 * shRoll * walkW);
+      // Smooth progressive S-wave undulation traveling from hips through chest & neck
+      addDeg(spineLow, 2.4 * heave * walkW, 6.2 * Math.sin(theta - 0.1) * walkW, 4.0 * hipRoll * walkW);
+      addDeg(torso, -2.0 * heave * walkW, 7.0 * Math.sin(theta - 0.6) * walkW, -4.4 * shRoll * walkW);
+      addDeg(chest, 1.8 * heave * walkW, 5.2 * Math.sin(theta - 1.1) * walkW, -2.6 * shRoll * walkW);
 
-      // Head bobs purposefully forward while stabilizing gaze
-      addDeg(neckLow, 3.5 * heave * walkW, -4.5 * sway * walkW, 0);
-      addDeg(neckHigh, -2.5 * heave * walkW, -3.5 * sway * walkW, 0);
-      addDeg(head, -2.2 * heave * walkW + 3.0 * walkW, 3.0 * sway * walkW, 2.2 * sway * walkW);
+      // Head floats smoothly with gentle counter-stabilization
+      addDeg(neckLow, 2.8 * heave * walkW, -3.5 * sway * walkW, 0);
+      addDeg(neckHigh, -2.0 * heave * walkW, -2.8 * sway * walkW, 0);
+      addDeg(head, -1.8 * heave * walkW + 2.2 * walkW, 2.4 * sway * walkW, 1.8 * sway * walkW);
 
       // Heavy wing bounce with secondary wrist/finger lag
-      const wBob = Math.sin(2 * theta - 1.2);
-      const wLag = Math.sin(2 * theta - 1.8);
-      applyWing(wingL, [0, -3 * walkW, -6 * wBob * walkW], [0, 0, -5 * wLag * walkW], [0, 0, -7 * wLag * walkW], 0.65);
-      applyWing(wingR, [2 * walkW, -4 * walkW, -4 * wBob * walkW], [0, 0, -3 * wLag * walkW], [0, 0, -4 * wLag * walkW], 0.5);
+      const wBob = Math.sin(2 * theta - 1.25);
+      const wLag = Math.sin(2 * theta - 1.85);
+      applyWing(wingL, [0, -2.5 * walkW, -4.8 * wBob * walkW], [0, 0, -4.2 * wLag * walkW], [0, 0, -5.8 * wLag * walkW], 0.62);
+      applyWing(wingR, [1.8 * walkW, -3.5 * walkW, -3.2 * wBob * walkW], [0, 0, -2.6 * wLag * walkW], [0, 0, -3.5 * wLag * walkW], 0.48);
 
       // Flowing counterbalance tail wave
       for (let i = 0; i < tail.length; i++) {
         const w = (i + 1) / tail.length;
-        addDeg(tail[i], 2.5 * w * Math.sin(2 * theta - i * 0.55) * walkW, (9.5 + 8.0 * w) * Math.sin(theta - 0.4 - i * 0.65) * walkW, 0);
+        addDeg(tail[i], 2.2 * w * Math.sin(2 * theta - i * 0.55) * walkW, (8.5 + 7.5 * w) * Math.sin(theta - 0.45 - i * 0.62) * walkW, 0);
       }
     }
 
@@ -909,7 +880,7 @@ export function createDragonMotion(dragonScene) {
     // =========================================================================
     // 6. SMOOTH BLEND & APPLY TO ALL 64 BONES IN BIND-WORLD BASIS
     // =========================================================================
-    const blendRate = (phase === 'recover' || phase === 'fall' || phase === 'dig' || phase === 'fire') ? 16.5 : 11.0;
+    const blendRate = (phase === 'recover' || phase === 'fall' || phase === 'dig' || phase === 'fire') ? 15.0 : (isWalking ? 8.2 : 9.5);
     const alpha = dt > 0 ? 1 - Math.exp(-dt * blendRate) : 1;
     const jawAlpha = dt > 0 ? 1 - Math.exp(-dt * 22.0) : 1;
 

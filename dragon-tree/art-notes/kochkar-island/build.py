@@ -6,7 +6,8 @@ from scipy.ndimage import gaussian_filter, distance_transform_edt
 from PIL import Image
 here=Path(__file__).resolve().parent
 game=here.parents[1]
-sky=here/'sky-source'
+bp=Path.home()/'Documents/Playground/Biplanes'
+sky=game.parents[1]/'borodino/game/nestor/lab/sky'
 def encode(data): return base64.b64encode(data).decode()
 def compact(file):
     buf=file.read_bytes()
@@ -65,20 +66,36 @@ noise=Image.fromarray((np.dstack((r,g,b,r*.65+b*.35))*255).astype('uint8'))
 out=io.BytesIO();noise.save(out,format='PNG')
 data={'shader':frag,'pal':pal,'noise':encode(out.getvalue()),'dragon':encode((here.parent/'kochkar-motion-1129/Kochkar.glb').read_bytes()),'plateau':encode((here/'plateau.glb').read_bytes())}
 data['rock']=encode(compact(here/'rock.glb'))
-habitat=here/'habitat-assets'
-for key in ('grass','fern','flower','bush'):
-    data[key]=encode((habitat/(key+'.gltf')).read_bytes())
+kit=bp/'.3dwork/kit/megakit'
+def pack_kit(name):
+    source=json.loads((kit/(name+'.gltf')).read_text())
+    for buf in source['buffers']:
+        buf['uri']='data:application/octet-stream;base64,'+encode((kit/buf['uri']).read_bytes())
+    for pic in source.get('images',[]):
+        im=Image.open(kit/pic['uri']).convert('RGBA');im.thumbnail((600,600))
+        out=io.BytesIO()
+        if im.getchannel('A').getextrema()[0]<250:
+            im.quantize(256,method=Image.Quantize.FASTOCTREE).save(out,'PNG');mime='image/png'
+        else:
+            im.convert('RGB').save(out,'JPEG',quality=86);mime='image/jpeg'
+        pic['mimeType']=mime;pic['uri']='data:'+mime+';base64,'+encode(out.getvalue())
+    return encode(json.dumps(source,separators=(',',':')).encode())
+for key,name in [('grass','Grass_Common_Short'),('fern','Fern_1'),('flower','Flower_4_Group'),('bush','Bush_Common_Flowers')]:
+    data[key]=pack_kit(name)
 data['elderTree']=encode((here/'heart-tree.glb').read_bytes())
 for key in ('ridge','fork'):
     data[key]=encode((here/(key+'.glb')).read_bytes())
 for key in ('horizon','moss','slate'):
     data[key]=encode((here/(key+'.webp')).read_bytes())
 for key in ['03','09','12']:
-    image=habitat/f'cloud{key}.webp'
+    image=bp/f'apps/web/public/assets/clouds-3d/cloud_{key}.webp'
     data['cloud'+key]=encode(image.read_bytes())
 for key in ['roar','grumble','purr']:
     data[key]=encode((here/('kochkar-'+key+'.mp3')).read_bytes())
-bundle=subprocess.check_output(['node',str(here/'bundle.mjs')],cwd=here).decode()
+bgm=here/'kochkar-music.mp3'
+if bgm.exists():
+    data['bgm']=encode(bgm.read_bytes())
+bundle=subprocess.check_output([str(bp/'node_modules/@esbuild/win32-x64/esbuild.exe'),str(here/'island.js'),'--bundle','--minify','--format=iife','--legal-comments=inline'],env=dict(os.environ,NODE_PATH=str(bp/'airship-destruction-review-v1/node_modules'))).decode()
 html=(here/'scene.html').read_text('utf-8').replace('/*BUNDLE*/',bundle.replace('</script','<\\/script')).replace('/*ASSETS*/',json.dumps(data,separators=(',',':')))
 notice=(game/'island/THREE-LICENSE.txt').read_text('utf-8')+'\n\n'+(game/'assets/audio-soft/CREDITS.txt').read_text('utf-8')
 html=html.replace('</body>','<script type="text/plain" id="credits">'+notice+'</script></body>')

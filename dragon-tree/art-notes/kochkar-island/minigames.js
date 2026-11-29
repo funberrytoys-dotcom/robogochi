@@ -149,7 +149,7 @@ export function createMiniGames(ctx){
 
   function renderProgressUI(){
     if(els.bondPill){
-      els.bondPill.innerHTML=`<span class="bp-lvl">Ур. ${bondLevel()} · ${bondTitle()}</span><span class="bp-sparks" title="Искры Сердца">✦ ${progress.sparks}</span>`;
+      els.bondPill.innerHTML=`<span class="bp-lvl">Ур. ${bondLevel()} · ${bondTitle()}</span><span class="bp-sparks" title="Искры Сердца">✦ ${progress.sparks}</span><span class="bp-more">▾</span>`;
     }
     document.querySelectorAll('[data-best]').forEach(el=>{
       const k=el.getAttribute('data-best');

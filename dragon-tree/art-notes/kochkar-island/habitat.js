@@ -1,10 +1,10 @@
 import * as T from 'three';
 import {skyLife} from './sky-life.js';
-export async function dressIsland(scene,plateau,plants,treePos,surface,data,otherIslands){
+export async function dressIsland(scene,plateau,plants,treePos,surface,data,otherIslands,isMobile=false){
  let seed=19352;const random=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
  const shade=new T.Color();
  const loader=new T.TextureLoader(),[moss,slate]=await Promise.all(['moss','slate'].map(k=>loader.loadAsync('data:image/webp;base64,'+data[k])));
- for(const map of [moss,slate]){map.wrapS=map.wrapT=T.MirroredRepeatWrapping;map.colorSpace=T.SRGBColorSpace;map.anisotropy=8}
+ for(const map of [moss,slate]){map.wrapS=map.wrapT=T.MirroredRepeatWrapping;map.colorSpace=T.SRGBColorSpace;map.anisotropy=isMobile?2:8}
  const rainWet={value:0},windU={value:0.55},foliageTime={value:0};
  plateau.traverse(o=>{if(!o.isMesh)return;
    const m=o.material;m.roughness=.96;m.metalness=0;o.receiveShadow=true;
@@ -63,13 +63,14 @@ export async function dressIsland(scene,plateau,plants,treePos,surface,data,othe
      inst.receiveShadow=true;scene.add(inst);
    });
  }
- scatter(plants[0],154,.31);scatter(plants[1],64,.53);scatter(plants[2],66,.35);
- scatter(plants[3],14,.68);
- // Rock needles and other islets emerge through cloud gaps in the middle distance.
+ scatter(plants[0],isMobile?86:140,.31);scatter(plants[1],isMobile?36:56,.53);scatter(plants[2],isMobile?36:58,.35);
+ scatter(plants[3],isMobile?9:14,.68);
+ // Rock needles and other islets emerge through cloud gaps in the middle distance (low-poly only to save GPU!).
  const outcrops=[[-8.4,2.05,15,.41],[6.5,2.65,14,.53],[3.95,4.25,21,.20],[-4.2,3.0,24,.27],[14.5,-.9,19,.51],[-16,-.6,19,.66]];
- const islets=[],forms=[otherIslands[0],otherIslands[1],plateau];
- for(let i=0;i<13;i++){
-   const a=i*2.40+.5,r=18+i%3*5,far=forms[i%3].clone(true);
+ const islets=[],forms=[otherIslands[0],otherIslands[1]];
+ const isletCount=isMobile?8:11;
+ for(let i=0;i<isletCount;i++){
+   const a=i*2.40+.5,r=18+i%3*5,far=forms[i%forms.length].clone(true);
    let s;
    if(i<outcrops.length){const [x,y,z,scale]=outcrops[i];s=scale;far.position.set(.77*x-.63*z,y,-.63*x-.77*z);}
    else{s=.26+(i%4)*.1;far.position.set(Math.sin(a)*r,.3+i%3*1.45,Math.cos(a)*r);}
@@ -79,7 +80,7 @@ export async function dressIsland(scene,plateau,plants,treePos,surface,data,othe
  }
  const moveFallsAndFlock=skyLife(scene,islets);
  // Dual-layer atmospheric particles: golden heart embers + twilight fireflies!
- const count=72,coords=new Float32Array(count*3),kinds=new Float32Array(count),origin=[];
+ const count=isMobile?42:68,coords=new Float32Array(count*3),kinds=new Float32Array(count),origin=[];
  for(let i=0;i<count;i++){
    const heartEmber=i<24;kinds[i]=heartEmber?1:0;
    if(heartEmber) origin.push([treePos.x+(random()-.5)*2.2,.6+random()*2.8,treePos.y+(random()-.5)*2.2,random()*7]);

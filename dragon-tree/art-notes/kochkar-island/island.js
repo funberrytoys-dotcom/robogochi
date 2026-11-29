@@ -69,18 +69,20 @@ function makeZzzTex(ch='Z'){
 }
 
 async function main(){
-  const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));
+  const isMobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(matchMedia('(pointer:coarse)').matches&&innerWidth<900);
+  const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:isMobile?'default':'high-performance'});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,isMobile?1.25:1.75));
   renderer.outputColorSpace=T.SRGBColorSpace;
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.06;
   renderer.shadowMap.enabled=true;
-  renderer.shadowMap.type=T.PCFSoftShadowMap;
+  renderer.shadowMap.type=isMobile?T.PCFShadowMap:T.PCFSoftShadowMap;
+  if(isMobile)renderer.shadowMap.autoUpdate=false;
 
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(38,1,.07,180),controls=new OrbitControls(camera,canvas);
   const gltf=new GLTFLoader(),read=k=>gltf.parseAsync(Uint8Array.from(atob(data[k]),c=>c.charCodeAt(0)).buffer,'');
   const [dragon,land,treeModel,rockModel,sky,ridge,fork,...plants]=await Promise.all([
-    read('dragon'),read('plateau'),read('elderTree'),read('rock'),makeWeather(scene,data),
+    read('dragon'),read('plateau'),read('elderTree'),read('rock'),makeWeather(scene,data,isMobile),
     read('ridge'),read('fork'),read('grass'),read('fern'),read('flower'),read('bush')
   ]);
 
@@ -103,7 +105,7 @@ async function main(){
   const pulseHeart=heartwood(tree,treeModel.scene);
   scene.add(tree);
 
-  const moveMotes=await dressIsland(scene,plateau,plants,treePos,surface,data,[sized(ridge.scene,10,'x',false),sized(fork.scene,10,'x',false)]);
+  const moveMotes=await dressIsland(scene,plateau,plants,treePos,surface,data,[sized(ridge.scene,10,'x',false),sized(fork.scene,10,'x',false)],isMobile);
   const rock=sized(rockModel.scene,1.15,'x',true);
   const obstacles=[{object:tree,radius:.58}];
   for(const [x,z,scale,angle] of [[-2.1,-1.25,1.2,.5],[-2.65,-.6,.62,2.2],[2.36,-.96,.95,1],[2.66,-.64,.45,4],[-1.85,1.25,.41,2],[1.75,1.15,.48,1.9]]){
@@ -132,7 +134,12 @@ async function main(){
   skeleton.material.depthTest=false;skeleton.material.depthWrite=false;skeleton.material.transparent=true;skeleton.material.opacity=.87;skeleton.renderOrder=50;skeleton.visible=false;scene.add(skeleton);
   const bones=document.createElement('label'),toggle=document.createElement('input');
   toggle.type='checkbox';toggle.id='bones';bones.style.cssText='display:flex;align-items:center;gap:8px;cursor:pointer';
-  bones.append(toggle,'Показать кости');document.querySelector('details>div').append(bones);
+  bones.append(toggle,'Показать кости');
+  const musicLbl=document.createElement('label'),musicCb=document.createElement('input');
+  musicCb.type='checkbox';musicCb.id='music';musicCb.checked=true;musicLbl.style.cssText='display:flex;align-items:center;gap:8px;cursor:pointer';
+  musicLbl.append(musicCb,'🎵 Музыка рощи');
+  musicCb.onchange=()=>voice.setMusic(musicCb.checked);
+  document.querySelector('details>div').append(musicLbl,bones);
   toggle.onchange=()=>skeleton.visible=toggle.checked;
 
   // Quick Sky Preset Chips inside the single Sky <details>
@@ -230,10 +237,78 @@ async function main(){
   if(stops.length<2)throw new Error('Не найдена тропа на плато');
   const pos=nav.nearest(new T.Vector2(...stops[0])),prevPos=pos.clone(),from=pos.clone(),dest=pos.clone(),mealStand=pos.clone();
   let route=[],lengths=[],walkLength=0;
-  let groundY=surface(pos.x,pos.y),facing=-.43,prevFacing=-.43,desiredFacing=null;
+  let groundY=surface(pos.x,pos.y),facing=-.43,prevFacing=-.43,yawVel=0,desiredFacing=null,smoothAdj=0;
   let phase='idle',age=0,limit=3,clock=0,nextStep=0,walkTurn=0,visits=0,flightWait=11,sleepWait=32,pending=false,queuedWake=false,wingSlip=0;
-  let fireIntensity=0,aimYaw=0,aimPitch=0;
+  let fireIntensity=0,aimYaw=0,aimPitch=0,interactionUntil=0;
   let skyState={wind:.6,weather:0,hour:13.8,flash:0,wet:0};
+
+  // =========================================================================
+  // LIVE DRAGON PARAMETERS (Health, Satiety, Mood, Energy, Flame) + UI SHEET
+  // =========================================================================
+  const STATS_KEY='toysberry.kochkar.stats.v1';
+  const stats=(()=>{
+    try{
+      const s=JSON.parse(localStorage.getItem(STATS_KEY)||'{}');
+      return {
+        health:Number.isFinite(s.health)?s.health:88,
+        satiety:Number.isFinite(s.satiety)?s.satiety:76,
+        mood:Number.isFinite(s.mood)?s.mood:84,
+        energy:Number.isFinite(s.energy)?s.energy:82,
+        flame:Number.isFinite(s.flame)?s.flame:74
+      };
+    }catch{return {health:88,satiety:76,mood:84,energy:82,flame:74}}
+  })();
+  let statsSaveTimer=0;
+  function tweakStats(delta){
+    for(const [k,v] of Object.entries(delta)){
+      if(k in stats)stats[k]=clamp(stats[k]+v,5,100);
+    }
+    renderStatsUI();
+  }
+  const statsSheet=document.querySelector('#stats-sheet');
+  const bondPill=document.querySelector('#bond-pill');
+  const closeStats=document.querySelector('#close-stats');
+  const stFeedBtn=document.querySelector('#st-feed-btn');
+  const stSleepBtn=document.querySelector('#st-sleep-btn');
+  function renderStatsUI(){
+    if(!statsSheet||statsSheet.hidden)return;
+    for(const k of ['health','satiety','mood','energy','flame']){
+      const val=Math.round(stats[k]);
+      const vEl=document.querySelector('#sv-'+k),fEl=document.querySelector('#sf-'+k);
+      if(vEl)vEl.textContent=val+'%';
+      if(fEl)fEl.style.width=val+'%';
+    }
+    const prog=games.progress();
+    const spEl=document.querySelector('#st-sparks');
+    if(spEl)spEl.textContent='✦ '+prog.sparks;
+    const rankEl=document.querySelector('#st-rank');
+    if(rankEl){
+      const lvl=Math.min(6,1+Math.floor(prog.bond/45));
+      rankEl.textContent=`Древний каменный дракон · Ур. ${lvl} · ${names[phase]||'Спокоен'}`;
+    }
+    const wingEl=document.querySelector('#st-wing');
+    if(wingEl){
+      wingEl.textContent=phase==='sleep'
+        ?'Крепко спит под мхом — восстанавливает силы'
+        :stats.satiety<45?'Проголодался — пора угостить лесными ягодами'
+        :'Правое крыло заживает · береги его';
+    }
+  }
+  if(bondPill&&statsSheet){
+    bondPill.onclick=()=>{voice.start();statsSheet.hidden=false;renderStatsUI()};
+    statsSheet.addEventListener('click',e=>{if(e.target===statsSheet)statsSheet.hidden=true});
+  }
+  if(closeStats&&statsSheet)closeStats.onclick=()=>{statsSheet.hidden=true};
+  if(stFeedBtn&&statsSheet)stFeedBtn.onclick=()=>{statsSheet.hidden=true;feed.click()};
+  if(stSleepBtn&&statsSheet)stSleepBtn.onclick=()=>{statsSheet.hidden=true;sleepBtn?.click()};
+
+  function sampleRouteAt(dist){
+    if(!route.length)return pos.clone();
+    const d=clamp(dist,0,walkLength);
+    let j=1;while(j<route.length-1&&lengths[j]<d)j++;
+    const segLen=Math.max(1e-5,lengths[j]-lengths[j-1]);
+    return new T.Vector2().lerpVectors(route[j-1],route[j],(d-lengths[j-1])/segLen);
+  }
   const fromYaw=()=>new T.Vector2(Math.sin(facing),Math.cos(facing));
   const flightOrigin=new T.Vector2(),flightGoal=new T.Vector2();
 
@@ -340,7 +415,7 @@ async function main(){
       case 'sleep':start('wake',1.55);break;
       case 'wake':if(queuedWake||pending){queuedWake=false;start('seek',1)}else start('idle',2);break;
       case 'seek':start('eat',2.35);break;
-      case 'eat':berries.visible=false;games.award(5,8);pulseHeart.boost(.55);start('purr',2.6);break;
+      case 'eat':berries.visible=false;games.award(5,8);tweakStats({satiety:24,health:6,mood:12,flame:8});pulseHeart.boost(.55);start('purr',2.6);break;
       case 'purr':pending=false;feed.disabled=false;feed.textContent='Дать ягоды';start('idle',2);break;
       case 'walk':case 'grumble':case 'angry':case 'fire':start('idle',2+Math.random()*1.4);break;
       default:decide();
@@ -378,6 +453,7 @@ async function main(){
       });
       pulseHeart.boost(.45);
       games.award(3,4);
+      tweakStats({mood:8,energy:-5,flame:-7});
     };
   }
 
@@ -433,7 +509,8 @@ async function main(){
   }
   resize(true);window.addEventListener('resize',()=>resize());
 
-  canvas.addEventListener('pointerdown',()=>voice.start());
+  canvas.addEventListener('pointerdown',()=>{voice.start();interactionUntil=performance.now()+2200});
+  canvas.addEventListener('pointermove',()=>{if(isMobile)interactionUntil=performance.now()+1200});
   canvas.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();feed.click()}});
   const petRay=new T.Raycaster();let tap=null,treeChime=0;
   canvas.addEventListener('pointerdown',e=>{tap=e.isPrimary?{x:e.clientX,y:e.clientY}:null});
@@ -457,6 +534,7 @@ async function main(){
       games.burst(hp,0xffca66,14,2.1,.95);
       games.shockwave(hp,0xffd070,5.2,false);
       games.award(1,2);
+      tweakStats({flame:14,mood:6,health:3});
     }
   });
 
@@ -478,13 +556,19 @@ async function main(){
     }
 
     if(phase==='walk'||phase==='seek'){
-      const along=smooth(u)*walkLength;let j=1;
-      while(j<route.length-1&&lengths[j]<along)j++;
-      pos.lerpVectors(route[j-1],route[j],(along-lengths[j-1])/Math.max(.00001,lengths[j]-lengths[j-1]));
+      const along=smooth(u)*walkLength;
+      pos.copy(sampleRouteAt(along));
       const eating=phase==='seek'&&u>.62;
-      const dx=eating?berries.position.x-pos.x:route[j].x-route[j-1].x,dz=eating?berries.position.z-pos.y:route[j].y-route[j-1].y;
-      if(Math.hypot(dx,dz)>.01){const diff=Math.atan2(Math.sin(Math.atan2(dx,dz)-facing),Math.cos(Math.atan2(dx,dz)-facing));facing+=diff*(1-Math.exp(-dt*4.5));}
-    }
+      const ahead=eating?new T.Vector2(berries.position.x,berries.position.z):sampleRouteAt(Math.min(walkLength,along+.44));
+      const dx=ahead.x-pos.x,dz=ahead.y-pos.y;
+      if(Math.hypot(dx,dz)>.015){
+        const targetYaw=Math.atan2(dx,dz);
+        const diff=Math.atan2(Math.sin(targetYaw-facing),Math.cos(targetYaw-facing));
+        const desiredVel=clamp(diff*2.9,-2.1,2.1);
+        yawVel+=(desiredVel-yawVel)*(1-Math.exp(-dt*7.5));
+        facing+=yawVel*dt;
+      }else yawVel*=Math.exp(-dt*8);
+    }else yawVel*=Math.exp(-dt*9);
     if(phase==='takeoff')height=.46*smooth((u-.32)/.68);
     if(phase==='fly'){
       pos.lerpVectors(flightOrigin,flightGoal,smooth(u));
@@ -529,7 +613,7 @@ async function main(){
 
     groundY=surface(pos.x,pos.y);burial.value=bury;
     carrier.position.set(pos.x,groundY+height-scale*.325*bury+.026*Math.sin(clock*1.4)*bury,pos.y);carrier.rotation.y=facing;
-    dragon.scene.traverse(n=>{if(n.isSkinnedMesh)n.castShadow=bury<.55});
+    if(skin)skin.castShadow=bury<.55;
     pose.rotation.set(tilt,0,roll);shadow.position.set(pos.x,groundY+.028,pos.y);shadow.rotation.z=-facing;
     shadow.material.opacity=(1-.68*Math.max(0,height)/1.3)*(1-.70*bury);
 
@@ -541,10 +625,29 @@ async function main(){
       aimYaw,aimPitch,fireIntensity,
       onFootstep:(pawId,isFront,wp)=>{
         voice.play('step');
-        puff(.35,wp.x,groundY+.03,wp.z);
+        puff(.28,wp.x,groundY+.03,wp.z);
       }
     });
     look.update({jawDeg:animState.jawDeg,phase,fireIntensity,skyState});
+
+    // Live gentle stat ticking
+    stats.satiety=clamp(stats.satiety-dt*.08,8,100);
+    stats.flame=clamp(stats.flame+dt*.45,10,100);
+    if(phase==='sleep'){
+      stats.energy=clamp(stats.energy+dt*4.5,10,100);
+      stats.health=clamp(stats.health+dt*1.8,10,100);
+      stats.mood=clamp(stats.mood+dt*.8,10,100);
+    }else if(phase==='fly'||phase==='takeoff'){
+      stats.energy=clamp(stats.energy-dt*1.4,10,100);
+    }else if(phase==='walk'){
+      stats.energy=clamp(stats.energy-dt*.18,10,100);
+    }
+    statsSaveTimer+=dt;
+    if(statsSaveTimer>3){
+      statsSaveTimer=0;
+      try{localStorage.setItem(STATS_KEY,JSON.stringify(stats))}catch{}
+      renderStatsUI();
+    }
 
     if(!['sleep','dig','wake'].includes(phase)){
       carrier.updateMatrixWorld(true);let adjustment=0;clearance=Infinity;
@@ -553,8 +656,11 @@ async function main(){
         const gap=contactPoint.y-nav.height(contactPoint.x,contactPoint.z);
         clearance=Math.min(clearance,gap);adjustment=Math.max(adjustment,-gap);
       }
-      carrier.position.y+=adjustment;clearance+=adjustment;
-    }
+      // Smooth downward relaxation, instant upward lift so paws never clip terrain OR jitter
+      if(adjustment>=smoothAdj)smoothAdj=adjustment;
+      else smoothAdj+=(adjustment-smoothAdj)*(1-Math.exp(-dt*14));
+      carrier.position.y+=smoothAdj;clearance+=smoothAdj;
+    }else smoothAdj=0;
 
     // Update flying earth clods
     for(let i=clods.length-1;i>=0;i--){
@@ -603,17 +709,24 @@ async function main(){
 
   function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
 
-  start('idle',3.2);loading.hidden=true;let last=performance.now(),manual=false;
+  start('idle',3.2);loading.hidden=true;let last=performance.now(),manual=false,frameIdx=0;
   function frame(t){
-    const dt=Math.min(.12,(t-last)/1000);last=t;
-    if(!document.hidden&&!manual){tick(dt);controls.update();nav.guardCamera(camera,controls.target);renderer.render(scene,camera)}
     requestAnimationFrame(frame);
+    if(document.hidden||manual)return;
+    // Mobile anti-overheat FPS pacing: 30 FPS calm viewing, 45 FPS when interacting/playing mini-games
+    const minInterval=isMobile?(games.isActive()||t<interactionUntil?22:33):0;
+    const elapsed=t-last;
+    if(elapsed<minInterval)return;
+    const dt=Math.min(.12,elapsed/1000);last=t;
+    tick(dt);controls.update();nav.guardCamera(camera,controls.target);
+    if(isMobile&&(frameIdx++%2===0))renderer.shadowMap.needsUpdate=true;
+    renderer.render(scene,camera);
   }
 
   if(location.search.includes('qa=1'))window.koa={
     bounds(){carrier.updateMatrixWorld(true);skin.computeBoundingBox();const box=skin.boundingBox.clone().applyMatrix4(skin.matrixWorld);return {ground:groundY,root:carrier.position.y,low:box.min.y,high:box.max.y,local:pose.position.toArray(),bind:skin.bindMode};},
-    step(s,render=true){manual=true;for(let left=s;left>1e-8;left-=1/30)tick(Math.min(left,1/30));controls.update();if(render)renderer.render(scene,camera);return this.status()},
-    status(){return {phase,age,pos:pos.toArray(),safe:nav.valid(pos.x,pos.y),clearance,bones:skeleton.visible,groundY,burial:burial.value,camera:camera.position.toArray(),sky:skyState,triangles:renderer.info.render.triangles,treeY:tree.position.y,game:games.type(),jawDeg:rig.getJawDeg(),zzz:zSprites.length,dust:dustClouds.length,progress:games.progress()}},
+    step(s,render=true){manual=true;for(let left=s;left>1e-8;left-=1/30)tick(Math.min(left,1/30));controls.update();if(isMobile)renderer.shadowMap.needsUpdate=true;if(render)renderer.render(scene,camera);return this.status()},
+    status(){return {phase,age,pos:pos.toArray(),safe:nav.valid(pos.x,pos.y),clearance,bones:skeleton.visible,groundY,burial:burial.value,camera:camera.position.toArray(),sky:skyState,triangles:renderer.info.render.triangles,treeY:tree.position.y,game:games.type(),jawDeg:rig.getJawDeg(),zzz:zSprites.length,dust:dustClouds.length,stats:{...stats},progress:games.progress()}},
     games,
     resume(){manual=false}
   };

@@ -1,10 +1,26 @@
 // The old drake has a breath layer, ElevenLabs voiced throat with 60 Hz jaw envelope,
 // layered earth-digging & cozy snore-purr, body impacts, and musical mini-game chimes.
 export function makeVoice(data){
-  let ctx, bus, noise, enabled=true, decoded={},loading={},envelopes={};
+  let ctx, bus, musicGain, bgmNode, noise, enabled=true, musicOn=true, decoded={},loading={},envelopes={};
   let activeVoice=null; // {key, startTime, duration}
   const button=document.querySelector('#sound');
   function show(){button.textContent=enabled&&ctx?'Звук вкл.':'Включить звук';button.setAttribute('aria-pressed',String(Boolean(enabled&&ctx)));}
+
+  function startBgm(){
+    if(!ctx||!decoded.bgm||bgmNode)return;
+    const src=ctx.createBufferSource();
+    src.buffer=decoded.bgm;src.loop=true;
+    src.connect(musicGain);src.start(0);
+    bgmNode=src;
+    musicGain.gain.setTargetAtTime(enabled&&musicOn?.24:0,ctx.currentTime,.35);
+  }
+
+  function duckMusic(sec=2.0){
+    if(!ctx||!musicGain||!enabled||!musicOn)return;
+    const t=ctx.currentTime;
+    musicGain.gain.setTargetAtTime(.11,t,.08);
+    musicGain.gain.setTargetAtTime(.24,t+sec,.45);
+  }
 
   function buildEnvelope(buf){
     const ch=buf.getChannelData(0),sr=buf.sampleRate,step=Math.max(1,Math.floor(sr/60));
@@ -22,6 +38,7 @@ export function makeVoice(data){
     if(!ctx){
       ctx=new AudioContext();bus=ctx.createGain();bus.gain.value=.62;
       const limiter=ctx.createDynamicsCompressor();limiter.threshold.value=-12;bus.connect(limiter).connect(ctx.destination);
+      musicGain=ctx.createGain();musicGain.gain.value=0;musicGain.connect(limiter);
       noise=ctx.createBuffer(1,ctx.sampleRate*4,ctx.sampleRate);
       const a=noise.getChannelData(0);let last=0;
       for(let i=0;i<a.length;i++){last=(last+.11*(Math.random()*2-1))/1.075;a[i]=last*2.7;}
@@ -29,10 +46,16 @@ export function makeVoice(data){
         const b=Uint8Array.from(atob(data[key]),c=>c.charCodeAt(0));
         loading[key]=ctx.decodeAudioData(b.buffer).then(v=>{decoded[key]=v;envelopes[key]=buildEnvelope(v);return v}).catch(()=>null);
       }
+      if(data.bgm){
+        const b=Uint8Array.from(atob(data.bgm),c=>c.charCodeAt(0));
+        loading.bgm=ctx.decodeAudioData(b.buffer).then(v=>{decoded.bgm=v;startBgm();return v}).catch(()=>null);
+      }
     }
-    if(enabled)ctx.resume().catch(()=>{});show();
+    if(enabled)ctx.resume().catch(()=>{});
+    if(musicGain)musicGain.gain.setTargetAtTime(enabled&&musicOn?.24:0,ctx.currentTime,.25);
+    show();
   }
-  button.onclick=()=>{if(ctx)enabled=!enabled;start();bus.gain.setTargetAtTime(enabled?.62:0,ctx.currentTime,.04);show();if(enabled)play('sigh')};
+  button.onclick=()=>{if(ctx)enabled=!enabled;start();bus.gain.setTargetAtTime(enabled?.62:0,ctx.currentTime,.04);if(musicGain)musicGain.gain.setTargetAtTime(enabled&&musicOn?.24:0,ctx.currentTime,.18);show();if(enabled)play('sigh')};
 
   function band(source,duration,gain,peak,end,type='lowpass',attack=.08,delay=0){
     const t=ctx.currentTime+delay,f=ctx.createBiquadFilter(),g=ctx.createGain();
@@ -116,7 +139,9 @@ export function makeVoice(data){
       sample.buffer=decoded[name];sample.playbackRate.value=rate;
       g.gain.setValueAtTime(({roar:.90,grumble:.81,purr:.86})[name]||.8,t);
       sample.connect(g).connect(bus);sample.onended=()=>{sample.disconnect();g.disconnect()};sample.start(t);
-      activeVoice={key:name,startTime:t,duration:decoded[name].duration/rate};
+      const dur=decoded[name].duration/rate;
+      activeVoice={key:name,startTime:t,duration:dur};
+      duckMusic(dur);
       return;
     }
     if(name==='roar'||name==='grumble')name='growl';
@@ -145,5 +170,10 @@ export function makeVoice(data){
     return {active:true,key:activeVoice.key,level:env?env[idx]:.5,progress};
   }
 
-  return {start,play,jawSignal,quiet(){if(ctx)ctx.suspend().catch(()=>{})},resume(){if(ctx&&enabled)ctx.resume().catch(()=>{})}};
+  function setMusic(on){
+    musicOn=Boolean(on);
+    if(ctx&&musicGain)musicGain.gain.setTargetAtTime(enabled&&musicOn?.24:0,ctx.currentTime,.25);
+  }
+
+  return {start,play,jawSignal,setMusic,isMusicOn:()=>musicOn,quiet(){if(ctx)ctx.suspend().catch(()=>{})},resume(){if(ctx&&enabled)ctx.resume().catch(()=>{})}};
 }
