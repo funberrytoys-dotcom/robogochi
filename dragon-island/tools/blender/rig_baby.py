@@ -145,6 +145,14 @@ def seg_dist(p,h,t):
     d=t-h;u=max(0,min(1,(p-h).dot(d)/max(1e-9,d.dot(d))));return (h+d*u-p).length
 arm_mw=arm.matrix_world
 segs={n:(B[n][0],B[n][1]) for n in deform}
+PAWZ=[(pawLF,'tripo::0_Left_Limb_2'),(pawRF,'tripo::0_Right_Limb_2'),(pawLH,'tripo::1_Left_Limb_3'),(pawRH,'tripo::1_Right_Limb_3')]
+def pawZone(co):
+    best=(0,None)
+    for c,foot in PAWZ:
+        d=math.hypot(co.x-c.x,co.y-c.y)
+        m=max(0,min(1,(.175-d)/.045))*max(0,min(1,(.16-co.z)/.05))
+        if m>best[0]:best=(m,foot)
+    return best
 for v in mesh.data.vertices:
     co=v.co
     w={mesh.vertex_groups[g.group].name:g.weight for g in v.groups}
@@ -155,12 +163,21 @@ for v in mesh.data.vertices:
     # Leg bones only move the stubby leg columns (low and off-centre), not the round belly/chest.
     legMask=max(0,min(1,(.25-co.z)/.09))*max(0,min(1,(abs(co.x)-.05)/.06))
     scapMask=max(0,min(1,(.36-co.z)/.08))*max(0,min(1,(abs(co.x)-.04)/.06))
-    if part[v.index]!=BODY_PART:legMask=scapMask=0   # flowers, leaves, moss: rigid with the body
-    if part[v.index]!=BODY_PART and part[v.index] not in wingPart and PART_TOP[part[v.index]]<.56:
+    lowPart=part[v.index]!=BODY_PART and PART_TOP[part[v.index]]<.2   # claws are separate little pieces
+    pm,pawBone=pawZone(co) if (part[v.index]==BODY_PART or lowPart) else (0,None)
+    if lowPart and pawBone:pm=1.0
+    legMask=max(legMask,pm)
+    if part[v.index]!=BODY_PART and not lowPart:legMask=scapMask=0   # flowers, leaves, moss: rigid with the body
+    if part[v.index]!=BODY_PART and part[v.index] not in wingPart and not lowPart and PART_TOP[part[v.index]]<.56:
         w={'bone_8':.75,'tripo::Spine_1':.25} if co.y>-.12 else {'bone_8':1.0}   # shoulder moss rides on the chest
     for k in list(w):
         if 'Limb' in k:w[k]*=legMask
         elif k in ('bone_12','bone_16'):w[k]*=scapMask
+    if pm>0:   # paw soles follow their leg completely, never the body
+        legSum=sum(x for k,x in w.items() if 'Limb' in k)
+        if legSum<pm:w[pawBone]=w.get(pawBone,0)+(pm-legSum)
+        for k in list(w):
+            if 'Limb' not in k:w[k]*=(1-pm)
     # Torso: hand the belly back to the spine by position along the body.
     lost=1-sum(w.values())
     if lost>.05 and not inWing and abs(co.x)<.36 and co.z>=.40 and -.25<co.y<.25:
@@ -227,3 +244,5 @@ rot('tripo::Head_1',0,0,25);rot('tripo::Head_2',-15);rot('tripo::Tail_0',0,0,20)
 rot('bone_29',0,-35,0);rot('bone_20',0,35,0);rot('bone_30',0,-20,0);rot('bone_21',0,20,0);rot('sprout',25)
 bpy.context.view_layer.update()
 shot('pose_side',(1,0,.2));shot('pose_front',(0,-1,.2));shot('pose_q',(1,-1,.6))
+rot('tripo::0_Right_Limb_0',-45);rot('tripo::0_Right_Limb_1',40);rot('tripo::1_Left_Limb_0',45);rot('tripo::1_Left_Limb_1',-40)
+shot('lift_side',(-1,0,.1));shot('lift_low',(-.6,-1,-.25))

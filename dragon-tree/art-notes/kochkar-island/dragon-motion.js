@@ -221,6 +221,7 @@ export function createDragonMotion(dragonScene, { weakHindFoot = true } = {}) {
   // True heavy quadruped 4-beat lateral sequence: RH (0.00) -> RF (0.24) -> LH (0.50) -> LF (0.74)
   const PAW_OFFSETS = { RH: 0.00, RF: 0.24, LH: 0.50, LF: 0.74 };
   let STRIDE_WORLD = 0.88; // world distance per gait cycle; smaller dragons take shorter steps
+  let FLAP = 1;              // wingbeat speed: little wings beat faster
 
   function crossedPhase(prevP, curP, threshold) {
     const a = ((prevP - threshold) % 1 + 1) % 1;
@@ -584,7 +585,7 @@ export function createDragonMotion(dragonScene, { weakHindFoot = true } = {}) {
     }
 
     if (phase === 'fly') {
-      const flapRate = 5.15 + 1.85 * wingSlip;
+      const flapRate = (5.15 + 1.85 * wingSlip) * FLAP;
       flapPhase += dt * flapRate;
 
       const sL = Math.sin(flapPhase) + 0.24 * Math.sin(2 * flapPhase); // -1 upstroke, +1 power downstroke
@@ -709,7 +710,7 @@ export function createDragonMotion(dragonScene, { weakHindFoot = true } = {}) {
       const reach = smooth(u / 0.45) * air;
       const absorb = windowBell(u, 0.64, 0.74, 0.80, 1.0);
       const flare = windowBell(u, 0.25, 0.5, 0.62, 0.78);
-      flapPhase += dt * (5.4 * air + 0.4);
+      flapPhase += dt * (5.4 * air + 0.4) * FLAP;
       const sL = (Math.sin(flapPhase) + 0.24 * Math.sin(2 * flapPhase)) * (0.35 + 0.45 * air);
       const eL = Math.sin(flapPhase - 0.58), wL = Math.sin(flapPhase - 1.15);
       tgtRootOff[1] += 0.03 * air - 0.08 * absorb;
@@ -1008,6 +1009,7 @@ export function createDragonMotion(dragonScene, { weakHindFoot = true } = {}) {
     getJawDeg: () => lastJawDeg,
     tuck: TUCK,
     setStride: v => { STRIDE_WORLD = v; },
+    setFlap: v => { FLAP = v; },
     legFlex,
     nodes: { root, spineLow, torso, chest, neckLow, neckHigh, head, jaw, muzzle, palate, wingL, wingR, frontL, frontR, hindL, hindR, tail }
   };

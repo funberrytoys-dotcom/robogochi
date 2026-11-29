@@ -124,9 +124,9 @@ async function main(){
 
   // Growth stages. The baby and the elder share bone names, so one motion system drives both.
   const STAGES={
-    baby:{model:baby?'baby':'dragon',scale:.85,stride:.22,walk:.19,bury:.95,fly:false,title:'Малыш Кочкарь',rank:'Малыш каменного дракона'},
-    teen:{model:baby?'baby':'dragon',scale:1.6,stride:.40,walk:.29,bury:.95,fly:false,title:'Кочкарь-подросток',rank:'Подросток каменного дракона'},
-    elder:{model:'dragon',scale:3.55,stride:.88,walk:.48,bury:.325,fly:true,title:'Кочкарь',rank:'Древний каменный дракон'}
+    baby:{model:baby?'baby':'dragon',scale:.85,stride:.22,walk:.19,bury:.95,fly:true,flyH:.85,loopK:.5,flap:2.3,flyTime:7,title:'Малыш Кочкарь',rank:'Малыш каменного дракона'},
+    teen:{model:baby?'baby':'dragon',scale:1.6,stride:.40,walk:.29,bury:.95,fly:true,flyH:1.35,loopK:.72,flap:1.6,flyTime:8,title:'Кочкарь-подросток',rank:'Подросток каменного дракона'},
+    elder:{model:'dragon',scale:3.55,stride:.88,walk:.48,bury:.325,fly:true,flyH:2.05,loopK:1,flap:1,flyTime:9.5,title:'Кочкарь',rank:'Древний каменный дракон'}
   };
   const STAGE_ORDER=['baby','teen','elder'];
   const models={dragon:dragon.scene,baby:baby?.scene};
@@ -160,7 +160,7 @@ async function main(){
     pose.add(k.scene);
     if(skeleton&&skeleton!==k.skeleton)skeleton.visible=false;
     ({rig,look,skin,points,feet,skeleton}=k);
-    scale=stage.scale;pose.scale.setScalar(scale);rig.setStride?.(stage.stride);
+    scale=stage.scale;pose.scale.setScalar(scale);rig.setStride?.(stage.stride);rig.setFlap?.(stage.flap);voice.setVoice?.(key);
     document.body.dataset.stage=key;
   }
   useStage(stageKey);
@@ -452,6 +452,7 @@ async function main(){
     if(state==='recover'){voice.play('land');puff(2.1)}
     if(state==='takeoff'){
       voice.play('wing');flightOrigin.copy(pos);flightGoal.copy(pos);
+      loop.rx=2.1*stage.loopK;loop.rz=1.55*stage.loopK;loop.height=stage.flyH;
       loop.a0=Math.atan2((pos.y-loop.c.y)/loop.rz,(pos.x-loop.c.x)/loop.rx);
       const ahead=fromYaw(),t0=new T.Vector2(-Math.sin(loop.a0)*loop.rx,Math.cos(loop.a0)*loop.rz);
       loop.dir=ahead.dot(t0)>=0?1:-1; // circle the way the dragon is already facing
@@ -463,7 +464,7 @@ async function main(){
     if(state==='fall')voice.play('sigh');
     if(state==='sleep'){voice.play('snore');zTimer=.15;spawnZzz();}
     if(state==='dig'){voice.play('dig');puff(1.55);nextStep=.42;}
-    if(state==='wake'){voice.play('dig');puff(1.85);nextStep=.45;}
+    if(state==='wake'){voice.play('dig');puff(1.85);nextStep=.45;setTimeout(()=>voice.play('yawn'),900);}
     if(state==='eat')voice.play('berry');
     if(state==='fire')fireIntensity=1.0;
     if(state==='walk'||state==='seek'){
@@ -488,7 +489,7 @@ async function main(){
     pos.copy(eggSpot);facing=Math.atan2(camera.position.x-pos.x,camera.position.z-pos.y);
     pose.visible=true;evoT=0;evoFrom=.25;
     const c=egg.top();games.burst(c,0xffe39a,46,3.2,1.2);games.burst(c,0x8ff0c0,26,2.4,.9);games.shockwave(c,0xffe3a0,4.5,false);
-    pulseHeart.boost(1.6);voice.play('win');start('purr',2.8);mood.textContent='Вылупился малыш Кочкарь!';
+    pulseHeart.boost(1.6);voice.play('win');voice.play('hatch');setTimeout(()=>start('purr',2.8),900);start('idle',.9);mood.textContent='Вылупился малыш Кочкарь!';
   }
   function backToEgg(){
     egg.reset();eggMode=true;try{localStorage.setItem('toysberry.kochkar.hatched','0')}catch{}
@@ -513,7 +514,7 @@ async function main(){
   function advance(){
     if(games.isActive()){start('idle',4);return}
     switch(phase){
-      case 'takeoff':start('fly',9.5);break;
+      case 'takeoff':start('fly',stage.flyTime);break;
       case 'fly':landHeight=flightHeight;start('land',1.8);break;
       case 'land':start('idle',2.4);break;
       case 'fall':start('recover',2.2);break;
@@ -683,20 +684,20 @@ async function main(){
         facing+=yawVel*dt;
       }else yawVel*=Math.exp(-dt*8);
     }else yawVel*=Math.exp(-dt*9);
-    if(phase==='takeoff')height=.46*smooth((u-.32)/.68);
+    if(phase==='takeoff')height=Math.min(.46,stage.flyH*.5)*smooth((u-.32)/.68);
     wingSlip=0;
     if(phase==='fly'){
       // Ease from the take-off spot onto the oval, fly one full lap, climbing first.
       const a=loop.a0+loop.dir*Math.PI*2*(u+.04*smooth(u/.2)),onLoop=loopPoint(a);
       pos.lerpVectors(flightOrigin,onLoop,smooth(u/.18));
-      height=.46+(loop.height-.46)*smooth(u/.28)+.10*Math.sin(age*5.15-.35);
+      const lift0=Math.min(.46,loop.height*.5);height=lift0+(loop.height-lift0)*smooth(u/.28)+.10*Math.sqrt(scale/3.55)*Math.sin(age*5.15*stage.flap-.35);
       const next=loopPoint(a+loop.dir*.12),want=Math.atan2(next.x-pos.x,next.y-pos.y);
       const turn=Math.atan2(Math.sin(want-facing),Math.cos(want-facing));
       const yawRate=clamp(turn*3.2,-1.6,1.6);facing+=yawRate*dt;
       bank+=(clamp(yawRate*.36,-.42,.42)-bank)*(1-Math.exp(-dt*3));
       roll=-bank;tilt=-.10*Math.cos(Math.PI*clamp(u/.28,0,1))*(1-smooth(u/.3));
       flightHeight=height;
-      if(age>nextStep){voice.play('wing');nextStep+=1.2;}
+      if(age>nextStep){voice.play('wing');nextStep+=1.2/stage.flap;}
     }else if(phase==='land'){
       // Glide down to the landing spot, flare, touch down and absorb the weight.
       const k=smooth(u/.72);

@@ -98,6 +98,8 @@ for key in ['03','09','12']:
     data['cloud'+key]=encode(image.read_bytes())
 for key in ['roar','grumble','purr']:
     data[key]=encode((here/('kochkar-'+key+'.mp3')).read_bytes())
+for f in sorted((here/'baby-voice').glob('baby-*.mp3')):
+    data[f.stem]=encode(f.read_bytes())   # baby Kochkar's voice (ElevenLabs sound effects)
 bgm=here/'kochkar-music.mp3'
 if bgm.exists():
     data['bgm']=encode(bgm.read_bytes())

@@ -42,7 +42,8 @@ export function makeVoice(data){
       noise=ctx.createBuffer(1,ctx.sampleRate*4,ctx.sampleRate);
       const a=noise.getChannelData(0);let last=0;
       for(let i=0;i<a.length;i++){last=(last+.11*(Math.random()*2-1))/1.075;a[i]=last*2.7;}
-      for(const key of ['roar','grumble','purr']){
+      for(const key of ['roar','grumble','purr','baby-purr','baby-grumble','baby-roar','baby-hatch','baby-yawn']){
+        if(!data[key])continue;
         const b=Uint8Array.from(atob(data[key]),c=>c.charCodeAt(0));
         loading[key]=ctx.decodeAudioData(b.buffer).then(v=>{decoded[key]=v;envelopes[key]=buildEnvelope(v);return v}).catch(()=>null);
       }
@@ -75,7 +76,13 @@ export function makeVoice(data){
   }
 
   const penta=[293.66,329.63,392.00,440.00,523.25,587.33,659.25];
+  // The baby and the teen have their own little voice (ElevenLabs), the teen a bit lower.
+  let voiceKind='elder';
+  function setVoice(kind){voiceKind=kind}
   function play(name,arg=0){
+    let rateMul=1;
+    if(voiceKind!=='elder'&&['roar','grumble','purr','hatch','yawn'].includes(name)&&data['baby-'+name]){name='baby-'+name;rateMul=voiceKind==='teen'?.82:1}
+    if((name==='hatch'||name==='yawn')&&!name.startsWith('baby-'))return;
     if(!enabled||ctx?.state!=='running')return;
     if(name==='chime'){const f=penta[Math.abs(arg)%penta.length];tone(f,.55,.26,'triangle',0);tone(f*2,.38,.09,'sine',.02);return;}
     if(name==='hit'){const f=penta[Math.min(penta.length-1,2+Math.floor(arg))];tone(f,.36,.24,'triangle',0);tone(f*1.5,.28,.14,'sine',.04);return;}
@@ -109,9 +116,10 @@ export function makeVoice(data){
     // Cozy underground snore-purr («храп-урчание») layered with ElevenLabs purr sample!
     if(name==='snore'){
       const t=ctx.currentTime;
-      if(decoded.purr){
+      const snoreBuf=voiceKind!=='elder'&&decoded['baby-purr']?decoded['baby-purr']:decoded.purr;
+      if(snoreBuf){
         const sample=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();
-        sample.buffer=decoded.purr;sample.playbackRate.value=.70+Math.random()*.05;
+        sample.buffer=snoreBuf;sample.playbackRate.value=(snoreBuf===decoded.purr?.70:.86)+Math.random()*.05;
         f.type='lowpass';f.frequency.setValueAtTime(520,t);
         g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.46,t+.45);g.gain.exponentialRampToValueAtTime(.001,t+3.2);
         sample.connect(f).connect(g).connect(bus);
@@ -135,9 +143,9 @@ export function makeVoice(data){
     if(loading[name]&&!decoded[name]){loading[name].then(v=>{if(v)play(name,arg)});return}
     if(decoded[name]){
       const sample=ctx.createBufferSource(),g=ctx.createGain(),t=ctx.currentTime;
-      const rate=.97+Math.random()*.05;
+      const rate=(.97+Math.random()*.05)*rateMul;
       sample.buffer=decoded[name];sample.playbackRate.value=rate;
-      g.gain.setValueAtTime(({roar:.90,grumble:.81,purr:.86})[name]||.8,t);
+      g.gain.setValueAtTime(({roar:.90,grumble:.81,purr:.86,'baby-purr':.9,'baby-grumble':.85,'baby-roar':.85,'baby-hatch':.95,'baby-yawn':.9})[name]||.8,t);
       sample.connect(g).connect(bus);sample.onended=()=>{sample.disconnect();g.disconnect()};sample.start(t);
       const dur=decoded[name].duration/rate;
       activeVoice={key:name,startTime:t,duration:dur};
@@ -175,5 +183,5 @@ export function makeVoice(data){
     if(ctx&&musicGain)musicGain.gain.setTargetAtTime(enabled&&musicOn?.24:0,ctx.currentTime,.25);
   }
 
-  return {start,play,jawSignal,setMusic,isMusicOn:()=>musicOn,quiet(){if(ctx)ctx.suspend().catch(()=>{})},resume(){if(ctx&&enabled)ctx.resume().catch(()=>{})}};
+  return {start,play,setVoice,jawSignal,setMusic,isMusicOn:()=>musicOn,quiet(){if(ctx)ctx.suspend().catch(()=>{})},resume(){if(ctx&&enabled)ctx.resume().catch(()=>{})}};
 }
