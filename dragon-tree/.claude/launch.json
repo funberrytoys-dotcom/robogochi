@@ -1,0 +1,27 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dragon-island",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "../dragon-island",
+        "run",
+        "dev"
+      ],
+      "port": 5180
+    },
+    {
+      "name": "dragon-island-build",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "../dragon-island",
+        "run",
+        "preview"
+      ],
+      "port": 5181
+    }
+  ]
+}

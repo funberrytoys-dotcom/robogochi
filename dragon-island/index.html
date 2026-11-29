@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#7cc4e8">
+  <title>Остров Кочкаря · ToysBerry</title>
+  <link rel="preload" href="./fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
+</head>
+<body>
+  <canvas id="scene" tabindex="0" aria-label="Остров дракона"></canvas>
+
+  <div id="loading" role="status">
+    <div class="load-card">
+      <div class="load-egg" aria-hidden="true"></div>
+      <h1 class="load-title">Остров Кочкаря</h1>
+      <div class="load-bar"><i id="load-fill"></i></div>
+      <p id="load-text">Дракон просыпается…</p>
+    </div>
+  </div>
+
+  <div id="hud" hidden>
+    <header class="top">
+      <button id="profile" class="chip profile" aria-label="Дракон и дружба">
+        <span class="avatar" aria-hidden="true"></span>
+        <span class="who"><b id="dragon-name">Кочкарь</b><span class="bond"><i id="bond-fill"></i></span></span>
+        <span id="level" class="level">1</span>
+      </button>
+      <div class="top-right">
+        <div class="chip money" aria-label="Кристаллы"><span class="gem" aria-hidden="true"></span><b id="gems">0</b></div>
+        <button id="sound" class="round small" aria-label="Звук"></button>
+      </div>
+    </header>
+
+    <div id="bubble" class="bubble" hidden></div>
+    <div id="toast" class="toast" hidden></div>
+
+    <nav class="dock" aria-label="Действия">
+      <button class="act" data-act="feed"><span class="ico"></span><span class="lbl">Кормить</span></button>
+      <button class="act" data-act="pet"><span class="ico"></span><span class="lbl">Гладить</span></button>
+      <button class="act" data-act="play"><span class="ico"></span><span class="lbl">Играть</span></button>
+      <button class="act" data-act="sleep"><span class="ico"></span><span class="lbl">Спать</span></button>
+    </nav>
+  </div>
+
+  <div id="host" hidden></div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
