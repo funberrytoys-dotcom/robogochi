@@ -131,11 +131,35 @@ async function main(){
   const STAGE_ORDER=['baby','teen','elder'];
   const models={dragon:dragon.scene,baby:baby?.scene};
   const kits={};   // per model: rig, look, skin, feet...
+  // Soft rim light on the dragons so they read against grass and sky on a small screen.
+  // Wraps any existing shader hook (the elder's material look-dev keeps working).
+  const rimTint={value:new T.Color(1,.88,.72)};
+  function addRim(sceneObj,strength,fill){
+    sceneObj.traverse(n=>{
+      if(!n.isMesh)return;
+      for(const m of Array.isArray(n.material)?n.material:[n.material]){
+        if(!m||m.userData.rim||!m.isMeshStandardMaterial)continue;
+        m.userData.rim=true;
+        const prev=m.onBeforeCompile,prevKey=m.customProgramCacheKey?.bind(m);
+        m.onBeforeCompile=(sh,r)=>{
+          prev?.call(m,sh,r);
+          sh.uniforms.rimTint=rimTint;sh.uniforms.rimStrength={value:strength};sh.uniforms.rimFill={value:fill};
+          sh.fragmentShader='uniform vec3 rimTint;uniform float rimStrength;uniform float rimFill;'+String.fromCharCode(10)+sh.fragmentShader.replace('#include <opaque_fragment>',`
+            float rimF=pow(1.-clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.),2.6);
+            outgoingLight+=rimTint*rimF*rimStrength+diffuseColor.rgb*rimFill;
+            #include <opaque_fragment>`);
+        };
+        m.customProgramCacheKey=()=>(prevKey?prevKey():'')+'|rim'+strength+fill;
+        m.needsUpdate=true;
+      }
+    });
+  }
   function kit(name){
     if(kits[name])return kits[name];
     const sceneObj=models[name];sceneObj.traverse(n=>{if(n.isMesh){n.castShadow=true;n.frustumCulled=false}});
     const rig=createDragonMotion(sceneObj,{weakHindFoot:name==='dragon'}); // only the elder's skin needs the damped foot
     const look=name==='dragon'?enhanceDragonLook(sceneObj,burial,rig.nodes):{update(){}};
+    addRim(sceneObj,name==='dragon'?.2:.26,name==='dragon'?0:.03);   // the baby a touch brighter, like a toy
     const skin=sceneObj.getObjectByProperty('isSkinnedMesh',true),points=skin.geometry.getAttribute('position'),feet=new Map();
     for(let i=0;i<points.count;i++){
       const x=points.getX(i),y=points.getY(i),z=points.getZ(i);
@@ -749,6 +773,7 @@ async function main(){
     }
 
     egg.update(dt);
+    {const night=(skyState.hour>19.5||skyState.hour<6)?1:0;rimTint.value.setRGB(1-.25*night,.88-.05*night,.72+.25*night)}
     groundY=surface(pos.x,pos.y);burial.value=bury;
     if(evoT<1){evoT=Math.min(1,evoT+dt/1.1);pose.scale.setScalar(scale*(evoFrom+(1-evoFrom)*easeBack(evoT)))}
     carrier.position.set(pos.x,groundY+height-scale*stage.bury*bury+.026*Math.sin(clock*1.4)*bury,pos.y);carrier.rotation.y=facing;
