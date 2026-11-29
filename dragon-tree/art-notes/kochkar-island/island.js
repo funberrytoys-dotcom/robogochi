@@ -108,6 +108,7 @@ async function main(){
   renderer.toneMappingExposure=1.06;
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=isMobile?T.PCFShadowMap:T.PCFSoftShadowMap;
+  renderer.localClippingEnabled=true;
   if(isMobile)renderer.shadowMap.autoUpdate=false;
 
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(38,1,.07,180),controls=new OrbitControls(camera,canvas);
@@ -161,22 +162,28 @@ async function main(){
   // Soft rim light on the dragons so they read against grass and sky on a small screen.
   // Wraps any existing shader hook (the elder's material look-dev keeps working).
   const rimTint={value:new T.Color(1,.88,.72)};
+  const cartoonMode={value:localStorage.getItem('toysberry.kochkar.style')==='toon'?1:0};
+  const buryClip=new T.Plane(new T.Vector3(0,1,0),100);
+  const dragonClips=[buryClip];
   function addRim(sceneObj,strength,fill){
     sceneObj.traverse(n=>{
       if(!n.isMesh)return;
       for(const m of Array.isArray(n.material)?n.material:[n.material]){
         if(!m||m.userData.rim||!m.isMeshStandardMaterial)continue;
         m.userData.rim=true;
+        m.clippingPlanes=dragonClips;
         const prev=m.onBeforeCompile,prevKey=m.customProgramCacheKey?.bind(m);
         m.onBeforeCompile=(sh,r)=>{
           prev?.call(m,sh,r);
-          sh.uniforms.rimTint=rimTint;sh.uniforms.rimStrength={value:strength};sh.uniforms.rimFill={value:fill};
-          sh.fragmentShader='uniform vec3 rimTint;uniform float rimStrength;uniform float rimFill;'+String.fromCharCode(10)+sh.fragmentShader.replace('#include <opaque_fragment>',`
+          sh.uniforms.rimTint=rimTint;sh.uniforms.rimStrength={value:strength};sh.uniforms.rimFill={value:fill};sh.uniforms.cartoonMode=cartoonMode;
+          sh.fragmentShader='uniform vec3 rimTint;uniform float rimStrength;uniform float rimFill;uniform float cartoonMode;'+String.fromCharCode(10)+sh.fragmentShader.replace('#include <opaque_fragment>',`
             float rimF=pow(1.-clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.),2.6);
-            outgoingLight+=rimTint*rimF*rimStrength+diffuseColor.rgb*rimFill;
+            vec3 brightBase=pow(clamp(diffuseColor.rgb,0.,1.),vec3(.84))*1.12;
+            outgoingLight=mix(outgoingLight,outgoingLight*.45+brightBase*.68,cartoonMode*.65);
+            outgoingLight+=rimTint*rimF*rimStrength+diffuseColor.rgb*(rimFill+cartoonMode*.14);
             #include <opaque_fragment>`);
         };
-        m.customProgramCacheKey=()=>(prevKey?prevKey():'')+'|rim'+strength+fill;
+        m.customProgramCacheKey=()=>(prevKey?prevKey():'')+'|rim'+strength+fill+'toon';
         m.needsUpdate=true;
       }
     });
@@ -185,8 +192,8 @@ async function main(){
     if(kits[name])return kits[name];
     const sceneObj=models[name];sceneObj.traverse(n=>{if(n.isMesh){n.castShadow=true;n.frustumCulled=false}});
     const rig=createDragonMotion(sceneObj,{weakHindFoot:name==='dragon'}); // only the elder's skin needs the damped foot
-    const look=name==='dragon'?enhanceDragonLook(sceneObj,burial,rig.nodes):{update(){}};
-    if(name!=='dragon')addRim(sceneObj,.22,.14);   // baby gets clean painterly fill; elder already has stylized WoW shader in enhanceDragonLook
+    const look=name==='dragon'?enhanceDragonLook(sceneObj,burial,rig.nodes,{cartoonMode,clipPlanes:dragonClips}):{update(){}};
+    if(name!=='dragon')addRim(sceneObj,.22,.14);   // baby gets clean painterly fill; elder already has stylized WoW/toon shader in enhanceDragonLook
     const skin=sceneObj.getObjectByProperty('isSkinnedMesh',true),points=skin.geometry.getAttribute('position'),feet=new Map();
     for(let i=0;i<points.count;i++){
       const x=points.getX(i),y=points.getY(i),z=points.getZ(i);
@@ -242,7 +249,21 @@ async function main(){
     b.onclick=()=>key==='egg'?backToEgg():(eggMode?(hatch(),evolve(key)):evolve(key));stageRow.append(b);stageChips[key]=b;
   }
   const stageLbl=document.createElement('label');stageLbl.textContent='Стадия дракона';stageLbl.append(stageRow);
-  document.querySelector('details>div').prepend(stageLbl);
+  const styleRow=document.createElement('div');styleRow.className='sky-chips';styleRow.setAttribute('role','group');styleRow.setAttribute('aria-label','Стиль дракона');
+  const styleChips={};
+  function setDragonStyle(mode){
+    const k=mode==='toon'?'toon':'wow';
+    cartoonMode.value=k==='toon'?1:0;
+    try{localStorage.setItem('toysberry.kochkar.style',k)}catch{}
+    for(const [id,btn] of Object.entries(styleChips))btn.setAttribute('aria-pressed',String(id===k));
+  }
+  for(const [k,label] of [['wow','Текущий (WoW)'],['toon','Яркий мульт']]){
+    const b=document.createElement('button');b.type='button';b.className='sky-chip';b.textContent=label;
+    b.onclick=()=>setDragonStyle(k);styleRow.append(b);styleChips[k]=b;
+  }
+  const styleLbl=document.createElement('label');styleLbl.textContent='Стиль дракона';styleLbl.append(styleRow);
+  document.querySelector('details>div').prepend(stageLbl,styleLbl);
+  setDragonStyle(cartoonMode.value>.5?'toon':'wow');
   const markStage=()=>{for(const [k,b] of Object.entries(stageChips))b.setAttribute('aria-pressed',String(eggMode?k==='egg':k===stageKey))};
 
   // Quick Sky Preset Chips inside the single Sky <details>
@@ -915,6 +936,7 @@ async function main(){
     const overIsland=rawGroundY>-1.5;
     groundY=(phase==='fly'||phase==='takeoff'||phase==='land')?(overIsland?Math.max(rawGroundY,0):0):rawGroundY;
     burial.value=bury;
+    buryClip.constant=bury>.02?-(groundY-.10):100;
     if(evoT<1){evoT=Math.min(1,evoT+dt/1.1);pose.scale.setScalar(scale*(evoFrom+(1-evoFrom)*easeBack(evoT)))}
     carrier.position.set(pos.x,groundY+height-scale*stage.bury*bury+.026*Math.sin(clock*1.4)*bury,pos.y);carrier.rotation.y=facing;
     if(skin)skin.castShadow=bury<.55;
@@ -1114,6 +1136,7 @@ async function main(){
     flex:rig.legFlex,
     get dragon(){return pose.children[0]},
     stage:k=>{if(k)useStage(k);return stageKey},
+    style:m=>{if(m)setDragonStyle(m);return cartoonMode.value>.5?'toon':'wow'},
     // Which paw vertex is lowest under the ground right now (for tuning contact).
     contact(){carrier.updateMatrixWorld(true);let worst=null;for(const i of feet.values()){skin.getVertexPosition(i,contactPoint).applyMatrix4(skin.matrixWorld);const gap=contactPoint.y-nav.height(contactPoint.x,contactPoint.z);if(!worst||gap<worst.gap)worst={gap:+gap.toFixed(3),i,local:[points.getX(i),points.getY(i),points.getZ(i)].map(v=>+v.toFixed(3))}}return {lift:+smoothAdj.toFixed(3),worst}},
     // Filming helpers (trailer): drive the story and the camera directly.

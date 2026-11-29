@@ -5,11 +5,13 @@ import * as T from 'three';
  * backlit translucent wing membranes, living amber eyes, and readable open mouth / fangs)
  * while preserving the original Kochkar.glb geometry, textures, and burial deformation.
  */
-export function enhanceDragonLook(dragonScene, burialUniform, nodes) {
+export function enhanceDragonLook(dragonScene, burialUniform, nodes, extraOpts = {}) {
   const eyeFocus = { value: 0.78 };
   const fireHeat = { value: 0.0 };
   const sunWarmth = { value: 0.85 };
   const keyDir = { value: new T.Vector3(-0.71, 0.52, -0.47).normalize() };
+  const cartoonMode = extraOpts.cartoonMode || { value: 0.0 };
+  const clipPlanes = extraOpts.clipPlanes || null;
 
   const oralMaterials = [];
   let tongueMat = null;
@@ -24,6 +26,7 @@ export function enhanceDragonLook(dragonScene, burialUniform, nodes) {
     for (let mi = 0; mi < mats.length; mi++) {
       let mat = mats[mi];
       if (!mat) continue;
+      if (clipPlanes) mat.clippingPlanes = clipPlanes;
 
       if (mat.name === 'Oral cavity') {
         // Hide the flat lip-flush Blender cut-cap on the skinned mesh that creates a triangle across the open snout,
@@ -73,6 +76,7 @@ export function enhanceDragonLook(dragonScene, burialUniform, nodes) {
           shader.uniforms.fireHeat = fireHeat;
           shader.uniforms.sunWarmth = sunWarmth;
           shader.uniforms.keyDir = keyDir;
+          shader.uniforms.cartoonMode = cartoonMode;
 
           shader.vertexShader =
             'uniform float buried;\nvarying vec3 vBindPos;\n' +
@@ -87,7 +91,7 @@ export function enhanceDragonLook(dragonScene, burialUniform, nodes) {
             );
 
           shader.fragmentShader =
-            'uniform float eyeFocus;\nuniform float fireHeat;\nuniform float sunWarmth;\nuniform vec3 keyDir;\nvarying vec3 vBindPos;\n' +
+            'uniform float eyeFocus;\nuniform float fireHeat;\nuniform float sunWarmth;\nuniform float cartoonMode;\nuniform vec3 keyDir;\nvarying vec3 vBindPos;\n' +
             shader.fragmentShader
               .replace(
                 '#include <map_fragment>',
@@ -133,22 +137,23 @@ export function enhanceDragonLook(dragonScene, burialUniform, nodes) {
                 // 5. Armored stone plates (remainder)
                 float kStoneMask = clamp(1.0 - max(max(kMossMask, kWingMask), max(kHornMask, kEyeMask)), 0.0, 1.0);
 
-                // World of Warcraft hand-painted vibrancy: preserve EVERY painted brushstroke, horn ring,
-                // wing vein, stone facet, and fierce dark pupil instead of washing them out with PBR noise!
+                // World of Warcraft hand-painted vibrancy + optional brighter stylized cartoon mode!
                 vec3 kLuma = vec3(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));
-                diffuseColor.rgb = mix(kLuma, diffuseColor.rgb, 1.14);
+                diffuseColor.rgb = mix(kLuma, diffuseColor.rgb, mix(1.14, 1.30, cartoonMode));
                 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.95, 1.09, 0.88), kMossMask * 0.35);
                 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.05, 0.99, 0.92), kHornMask * 0.25);
-                diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 0.97, 0.88), kWingMask * 0.25);`
+                diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 0.97, 0.88), kWingMask * 0.25);
+                // Brighter, sunnier lifted midtones in Cartoon mode
+                diffuseColor.rgb = mix(diffuseColor.rgb, pow(clamp(diffuseColor.rgb, 0.0, 1.0), vec3(0.84)) * 1.12, cartoonMode);`
               )
               .replace(
                 '#include <roughnessmap_fragment>',
                 `#include <roughnessmap_fragment>
                 // Matte painterly Blizzard/WoW finish — kills glossy 3D-plastic highlights that hide brushwork!
                 roughnessFactor = mix(roughnessFactor, 0.96, kMossMask * 0.92);
-                roughnessFactor = mix(roughnessFactor, 0.72, kHornMask * 0.85);
+                roughnessFactor = mix(roughnessFactor, mix(0.72, 0.86, cartoonMode), kHornMask * 0.85);
                 roughnessFactor = mix(roughnessFactor, 0.84, kWingMask * 0.85);
-                roughnessFactor = mix(roughnessFactor, 0.92, kStoneMask * 0.85);
+                roughnessFactor = mix(roughnessFactor, 0.94, kStoneMask * 0.85);
                 roughnessFactor = mix(roughnessFactor, 0.18, kEyeMask * 0.90);`
               )
               .replace(
@@ -167,15 +172,21 @@ export function enhanceDragonLook(dragonScene, burialUniform, nodes) {
                 float side = dot(kN, towardKey);
 
                 // Hand-painted WoW stylized wrap-lighting lift:
-                // Keeps the 2K painted texture crisp, vibrant, and readable in shadows (like Hearthstone/WoW!)
                 float wrapSun = clamp(side * 0.5 + 0.5, 0.0, 1.0);
                 vec3 paintedBase = diffuseColor.rgb * mix(vec3(0.76, 0.72, 0.82), vec3(1.06, 1.02, 0.95), wrapSun);
-                // Blend stylized painterly diffuse with real scene lighting so day/night & firelight still work!
-                outgoingLight = mix(outgoingLight, paintedBase * (0.48 + 0.44 * sunWarmth), 0.46);
+                // Brighter 3-band stylized toon ramp for "Яркий мульт" mode (Hearthstone / Pixar warmth!)
+                float toonBand = 0.68 + 0.20 * smoothstep(0.18, 0.34, wrapSun) + 0.22 * smoothstep(0.58, 0.74, wrapSun);
+                vec3 toonTint = mix(vec3(0.95, 0.86, 0.96), vec3(1.08, 1.03, 0.93), smoothstep(0.25, 0.72, wrapSun));
+                vec3 toonCol = diffuseColor.rgb * toonBand * toonTint * (0.72 + 0.34 * sunWarmth);
+                vec3 wowCol = mix(outgoingLight, paintedBase * (0.48 + 0.44 * sunWarmth), 0.46);
+                outgoingLight = mix(wowCol, mix(outgoingLight * 0.35 + toonCol * 0.82, toonCol, 0.55), cartoonMode);
 
-                // Subtle single warm-sun rim (NO hazy grey-blue double Fresnel washing out stone facets!)
+                // Subtle single warm-sun rim + clean dark-warm ink edge only in Cartoon mode
                 vec3 rimTint = mix(vec3(0.08, 0.11, 0.16), vec3(0.42, 0.24, 0.10) * (0.45 + 0.55 * sunWarmth), smoothstep(-0.1, 0.85, side));
-                outgoingLight += edge * rimTint * 0.48;
+                outgoingLight += edge * rimTint * mix(0.48, 0.75, cartoonMode) * smoothstep(-0.15, 0.5, side);
+                // Gentle comic silhouette contour on outermost rim in Cartoon mode
+                float inkEdge = smoothstep(0.68, 0.90, 1.0 - kNdotV) * cartoonMode * (1.0 - smoothstep(0.35, 0.85, side));
+                outgoingLight *= 1.0 - inkEdge * 0.42;
 
                 // Subtle warm translucent glow through thin wing membranes without washing out painted veins
                 float backScatter = pow(clamp(dot(-kV, towardKey) * 0.5 + 0.5, 0.0, 1.0), 1.8);
@@ -203,7 +214,8 @@ export function enhanceDragonLook(dragonScene, burialUniform, nodes) {
     metalness: 0.0,
     emissive: new T.Color(0x180302),
     emissiveIntensity: 0.06,
-    side: T.BackSide
+    side: T.BackSide,
+    clippingPlanes: clipPlanes || []
   });
   oralMaterials.push(throatMat);
   if (nodes.palate) {
@@ -291,5 +303,5 @@ export function enhanceDragonLook(dragonScene, burialUniform, nodes) {
     }
   }
 
-  return { update, mouthLight, uniforms: { eyeFocus, fireHeat, sunWarmth } };
+  return { update, mouthLight, uniforms: { eyeFocus, fireHeat, sunWarmth, cartoonMode } };
 }
