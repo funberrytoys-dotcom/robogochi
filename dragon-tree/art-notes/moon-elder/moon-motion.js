@@ -250,7 +250,7 @@ export function createMoonMotion(dragonScene) {
     }
   }
 
-  let clock = 0, gaitPhase = 0, flapPhase = 0, smoothSpeed = 0, smoothWalkW = 0;
+  let clock = 0, gaitPhase = 0, flapPhase = 0, smoothSpeed = 0, smoothWalkW = 0, neckExtend = 0;
   let rootOff = [0, 0, 0], rootVel = [0, 0, 0], tgtRootOff = [0, 0, 0];
   // Classic quadruped lateral-sequence walk: LH -> LF -> RH -> RF (quarter-phase spacing)
   const GAIT = { LH: 0.0, LF: 0.25, RH: 0.50, RF: 0.75 };
@@ -366,29 +366,33 @@ export function createMoonMotion(dragonScene) {
       });
     }
 
-    // 3. Takeoff -> True Soaring Dragon Flight (stretched horizontal neck, tucked legs, wide sweeping wingbeats) -> Land
+    let tgtNeckExt = 0;
+
+    // 3. Takeoff -> True Soaring Dragon Flight (razor-straight stretched neck, tucked legs, wide sweeping wingbeats) -> Land
     if (phase === 'takeoff') {
       const crouch = windowBell(u, 0, 0.22, 0.32, 0.48);
       const air = smooth((u - 0.32) / 0.50);
+      tgtNeckExt = 0.16 * air;
       flapPhase = u < 0.32 ? lerp(0.9, 1.45, u / 0.32) : 1.45 + ((u - 0.32) / 0.68) * Math.PI * 1.65;
       const sL = Math.sin(flapPhase);
       const eL = Math.sin(flapPhase - 0.55);
       const wL = Math.sin(flapPhase - 1.05);
 
       tgtRootOff[1] += -0.040 * crouch + 0.025 * air;
-      applyFlightLegs(air, 0, sL, 30);
+      applyFlightLegs(air, 0, sL, 54);
 
-      // Crouch anticipation -> full smooth forward neck extension into soaring flight posture!
-      addDeg(spine0,  8 * crouch - 2 * air, 0, 0);
-      addDeg(spine2, 10 * crouch + 12 * air, 0, 0);
-      addDeg(spine3,  4 * crouch + 20 * air, 0, 0);
-      addDeg(neck0,  12 * crouch + 42 * air, 0, 0);
-      addDeg(neck1,   4 * crouch + 28 * air, 0, 0);
-      addDeg(head,  -16 * crouch - 92 * air, 0, 0);
+      // Crouch anticipation -> full horizontal straight-arrow neck extension into soaring flight posture!
+      addDeg(spine0,  8 * crouch - 4 * air, 0, 0);
+      addDeg(spine1,  0          + 8 * air, 0, 0);
+      addDeg(spine2, 10 * crouch + 18 * air, 0, 0);
+      addDeg(spine3,  4 * crouch + 32 * air, 0, 0);
+      addDeg(neck0,  12 * crouch + 40 * air, 0, 0);
+      addDeg(neck1,   4 * crouch + 12 * air, 0, 0);
+      addDeg(head,  -16 * crouch - 102 * air, 0, 0);
 
       // Wings raise high during crouch, then sweep wide & powerfully down for liftoff!
       const sp = smooth((u - 0.14) / 0.40);
-      const sh = [lerp(0, -24 * air - 8 * sL, sp), lerp(10 * crouch, -4 - 9 * sL, sp), 14 * crouch + sp * (-24 + 34 * sL)];
+      const sh = [lerp(0, -50 * air - 8 * sL, sp), lerp(10 * crouch, -4 - 9 * sL, sp), 14 * crouch + sp * (-24 + 34 * sL)];
       const el = [lerp(0, -3 * eL, sp),            lerp(0, -8, sp),                     sp * (-18 + 20 * eL)];
       const f0 = [0,                               lerp(0, -5, sp),                     sp * (-10 + 18 * wL)];
       const f1 = [0,                               0,                                   sp * (-8 + 16 * wL)];
@@ -407,6 +411,7 @@ export function createMoonMotion(dragonScene) {
     if (phase === 'fly') {
       const d = clamp(dive, 0, 1);
       const amp = 1 - 0.85 * d;
+      tgtNeckExt = 0.16 + 0.05 * d;
       // Powerful, majestic dragon wingbeat cadence (4.4 rad/s -> ~0.70 beats/sec)
       flapPhase += dt * (4.4 - 1.1 * d);
       // Asymmetric avian beat: brisker power downstroke, fluid upstroke recovery
@@ -421,25 +426,25 @@ export function createMoonMotion(dragonScene) {
       tgtRootOff[1] += 0.020 + 0.026 * bob;
 
       // ALL 4 LEGS CLEANLY TUCKED BACK FLUSH ALONG BELLY & TAIL BASE!
-      // spineCompX = 32 cancels spine2(+12) + spine3(+20) forward lean on front legs!
-      applyFlightLegs(1.0 + 0.08 * d, 0, bob, 32 + 6 * d);
+      // spineCompX = 56 cancels spine1(+8) + spine2(+18) + spine3(+32) forward lean on front legs!
+      applyFlightLegs(1.0 + 0.08 * d, 0, bob, 56 + 6 * d);
 
-      // TRUE SOARING DRAGON NECK: stretched sleekly & horizontally FORWARD (+102° total across chest+neck!)
-      // with counter-leveled head (-92°) so her eyes & snout slice straight ahead along her flight vector!
-      addDeg(spine0, -2 + 3.0 * bob,                 -bankDeg * 0.16, 0);
-      addDeg(spine1,  4 + 1.5 * bob,                 -bankDeg * 0.14, 0);
-      addDeg(spine2, 12 - 3.0 * bob + 3 * d,         -bankDeg * 0.20, 0);
-      addDeg(spine3, 20 - 2.5 * bob + 3 * d,         -bankDeg * 0.18, 0);
-      addDeg(neck0,  42 - 3.5 * bob + 5 * d,         -bankDeg * 0.34, 0);
-      addDeg(neck1,  28 + 2.0 * bob + 4 * d,         -bankDeg * 0.28, 0);
-      addDeg(head,  -92 + 2.5 * bob - 8 * d,         -bankDeg * 0.36, bankDeg * 0.28);
+      // TRUE RAZOR-STRAIGHT SOARING DRAGON NECK:
+      // Lower chest & neck base pitch strongly forward (spine1+2+3 = +58°, neck0 = +40°, neck1 = +12° -> +110° total!)
+      // eliminating the upright S-curve so her entire neck stretches horizontally straight ahead like a real flying dragon,
+      // while head counter-levels (-102°) straight along the flight path!
+      addDeg(spine0, -4 + 2.8 * bob,                 -bankDeg * 0.14, 0);
+      addDeg(spine1,  8 + 1.5 * bob + 2 * d,         -bankDeg * 0.14, 0);
+      addDeg(spine2, 18 - 2.6 * bob + 2 * d,         -bankDeg * 0.18, 0);
+      addDeg(spine3, 32 - 2.2 * bob + 2 * d,         -bankDeg * 0.18, 0);
+      addDeg(neck0,  40 - 3.0 * bob + 4 * d,         -bankDeg * 0.34, 0);
+      addDeg(neck1,  12 + 1.8 * bob + 3 * d,         -bankDeg * 0.28, 0);
+      addDeg(head, -102 + 2.2 * bob - 8 * d,         -bankDeg * 0.36, bankDeg * 0.28);
 
       // SYMMETRICAL WIDE, POWERFUL DRAGON WING STROKES!
-      // -24° on sh[0] compensates spine2+spine3 pitch cleanly without over-twisting feathers on upstroke;
-      // sh[2] = -24 ± 34 sweeps cleanly from +49° soaring high-V upstroke down to -19° below horizontal on downstroke!
-      // symYaw=16° + symRoll=5° makes left & right wings 100% symmetrical in both sweep AND height!
+      // -50° on sh[0] compensates spine1+2+3 forward chest pitch cleanly so wings stay aerodynamically level!
       const sh = [
-        lerp(-24 - 8 * sL,  -30 + 2 * fl, d),       // smooth aerodynamic pitch twist (no edge-on pinch on upstroke!)
+        lerp(-50 - 8 * sL,  -56 + 2 * fl, d),       // compensated aerodynamic pitch twist
         lerp(-4 - 9 * sL,   28, d),                 // natural rowing sweep (forward on downstroke, tucked back in dive)
         lerp(-24 + 34 * sL, -24 + 3 * fl, d)        // full deep sweeping wingbeat below belly <-> soaring V above back!
       ];
@@ -473,18 +478,20 @@ export function createMoonMotion(dragonScene) {
       const brk = Math.sin(flapPhase) * airW;
 
       const stretchLeft = 1 - smooth((u - 0.08) / 0.54);
+      tgtNeckExt = 0.16 * stretchLeft;
       tgtRootOff[1] += 0.018 * flare - 0.038 * impact;
-      applyFlightLegs(1 - smooth((u - 0.28) / 0.36), reach, brk, 32 * stretchLeft);
+      applyFlightLegs(1 - smooth((u - 0.28) / 0.36), reach, brk, 56 * stretchLeft);
 
       // Smoothly lift neck from horizontal flight back into proud upright landing flare!
-      addDeg(spine2, 12 * stretchLeft - 12 * flare + 8 * impact, 0, 0);
-      addDeg(spine3, 20 * stretchLeft - 6 * flare, 0, 0);
-      addDeg(neck0,  42 * stretchLeft + 6 * impact, 0, 0);
-      addDeg(neck1,  28 * stretchLeft, 0, 0);
-      addDeg(head,  -92 * stretchLeft + 10 * flare - 6 * impact, 0, 0);
+      addDeg(spine1,  8 * stretchLeft, 0, 0);
+      addDeg(spine2, 18 * stretchLeft - 12 * flare + 8 * impact, 0, 0);
+      addDeg(spine3, 32 * stretchLeft - 6 * flare, 0, 0);
+      addDeg(neck0,  40 * stretchLeft + 6 * impact, 0, 0);
+      addDeg(neck1,  12 * stretchLeft, 0, 0);
+      addDeg(head, -102 * stretchLeft + 10 * flare - 6 * impact, 0, 0);
 
       // Strong wide braking wing flaps settling gently to rest
-      const sh = [-22 * stretchLeft - 10 * flare - 5 * brk, -12 * flare, (-20 + 28 * brk) * airW];
+      const sh = [-48 * stretchLeft - 10 * flare - 5 * brk, -12 * flare, (-20 + 28 * brk) * airW];
       const el = [0, -6 * flare, (-14 + 18 * brk) * airW];
       const f0 = [0, -4 * flare, (-8 + 16 * brk) * airW];
       const f1 = [0, 0,          (-6 + 14 * brk) * airW];
@@ -559,6 +566,12 @@ export function createMoonMotion(dragonScene) {
     if (root) {
       const rRec = records.get(root);
       root.position.set(rRec.restPos.x + rootOff[0], rRec.restPos.y + rootOff[1], rRec.restPos.z + rootOff[2]);
+    }
+    // Smooth aerodynamic telescopic neck extension in flight (smoothly retracts on ground)
+    neckExtend += (tgtNeckExt - neckExtend) * (1 - Math.exp(-dt * 6.5));
+    for (const nb of [neck0, neck1, head]) {
+      const nRec = nb && records.get(nb);
+      if (nRec) nb.position.copy(nRec.restPos).multiplyScalar(1 + neckExtend);
     }
     for (let i = 0; i < ordered.length; i++) {
       const r = ordered[i];
