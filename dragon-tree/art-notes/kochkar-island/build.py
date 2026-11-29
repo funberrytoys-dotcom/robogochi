@@ -87,6 +87,8 @@ def pack_kit(name):
 for key,name in [('grass','Grass_Common_Short'),('fern','Fern_1'),('flower','Flower_4_Group'),('bush','Bush_Common_Flowers')]:
     data[key]=pack_kit(name)
 data['elderTree']=encode(light(here/'heart-tree.glb').read_bytes())
+if (here/'light'/'baby.glb').exists():
+    data['baby']=encode((here/'light'/'baby.glb').read_bytes())   # baby Kochkar, rigged with the elder's bone names
 for key in ('ridge','fork'):
     data[key]=encode((here/(key+'.glb')).read_bytes())
 for key in ('horizon','moss','slate'):

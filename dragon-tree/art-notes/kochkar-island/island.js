@@ -83,10 +83,11 @@ async function main(){
 
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(38,1,.07,180),controls=new OrbitControls(camera,canvas);
   const gltf=new GLTFLoader(),read=k=>gltf.parseAsync(Uint8Array.from(atob(data[k]),c=>c.charCodeAt(0)).buffer,'');
-  const [dragon,land,treeModel,rockModel,sky,ridge,fork,...plants]=await Promise.all([
+  const [dragon,land,treeModel,rockModel,sky,ridge,fork,grassM,fernM,flowerM,bushM,baby]=await Promise.all([
     read('dragon'),read('plateau'),read('elderTree'),read('rock'),makeWeather(scene,data,isMobile),
-    read('ridge'),read('fork'),read('grass'),read('fern'),read('flower'),read('bush')
+    read('ridge'),read('fork'),read('grass'),read('fern'),read('flower'),read('bush'),data.baby?read('baby'):null
   ]);
+  const plants=[grassM,fernM,flowerM,bushM];
 
   function sized(node,size,axis,ground){
     const group=new T.Group();group.add(node);
@@ -116,28 +117,51 @@ async function main(){
   }
   const nav=islandNavigation(surface,obstacles);
 
-  const carrier=new T.Group(),pose=new T.Group();scene.add(carrier);carrier.add(pose);pose.add(dragon.scene);
-  const scale=3.55;pose.scale.setScalar(scale);
-  const burial={value:0};
+  const carrier=new T.Group(),pose=new T.Group();scene.add(carrier);carrier.add(pose);
+  const burial={value:0},contactPoint=new T.Vector3();let clearance=0;
 
-  // Verified 64-bone procedural rig animator + material look-dev (stone/moss/wings/eyes/mouth)
-  const rig=createDragonMotion(dragon.scene);
-  const look=enhanceDragonLook(dragon.scene,burial,rig.nodes);
-
-  const skin=dragon.scene.getObjectByProperty('isSkinnedMesh',true),feet=new Map(),contactPoint=new T.Vector3();let clearance=0;
-  const points=skin.geometry.getAttribute('position');
-  for(let i=0;i<points.count;i++){
-    const x=points.getX(i),y=points.getY(i),z=points.getZ(i);
-    if(y>.048)continue;
-    const cell=Math.round(x*12)+','+Math.round(z*12);
-    if(!feet.has(cell)||y<points.getY(feet.get(cell)))feet.set(cell,i);
+  // Growth stages. The baby and the elder share bone names, so one motion system drives both.
+  const STAGES={
+    baby:{model:baby?'baby':'dragon',scale:1.55,stride:.40,walk:.30,fly:false,title:'Малыш Кочкарь',rank:'Малыш каменного дракона'},
+    teen:{model:baby?'baby':'dragon',scale:2.25,stride:.58,walk:.38,fly:false,title:'Кочкарь-подросток',rank:'Подросток каменного дракона'},
+    elder:{model:'dragon',scale:3.55,stride:.88,walk:.48,fly:true,title:'Кочкарь',rank:'Древний каменный дракон'}
+  };
+  const STAGE_ORDER=['baby','teen','elder'];
+  const models={dragon:dragon.scene,baby:baby?.scene};
+  const kits={};   // per model: rig, look, skin, feet...
+  function kit(name){
+    if(kits[name])return kits[name];
+    const sceneObj=models[name];sceneObj.traverse(n=>{if(n.isMesh){n.castShadow=true;n.frustumCulled=false}});
+    const rig=createDragonMotion(sceneObj);
+    const look=name==='dragon'?enhanceDragonLook(sceneObj,burial,rig.nodes):{update(){}};
+    const skin=sceneObj.getObjectByProperty('isSkinnedMesh',true),points=skin.geometry.getAttribute('position'),feet=new Map();
+    for(let i=0;i<points.count;i++){
+      const x=points.getX(i),y=points.getY(i),z=points.getZ(i);
+      if(y>.048)continue;
+      const cell=Math.round(x*12)+','+Math.round(z*12);
+      if(!feet.has(cell)||y<points.getY(feet.get(cell)))feet.set(cell,i);
+    }
+    const skeleton=new T.SkeletonHelper(sceneObj);
+    skeleton.material.depthTest=false;skeleton.material.depthWrite=false;skeleton.material.transparent=true;skeleton.material.opacity=.87;skeleton.renderOrder=50;skeleton.visible=false;scene.add(skeleton);
+    return kits[name]={scene:sceneObj,rig,look,skin,points,feet,skeleton};
   }
+  let stageKey=STAGES[localStorage.getItem('toysberry.kochkar.stage')]?localStorage.getItem('toysberry.kochkar.stage'):(baby?'baby':'elder');
+  let stage,rig,look,skin,points,feet,skeleton,scale;
+  function useStage(key){
+    stageKey=key;stage=STAGES[key];try{localStorage.setItem('toysberry.kochkar.stage',key)}catch{}
+    const k=kit(stage.model);
+    for(const c of [...pose.children])pose.remove(c);
+    pose.add(k.scene);
+    if(skeleton&&skeleton!==k.skeleton)skeleton.visible=false;
+    ({rig,look,skin,points,feet,skeleton}=k);
+    scale=stage.scale;pose.scale.setScalar(scale);rig.setStride?.(stage.stride);
+    document.body.dataset.stage=key;
+  }
+  useStage(stageKey);
 
   // Paw vertices per leg (model +X = left, +Z = forward) for the per-leg ground feedback.
   const pawOf=i=>(points.getZ(i)>.08?(points.getX(i)>0?'LF':'RF'):(points.getX(i)>0?'LH':'RH'));
   const pawGap={LF:0,RF:0,LH:0,RH:0};
-  const skeleton=new T.SkeletonHelper(dragon.scene);
-  skeleton.material.depthTest=false;skeleton.material.depthWrite=false;skeleton.material.transparent=true;skeleton.material.opacity=.87;skeleton.renderOrder=50;skeleton.visible=false;scene.add(skeleton);
   const bones=document.createElement('label'),toggle=document.createElement('input');
   toggle.type='checkbox';toggle.id='bones';bones.style.cssText='display:flex;align-items:center;gap:8px;cursor:pointer';
   bones.append(toggle,'Показать кости');
@@ -147,6 +171,14 @@ async function main(){
   musicCb.onchange=()=>voice.setMusic(musicCb.checked);
   document.querySelector('details>div').append(musicLbl,bones);
   toggle.onchange=()=>skeleton.visible=toggle.checked;
+  const stageRow=document.createElement('div');stageRow.className='sky-chips';stageRow.setAttribute('role','group');stageRow.setAttribute('aria-label','Стадия дракона');
+  const stageChips={};
+  for(const [key,label] of [['baby','Малыш'],['teen','Подросток'],['elder','Высший']]){
+    const b=document.createElement('button');b.type='button';b.className='sky-chip';b.textContent=label;b.onclick=()=>evolve(key);stageRow.append(b);stageChips[key]=b;
+  }
+  const stageLbl=document.createElement('label');stageLbl.textContent='Стадия дракона';stageLbl.append(stageRow);
+  document.querySelector('details>div').prepend(stageLbl);
+  const markStage=()=>{for(const [k,b] of Object.entries(stageChips))b.setAttribute('aria-pressed',String(k===stageKey))};markStage();
 
   // Quick Sky Preset Chips inside the single Sky <details>
   const hourSel=document.querySelector('#hour'),weatherSel=document.querySelector('#weather');
@@ -290,7 +322,7 @@ async function main(){
     const rankEl=document.querySelector('#st-rank');
     if(rankEl){
       const lvl=Math.min(6,1+Math.floor(prog.bond/45));
-      rankEl.textContent=`Древний каменный дракон · Ур. ${lvl} · ${names[phase]||'Спокоен'}`;
+      rankEl.textContent=`${stage.rank} · Ур. ${lvl} · ${names[phase]||'Спокоен'}`;
     }
     const wingEl=document.querySelector('#st-wing');
     if(wingEl){
@@ -380,6 +412,18 @@ async function main(){
     scene,plateau,tree,treePos,surface,rockProto:rock,islandProto,pulseHeart,voice,games,tweakStats
   });
 
+  let evoT=1,evoFrom=1;
+  const easeBack=t=>{const c=1.70158;return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2)};
+  function evolve(key){
+    if(key===stageKey||!STAGES[key])return;
+    const from=scale;useStage(key);markStage();
+    evoT=0;evoFrom=from/scale;
+    const c=carrier.position.clone().add(new T.Vector3(0,.9*scale/3.55+.4,0));
+    games.burst(c,0xffe39a,40,3.4,1.25);games.burst(c,0x8ff0c0,24,2.6,1);games.shockwave(c,0xffe3a0,5.5,false);
+    pulseHeart.boost(1.5);voice.play('win');
+    if(!['sleep','dig'].includes(phase))start('purr',2.6);
+    mood.textContent=({baby:'Вылупился малыш!',teen:'Подрос!',elder:'Стал Высшим драконом!'})[key];
+  }
   function start(state,seconds){
     phase=state;age=0;limit=seconds;mood.textContent=names[state]||names.idle;nextStep=.12;
     if(state==='grumble')voice.play('grumble');
@@ -411,7 +455,7 @@ async function main(){
       else dest.copy(mealStand);
       route=nav.path(pos,dest);lengths=[0];walkLength=0;
       for(let i=1;i<route.length;i++){walkLength+=route[i-1].distanceTo(route[i]);lengths.push(walkLength)}
-      limit=Math.max(.75,walkLength/.48);
+      limit=Math.max(.75,walkLength/stage.walk);
     }
   }
 
@@ -419,7 +463,7 @@ async function main(){
     if(games.isActive()){start('idle',4);return}
     if(pending){if(phase==='sleep'||phase==='dig'){queuedWake=true;start('wake',1.55)}else start('seek',1);return}
     if(clock>=sleepWait){sleepWait=clock+52+Math.random()*9;start('dig',2.25);return}
-    if(clock>=flightWait){flightWait=clock+39+Math.random()*9;start('takeoff',1.15);return}
+    if(clock>=flightWait){flightWait=clock+39+Math.random()*9;if(stage.fly){start('takeoff',1.15);return}}
     visits++;if(visits%3===0)start('grumble',2.15);else start('walk',2);
   }
 
@@ -653,6 +697,7 @@ async function main(){
     }
 
     groundY=surface(pos.x,pos.y);burial.value=bury;
+    if(evoT<1){evoT=Math.min(1,evoT+dt/1.1);pose.scale.setScalar(scale*(evoFrom+(1-evoFrom)*easeBack(evoT)))}
     carrier.position.set(pos.x,groundY+height-scale*.325*bury+.026*Math.sin(clock*1.4)*bury,pos.y);carrier.rotation.y=facing;
     if(skin)skin.castShadow=bury<.55;
     pose.rotation.set(tilt,0,roll);shadow.position.set(pos.x,groundY+.028,pos.y);shadow.rotation.z=-facing;
@@ -687,6 +732,9 @@ async function main(){
     statsSaveTimer+=dt;
     if(statsSaveTimer>3){
       statsSaveTimer=0;
+      const lvl=Math.min(6,1+Math.floor(games.progress().bond/45));
+      const want=lvl>=5?'elder':lvl>=3?'teen':'baby';
+      if(baby&&STAGE_ORDER.indexOf(want)>STAGE_ORDER.indexOf(stageKey)&&!games.isActive()&&['idle','walk','grumble','purr'].includes(phase))evolve(want);
       try{localStorage.setItem(STATS_KEY,JSON.stringify(stats))}catch{}
       renderStatsUI();
     }
@@ -784,7 +832,8 @@ async function main(){
     upgrades,
     tuck:rig.tuck,
     flex:rig.legFlex,
-    dragon:dragon.scene,
+    get dragon(){return pose.children[0]},
+    stage:k=>{if(k)useStage(k);return stageKey},
     // Which paw vertex is lowest under the ground right now (for tuning contact).
     contact(){carrier.updateMatrixWorld(true);let worst=null;for(const i of feet.values()){skin.getVertexPosition(i,contactPoint).applyMatrix4(skin.matrixWorld);const gap=contactPoint.y-nav.height(contactPoint.x,contactPoint.z);if(!worst||gap<worst.gap)worst={gap:+gap.toFixed(3),i,local:[points.getX(i),points.getY(i),points.getZ(i)].map(v=>+v.toFixed(3))}}return {lift:+smoothAdj.toFixed(3),worst}},
     // QA helpers: start a state now, park the camera beside the dragon.

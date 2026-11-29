@@ -9,7 +9,7 @@ import path from 'node:path';
 const island=path.resolve('../dragon-tree/art-notes/kochkar-island'),out=path.join(island,'light');
 await mkdir(out,{recursive:true});
 const io=new NodeIO().registerExtensions(ALL_EXTENSIONS);
-const jobs=[[path.resolve('../dragon-tree/art-notes/kochkar-motion-1129/Kochkar.glb'),'Kochkar.glb'],[path.join(island,'plateau.glb'),'plateau.glb'],[path.join(island,'heart-tree.glb'),'heart-tree.glb'],[path.join(island,'ridge.glb'),'ridge.glb'],[path.join(island,'fork.glb'),'fork.glb']];
+const jobs=[[path.resolve('../dragon-tree/art-notes/kochkar-motion-1129/Kochkar.glb'),'Kochkar.glb'],[path.join(island,'plateau.glb'),'plateau.glb'],[path.join(island,'heart-tree.glb'),'heart-tree.glb'],[path.join(island,'ridge.glb'),'ridge.glb'],[path.join(island,'fork.glb'),'fork.glb'],[path.resolve('art/kochkar-baby/work/baby-rigged.glb'),'baby.glb']];
 for(const [from,name] of jobs){
   const doc=await io.read(from);
   if(name==='Kochkar.glb')for(const a of doc.getRoot().listAnimations())a.dispose(); // the island animates the rig in code

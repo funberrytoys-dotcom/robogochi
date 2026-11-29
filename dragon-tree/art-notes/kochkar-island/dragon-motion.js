@@ -220,7 +220,7 @@ export function createDragonMotion(dragonScene) {
 
   // True heavy quadruped 4-beat lateral sequence: RH (0.00) -> RF (0.24) -> LH (0.50) -> LF (0.74)
   const PAW_OFFSETS = { RH: 0.00, RF: 0.24, LH: 0.50, LF: 0.74 };
-  const STRIDE_WORLD = 0.88;
+  let STRIDE_WORLD = 0.88; // world distance per gait cycle; smaller dragons take shorter steps
 
   function crossedPhase(prevP, curP, threshold) {
     const a = ((prevP - threshold) % 1 + 1) % 1;
@@ -384,7 +384,7 @@ export function createDragonMotion(dragonScene) {
     smoothTurn += (normTurn - smoothTurn) * (1 - Math.exp(-dt * 6.5));
 
     const isWalking = phase === 'walk' || phase === 'seek';
-    const rawSpeed = isWalking ? clamp(stepDist / Math.max(1e-4, dt * 0.48), 0, 1.45) : 0;
+    const rawSpeed = isWalking ? clamp(stepDist / Math.max(1e-4, dt * 0.48 * STRIDE_WORLD / 0.88), 0, 1.45) : 0;
     const targetMoveAmp = isWalking ? clamp(rawSpeed + Math.abs(normTurn) * 0.35, 0.25, 1.15) : clamp(Math.abs(turnRate) * 0.35, 0, 0.45);
     smoothSpeed += (targetMoveAmp - smoothSpeed) * (1 - Math.exp(-dt * 9.0));
 
@@ -1007,6 +1007,7 @@ export function createDragonMotion(dragonScene) {
     getMouthWorld,
     getJawDeg: () => lastJawDeg,
     tuck: TUCK,
+    setStride: v => { STRIDE_WORLD = v; },
     legFlex,
     nodes: { root, spineLow, torso, chest, neckLow, neckHigh, head, jaw, muzzle, palate, wingL, wingR, frontL, frontR, hindL, hindR, tail }
   };
