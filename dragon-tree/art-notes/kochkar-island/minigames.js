@@ -736,6 +736,13 @@ export function createMiniGames(ctx){
     isActive:()=>Boolean(active&&!active.ended),
     type:()=>active?.type||null,
     startGame,
+    // Filming: the dragon shoots the nearest live lantern, as if the player had tapped it.
+    shoot(){
+      const v=new T.Vector3();let best=null,bd=1.6;   // the live lantern closest to the middle of the screen
+      for(const t of hitTargets){if(!t.userData.onHit||!t.parent?.parent)continue;t.getWorldPosition(v).project(camera);
+        const d=Math.hypot(v.x,v.y*.8);if(v.z<1&&d<bd){bd=d;best=t}}
+      best?.userData.onHit();return Boolean(best);
+    },
     stopGame,
     handleTap,
     update,

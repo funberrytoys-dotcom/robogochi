@@ -86,7 +86,7 @@ export function createEgg({scene,surface,at}){
   for(let i=0;i<16;i++){const st=new T.Mesh(stickGeo,twig);const a=i/16*Math.PI*2;st.position.set(Math.cos(a)*.27,.06,Math.sin(a)*.27);st.rotation.set(Math.PI/2+(Math.random()-.5)*.5,0,a+(Math.random()-.5)*.6);nest.add(st)}
   const moss=new T.Mesh(new T.CircleGeometry(.24,20),new T.MeshStandardMaterial({color:0x6f8f3a,roughness:1}));moss.rotation.x=-Math.PI/2;moss.position.y=.03;nest.add(moss);
 
-  let taps=0,wobble=0,hatchT=-1,clock=0;
+  let taps=0,wobble=0,hatchT=-1,clock=0,aura=0;   // aura: a soft heartbeat glow from inside (trailer intro)
   const topVel=new T.Vector3(),topSpin=new T.Vector3();
   function place(){group.position.set(at.x,surface(at.x,at.y)-.01,at.y)}
   place();
@@ -95,6 +95,7 @@ export function createEgg({scene,surface,at}){
     group,
     get taps(){return taps},
     get hatched(){return hatchT>=0},
+    aura(v){aura=v},
     top(out=new T.Vector3()){return out.set(group.position.x,group.position.y+H*.9,group.position.z)},
     hit(ray){return !this.hatched&&group.visible&&ray.intersectObject(egg,false).length>0},
     tap(){
@@ -118,7 +119,7 @@ export function createEgg({scene,surface,at}){
     update(dt){
       clock+=dt;
       // idle: a sleepy rock and a warm inner glow that grows with every crack
-      glow.value=hatchT<0?taps*.4+.25*Math.max(0,Math.sin(clock*2.2))*taps:Math.max(0,1-hatchT*2);
+      glow.value=(hatchT<0?taps*.4+.25*Math.max(0,Math.sin(clock*2.2))*taps:Math.max(0,1-hatchT*2))+aura*(.55+.45*Math.sin(clock*2.4));
       wobble*=Math.exp(-dt*3.2);
       const idle=hatchT<0?.04*Math.sin(clock*1.3)*Math.max(.3,taps*.5):0;
       shell.rotation.z=idle+.32*wobble*Math.sin(clock*22);shell.rotation.x=.18*wobble*Math.sin(clock*17+1);

@@ -72,6 +72,33 @@ function makeZzzTex(ch='Z'){
   return new T.CanvasTexture(c);
 }
 
+// Moves one band of hues (from ± width, in 0..1) to another hue, keeping light and shade.
+// `on` is a shared {value} so the change can be switched on and off live. Wraps existing shader hooks.
+function hueShift(obj,on,{from,to,width=.12,sat=1}){
+  obj.traverse(n=>{
+    if(!n.isMesh)return;
+    for(const m of Array.isArray(n.material)?n.material:[n.material]){
+      if(!m||m.userData.hue||!m.isMeshStandardMaterial)continue;
+      m.userData.hue=true;
+      const prev=m.onBeforeCompile,prevKey=m.customProgramCacheKey?.bind(m);
+      m.onBeforeCompile=(sh,r)=>{
+        prev?.call(m,sh,r);
+        Object.assign(sh.uniforms,{hueOn:on,hueFrom:{value:from},hueTo:{value:to},hueWidth:{value:width},hueSat:{value:sat}});
+        sh.fragmentShader=`uniform float hueOn,hueFrom,hueTo,hueWidth,hueSat;
+vec3 hsvOf(vec3 c){vec4 K=vec4(0.,-1./3.,2./3.,-1.);vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g));vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r));float d=q.x-min(q.w,q.y);return vec3(abs(q.z+(q.w-q.y)/(6.*d+1e-10)),d/(q.x+1e-10),q.x);}
+vec3 rgbOf(vec3 c){vec3 p=abs(fract(c.xxx+vec3(1.,2./3.,1./3.))*6.-3.);return c.z*mix(vec3(1.),clamp(p-1.,0.,1.),c.y);}
+`+sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+          if(hueOn>.001){vec3 hsv=hsvOf(diffuseColor.rgb);float dh=abs(fract(hsv.x-hueFrom+.5)-.5);
+            float k=hueOn*(1.-smoothstep(hueWidth*.6,hueWidth,dh))*smoothstep(.06,.2,hsv.y);
+            vec3 moved=rgbOf(vec3(fract(hueTo+(hsv.x-hueFrom)),min(1.,hsv.y*hueSat),hsv.z));
+            diffuseColor.rgb=mix(diffuseColor.rgb,moved,k);}`);
+      };
+      m.customProgramCacheKey=()=>(prevKey?prevKey():'')+'|hue'+from+to+width+sat;
+      m.needsUpdate=true;
+    }
+  });
+}
+
 async function main(){
   const isMobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(matchMedia('(pointer:coarse)').matches&&innerWidth<900);
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:isMobile?'default':'high-performance'});
@@ -895,6 +922,7 @@ async function main(){
       z.mat.opacity=p<.16?p/.16:Math.max(0,1-(p-.45)/.55);
     }
 
+    for(const g of guests)updateGuest(g,dt);
     games.update(dt,clock);
     upgrades.update(dt,clock);
 
@@ -921,6 +949,30 @@ async function main(){
     renderer.render(scene,camera);
   }
 
+  // ---- Filming only: a neighbour's dragon for the "visit your friends" shot ----
+  // Visiting other players is not in the MVP yet; for the trailer the neighbour is our own
+  // model, recoloured, with its own motion rig, standing on an island whose Heart Tree blooms pink.
+  const guests=[],treeBloom={value:0};
+  async function addGuest({model='dragon',x=0,z=0,facing=0,scale=3.2,hue={from:.07,to:.6,width:.13,sat:1.15}}){
+    const s=(await read(model)).scene;
+    s.traverse(n=>{if(n.isMesh){n.castShadow=true;n.frustumCulled=false}});
+    const r=createDragonMotion(s,{weakHindFoot:model==='dragon'});
+    if(model==='baby'){r.setPlayful(1);r.setBody({neck:.45,tuck:.5});r.setStride(.22)}
+    const lk=model==='dragon'?enhanceDragonLook(s,{value:0},r.nodes):{update(){}};
+    hueShift(s,{value:1},hue);addRim(s,model==='dragon'?.2:.26,model==='dragon'?0:.03);
+    const holder=new T.Group(),inner=new T.Group();holder.add(inner);inner.add(s);inner.scale.setScalar(scale);scene.add(holder);
+    const g={holder,rig:r,look:lk,phase:'idle',age:0,limit:99,x,z,facing};
+    holder.position.set(x,surface(x,z),z);holder.rotation.y=facing;guests.push(g);return guests.length-1;
+  }
+  function updateGuest(g,dt){
+    g.age+=dt;if(g.age>g.limit){g.phase='idle';g.age=0;g.limit=99}
+    const st=g.rig.update(dt,{phase:g.phase,age:g.age,limit:g.limit,u:Math.min(1,g.age/g.limit),stepDist:0,turnRate:0,height:0,wingSlip:0,
+      voiceSignal:g.phase==='angry'?Math.max(0,Math.sin(Math.PI*Math.min(1,g.age/1.4))):0,aimYaw:0,aimPitch:0,fireIntensity:0,bank:0,onFootstep(){}});
+    g.look.update({jawDeg:st.jawDeg,phase:g.phase,fireIntensity:0,skyState});
+  }
+  // the Heart Tree's leaves turn from green to cherry-blossom pink while treeBloom is 1
+  hueShift(tree,treeBloom,{from:.3,to:.93,width:.14,sat:1.25});
+
   if(location.search.includes('qa=1'))window.koa={
     bounds(){carrier.updateMatrixWorld(true);skin.computeBoundingBox();const box=skin.boundingBox.clone().applyMatrix4(skin.matrixWorld);return {ground:groundY,root:carrier.position.y,low:box.min.y,high:box.max.y,local:pose.position.toArray(),bind:skin.bindMode};},
     step(s,render=true){manual=true;for(let left=s;left>1e-8;left-=1/30)tick(Math.min(left,1/30));controls.update();if(isMobile)renderer.shadowMap.needsUpdate=true;if(render)renderer.render(scene,camera);return this.status()},
@@ -946,6 +998,18 @@ async function main(){
     ui(show){document.body.classList.toggle('film-clean',!show)},
     sparks(n){games.progress().sparks=n},
     buy(id){upgrades.buy(id)},
+    // any hour (0..24) and weather (-1 auto, 0 clear .. 4 storm), even between the menu presets
+    sky(h,w){for(const [id,v] of [['#hour',h],['#weather',w]]){if(v==null)continue;const s=document.querySelector(id),val=String(v);
+      if(![...s.options].some(o=>o.value===val))s.add(new Option(val,val));s.value=val}return skyState},
+    // glide in from (fx,fz) at height h and touch down at (tx,tz)
+    landAt(fx,fz,tx,tz,h,sec=2.6){pos.set(fx,fz);prevPos.copy(pos);facing=Math.atan2(tx-fx,tz-fz);desiredFacing=null;route=[];bank=0;
+      landHeight=h;flightHeight=h;start('land',sec);landSpot.set(tx,tz);return phase},
+    guest(o){return addGuest(o)},
+    guestAct(i,state,sec=2){const g=guests[i];if(g){g.phase=state;g.age=0;g.limit=sec}},
+    guestsClear(){for(const g of guests)scene.remove(g.holder);guests.length=0},
+    bloom(v){treeBloom.value=v},
+    eggAura(v){egg.aura(v)},
+    shoot(){return games.shoot()},
     // QA helpers: start a state now, park the camera beside the dragon.
     act(state,sec=2){start(state,sec);return phase},
     fly(){flightWait=clock+60;start('takeoff',1.15);return phase},
