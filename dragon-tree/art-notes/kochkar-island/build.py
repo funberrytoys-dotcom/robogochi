@@ -89,6 +89,9 @@ for key,name in [('grass','Grass_Common_Short'),('fern','Fern_1'),('flower','Flo
 data['elderTree']=encode(light(here/'heart-tree.glb').read_bytes())
 if (here/'light'/'baby.glb').exists():
     data['baby']=encode((here/'light'/'baby.glb').read_bytes())   # baby Kochkar, rigged with the elder's bone names
+moon_glb=here.parent/'moon-elder'/'moon-wow.glb'
+if moon_glb.exists():
+    data['moon']=encode(moon_glb.read_bytes())   # neighboring Moon Elder Dragon (2K WoW texture + 102 bones)
 for key in ('ridge','fork'):
     data[key]=encode((here/(key+'.glb')).read_bytes())
 for key in ('horizon','moss','slate'):

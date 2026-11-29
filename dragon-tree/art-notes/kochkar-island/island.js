@@ -9,6 +9,8 @@ import {islandNavigation} from './navigation.js';
 import {createMiniGames} from './minigames.js';
 import {createDragonMotion} from './dragon-motion.js';
 import {enhanceDragonLook} from './dragon-look.js';
+import {createMoonMotion} from '../moon-elder/moon-motion.js';
+import {enhanceMoonLook} from '../moon-elder/moon-look.js';
 import {createUpgrades} from './upgrades.js';
 import {createEgg} from './egg.js';
 
@@ -113,9 +115,9 @@ async function main(){
 
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(38,1,.07,180),controls=new OrbitControls(camera,canvas);
   const gltf=new GLTFLoader(),read=k=>gltf.parseAsync(Uint8Array.from(atob(data[k]),c=>c.charCodeAt(0)).buffer,'');
-  const [dragon,land,treeModel,rockModel,sky,ridge,fork,grassM,fernM,flowerM,bushM,baby]=await Promise.all([
+  const [dragon,land,treeModel,rockModel,sky,ridge,fork,grassM,fernM,flowerM,bushM,baby,moonGltf]=await Promise.all([
     read('dragon'),read('plateau'),read('elderTree'),read('rock'),makeWeather(scene,data,isMobile),
-    read('ridge'),read('fork'),read('grass'),read('fern'),read('flower'),read('bush'),data.baby?read('baby'):null
+    read('ridge'),read('fork'),read('grass'),read('fern'),read('flower'),read('bush'),data.baby?read('baby'):null,data.moon?read('moon'):null
   ]);
   const plants=[grassM,fernM,flowerM,bushM];
 
@@ -461,9 +463,83 @@ async function main(){
   }
 
   let camGoal=null,camPresetIdx=0;
-  const camLabels=['Вид','Портрет','Древо'];
+  const camLabels=moonGltf?['Вид','Портрет','Древо','🌙 Сосед']:['Вид','Портрет','Древо'];
   function setCameraGoal(camPos,targetPos){camGoal={pos:camPos.clone(),target:targetPos.clone()}}
   controls.addEventListener('start',()=>{camGoal=null});
+
+  // ---- Neighboring Floating Moon Sanctuary Island + Live 102-bone Moon Elder Dragon ----
+  let moonNeighbor=null;
+  if(moonGltf){
+    const moonCenter=new T.Vector3(7.6,1.35,-8.8);
+    const moonIsle=plateau.clone(true);
+    moonIsle.scale.set(.74,.62,.74);
+    moonIsle.position.copy(moonCenter);
+    moonIsle.rotation.y=1.15;
+    // Give the neighboring moon island a subtle silver-lavender twilight stone tint
+    moonIsle.traverse(n=>{
+      if(!n.isMesh)return;
+      const src=n.material;
+      if(src&&src.isMeshStandardMaterial){
+        const m=src.clone();
+        m.color.multiply(new T.Color(.84,.80,1.06));
+        m.emissive=new T.Color(0x1b1530);
+        m.emissiveIntensity=.35;
+        n.material=m;
+      }
+      n.receiveShadow=true;
+    });
+    scene.add(moonIsle);
+    moonIsle.updateMatrixWorld(true);
+    const moonRay=new T.Raycaster();
+    const moonSurface=(x,z)=>{moonRay.set(new T.Vector3(x,moonCenter.y+5,z),down);return moonRay.intersectObject(moonIsle,true)[0]?.point.y??moonCenter.y};
+    const moonBaseY=moonSurface(moonCenter.x,moonCenter.z);
+
+    // Glowing lunar rune ring crowning the neighboring island
+    const moonRuneU={uTime:{value:0},uPulse:{value:0}};
+    const moonRune=new T.Mesh(new T.PlaneGeometry(4.8,4.8),new T.ShaderMaterial({
+      transparent:true,depthWrite:false,uniforms:moonRuneU,
+      vertexShader:'varying vec2 vP;void main(){vP=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader:`varying vec2 vP;uniform float uTime,uPulse;
+        void main(){
+          float r=length(vP),a=atan(vP.y,vP.x);
+          float r1=smoothstep(.08,0.,abs(r-1.85)),r2=smoothstep(.05,0.,abs(r-1.15));
+          float tk=smoothstep(.76,.98,cos(a*18.+uTime*.25))*smoothstep(.16,0.,abs(r-1.65));
+          float g=(r1*.6+r2*.35+tk*.45)*(.55+.95*uPulse);
+          vec3 col=mix(vec3(.72,.58,1.),vec3(1.,.90,.55),.35+.45*uPulse);
+          gl_FragColor=vec4(col,g*(1.-smoothstep(2.0,2.35,r)));
+        }`
+    }));
+    moonRune.rotation.x=-Math.PI/2;
+    moonRune.position.set(moonCenter.x,moonBaseY+.03,moonCenter.z);
+    scene.add(moonRune);
+
+    const moonLight=new T.PointLight(0xcbb0ff,1.6,9.5,1.7);
+    moonLight.position.set(moonCenter.x,moonBaseY+1.6,moonCenter.z);
+    scene.add(moonLight);
+
+    const moonModel=moonGltf.scene;
+    const moonRig=createMoonMotion(moonModel);
+    const moonLook=enhanceMoonLook(moonModel);
+    moonLook.uniforms.cartoonMode=cartoonMode; // Live-synced with Kochkar's WoW / Cartoon switcher!
+
+    const moonCarrier=new T.Group(),moonPose=new T.Group();
+    moonCarrier.add(moonPose);moonPose.add(moonModel);
+    moonPose.scale.setScalar(3.15);
+    moonModel.position.set(-.06,0,-.18);
+    const moonFacing0=Math.atan2(-moonCenter.x,-moonCenter.z); // faces warmly toward Kochkar's island!
+    moonCarrier.position.set(moonCenter.x,moonBaseY,moonCenter.z);
+    moonCarrier.rotation.y=moonFacing0;
+    scene.add(moonCarrier);
+
+    moonNeighbor={
+      center:moonCenter,baseY:moonBaseY,surface:moonSurface,
+      carrier:moonCarrier,pose:moonPose,model:moonModel,rig:moonRig,look:moonLook,
+      runeU:moonRuneU,light:moonLight,
+      phase:'idle',age:0,limit:7.5,facing:moonFacing0,
+      local:new T.Vector2(0,0),prevLocal:new T.Vector2(0,0),
+      height:0,bank:0,tilt:0,angle:0,cycle:0,castFired:false
+    };
+  }
 
   const games=createMiniGames({
     scene,camera,canvas,surface,carrier,pulseHeart,voice,getMuzzlePos,data,
@@ -690,10 +766,19 @@ async function main(){
         const t=new T.Vector3(pos.x,groundY+(narrow?.76:.92)*k,pos.y);
         const dist=(narrow?6.2:5.2)*k;
         setCameraGoal(new T.Vector3(pos.x+dir.x*dist+dir.y*2.2*k,groundY+2.05*k,pos.y+dir.y*dist-dir.x*2.2*k),t);
-      }else{
+      }else if(camPresetIdx===2){
         const hp=pulseHeart.worldPos(new T.Vector3());
         const m=narrow?1.18:1;
         setCameraGoal(new T.Vector3(treePos.x+5.4*m,hp.y+1.25,treePos.y+5.2*m),new T.Vector3(treePos.x*.55,hp.y*(narrow?.50:.65),treePos.y*.5));
+      }else if(moonNeighbor){
+        const mc=moonNeighbor.center,my=moonNeighbor.baseY;
+        const dist=narrow?6.8:5.4;
+        const f=moonNeighbor.facing;
+        setCameraGoal(
+          new T.Vector3(mc.x+Math.sin(f+.48)*dist,my+2.25,mc.z+Math.cos(f+.48)*dist),
+          new T.Vector3(mc.x,my+1.25,mc.z)
+        );
+        mood.textContent='В гостях у Лунного дракона';
       }
     };
   }
@@ -915,6 +1000,12 @@ async function main(){
       const k=Math.pow(scale/3.55,.8),follow=new T.Vector3(pos.x,groundY+height+(innerWidth/innerHeight<.85?.76:.92)*k,pos.y);
       const d=follow.sub(controls.target).multiplyScalar(1-Math.exp(-dt*2.4));
       controls.target.add(d);camera.position.add(d);
+    }else if(camPresetIdx===3&&moonNeighbor&&!games.isActive()){
+      // Keep camera smoothly centered on the neighboring Moon Dragon while visiting her island
+      const mPos=moonNeighbor.carrier.position;
+      const follow=new T.Vector3(mPos.x,mPos.y+1.25,mPos.z);
+      const d=follow.sub(controls.target).multiplyScalar(1-Math.exp(-dt*2.8));
+      controls.target.add(d);camera.position.add(d);
     }else if(!games.isActive()){
       const close=1-smooth((camera.position.distanceTo(controls.target)-4.3)/6);
       const lift=phase==='fly'||phase==='fall'||phase==='takeoff'||phase==='land'?Math.max(0,height+.8):0;
@@ -1075,6 +1166,87 @@ async function main(){
       z.mat.opacity=p<.16?p/.16:Math.max(0,1-(p-.45)/.55);
     }
 
+    // Autonomous living neighbor: Moon Elder Dragon on her neighboring moonlit floating island!
+    if(moonNeighbor){
+      const M=moonNeighbor;
+      M.age+=dt;M.runeU.uTime.value=clock;
+      const mu=Math.min(1,M.age/M.limit);
+      M.prevLocal.copy(M.local);
+      let mCast=0,mDive=0;
+      if(M.phase==='walk'){
+        M.angle+=dt*.52;
+        const R=.95;
+        M.local.lerp(new T.Vector2(Math.cos(M.angle)*R,Math.sin(M.angle)*R),1-Math.exp(-dt*3.5));
+        const want=Math.atan2(-Math.sin(M.angle),Math.cos(M.angle));
+        M.facing+=Math.atan2(Math.sin(want-M.facing),Math.cos(want-M.facing))*(1-Math.exp(-dt*4.5));
+        M.height*=Math.exp(-dt*6);M.bank*=Math.exp(-dt*6);M.tilt*=Math.exp(-dt*6);
+      }else if(M.phase==='takeoff'){
+        M.height=.5*smooth((mu-.3)/.7);
+      }else if(M.phase==='fly'){
+        mDive=windowBellJS(mu,.34,.44,.54,.64);
+        M.angle+=dt*(1.05+.75*mDive);
+        const R=1.95;
+        M.local.lerp(new T.Vector2(Math.cos(M.angle)*R,Math.sin(M.angle)*R),1-Math.exp(-dt*3));
+        const want=Math.atan2(-Math.sin(M.angle),Math.cos(M.angle));
+        const tr=Math.atan2(Math.sin(want-M.facing),Math.cos(want-M.facing));
+        M.facing+=tr*(1-Math.exp(-dt*4));
+        M.bank+=(clamp(tr*1.1,-.5,.5)-M.bank)*(1-Math.exp(-dt*3.5));
+        M.height=Math.max(.85,2.05-1.0*mDive+.10*Math.sin(M.age*5.2));
+        M.tilt=.34*mDive;
+      }else if(M.phase==='land'){
+        const k=smooth(mu/.75);
+        M.local.multiplyScalar(1-k*.08);
+        M.height*=(1-dt*2.4);if(mu>.75)M.height=0;
+        M.bank*=Math.exp(-dt*5);M.tilt=-.12*Math.sin(Math.PI*k);
+      }else if(M.phase==='cast'){
+        mCast=smooth(mu/.28)*(1-smooth((mu-.72)/.28));
+        M.height*=Math.exp(-dt*6);
+        if(!M.castFired&&mu>=.30){
+          M.castFired=true;
+          const mp=new T.Vector3();M.rig.getMouthWorld(mp,new T.Vector3());
+          games.burst(mp.add(new T.Vector3(Math.sin(M.facing)*.6,.2,Math.cos(M.facing)*.6)),0xd4a8ff,20,2.5,1.0);
+          games.shockwave(mp,0xffe494,4.8,false);
+        }
+      }else{
+        M.local.lerp(new T.Vector2(0,0),1-Math.exp(-dt*2));
+        const want=Math.atan2(pos.x-M.center.x,pos.y-M.center.z);
+        M.facing+=Math.atan2(Math.sin(want-M.facing),Math.cos(want-M.facing))*(1-Math.exp(-dt*2.2));
+        M.height*=Math.exp(-dt*6);M.bank*=Math.exp(-dt*6);M.tilt*=Math.exp(-dt*6);
+      }
+      if(M.age>=M.limit){
+        M.age=0;
+        if(M.phase==='takeoff'){M.phase='fly';M.limit=7.2}
+        else if(M.phase==='fly'){M.phase='land';M.limit=1.6}
+        else if(M.phase==='idle'){
+          M.cycle=(M.cycle+1)%3;
+          if(M.cycle===1){M.phase='walk';M.limit=6.5}
+          else if(M.cycle===2){M.phase='cast';M.limit=2.2;M.castFired=false}
+          else{M.phase='takeoff';M.limit=1.1}
+        }else{M.phase='idle';M.limit=6.5}
+      }
+      const wx=M.center.x+M.local.x,wz=M.center.z+M.local.y;
+      const mgY=M.phase==='fly'||M.phase==='takeoff'?M.baseY:M.surface(wx,wz);
+      M.carrier.position.set(wx,mgY+M.height,wz);
+      M.carrier.rotation.y=M.facing;
+      M.pose.rotation.set(M.tilt,0,-M.bank);
+      const mlx=camera.position.x-wx,mlz=camera.position.z-wz,mly=camera.position.y-(mgY+M.height+1.45);
+      const mRel=Math.atan2(Math.sin(Math.atan2(mlx,mlz)-M.facing),Math.cos(Math.atan2(mlx,mlz)-M.facing));
+      const mFront=Math.abs(mRel)<1.4;
+      M.rig.update(dt,{
+        phase:M.phase,age:M.age,limit:M.limit,u:mu,
+        stepDist:M.local.distanceTo(M.prevLocal),
+        bank:M.bank,dive:mDive,
+        lookYaw:mFront?mRel:0,
+        lookPitch:mFront?clamp(Math.atan2(mly,Math.max(1.2,Math.hypot(mlx,mlz))),-.3,.35):0,
+        lookWeight:mFront?.62:0,
+        castPower:mCast
+      });
+      M.look.uniforms.cartoonMode.value=cartoonMode.value;
+      M.look.uniforms.castGlow.value+=(mCast-M.look.uniforms.castGlow.value)*(1-Math.exp(-dt*7));
+      M.runeU.uPulse.value=M.look.uniforms.castGlow.value;
+      M.light.intensity=1.5+mCast*3.2;
+    }
+
     for(const g of guests)updateGuest(g,dt);
     games.update(dt,clock);
     upgrades.update(dt,clock);
@@ -1137,6 +1309,7 @@ async function main(){
     get dragon(){return pose.children[0]},
     stage:k=>{if(k)useStage(k);return stageKey},
     style:m=>{if(m)setDragonStyle(m);return cartoonMode.value>.5?'toon':'wow'},
+    visitMoon(){if(!moonNeighbor)return false;camPresetIdx=2;camBtn?.click();return true},
     // Which paw vertex is lowest under the ground right now (for tuning contact).
     contact(){carrier.updateMatrixWorld(true);let worst=null;for(const i of feet.values()){skin.getVertexPosition(i,contactPoint).applyMatrix4(skin.matrixWorld);const gap=contactPoint.y-nav.height(contactPoint.x,contactPoint.z);if(!worst||gap<worst.gap)worst={gap:+gap.toFixed(3),i,local:[points.getX(i),points.getY(i),points.getZ(i)].map(v=>+v.toFixed(3))}}return {lift:+smoothAdj.toFixed(3),worst}},
     // Filming helpers (trailer): drive the story and the camera directly.
