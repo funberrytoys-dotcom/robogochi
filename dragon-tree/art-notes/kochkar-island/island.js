@@ -122,9 +122,9 @@ async function main(){
 
   // Growth stages. The baby and the elder share bone names, so one motion system drives both.
   const STAGES={
-    baby:{model:baby?'baby':'dragon',scale:.85,stride:.22,walk:.19,fly:false,title:'Малыш Кочкарь',rank:'Малыш каменного дракона'},
-    teen:{model:baby?'baby':'dragon',scale:1.6,stride:.40,walk:.29,fly:false,title:'Кочкарь-подросток',rank:'Подросток каменного дракона'},
-    elder:{model:'dragon',scale:3.55,stride:.88,walk:.48,fly:true,title:'Кочкарь',rank:'Древний каменный дракон'}
+    baby:{model:baby?'baby':'dragon',scale:.85,stride:.22,walk:.19,bury:.95,fly:false,title:'Малыш Кочкарь',rank:'Малыш каменного дракона'},
+    teen:{model:baby?'baby':'dragon',scale:1.6,stride:.40,walk:.29,bury:.95,fly:false,title:'Кочкарь-подросток',rank:'Подросток каменного дракона'},
+    elder:{model:'dragon',scale:3.55,stride:.88,walk:.48,bury:.325,fly:true,title:'Кочкарь',rank:'Древний каменный дракон'}
   };
   const STAGE_ORDER=['baby','teen','elder'];
   const models={dragon:dragon.scene,baby:baby?.scene};
@@ -132,7 +132,7 @@ async function main(){
   function kit(name){
     if(kits[name])return kits[name];
     const sceneObj=models[name];sceneObj.traverse(n=>{if(n.isMesh){n.castShadow=true;n.frustumCulled=false}});
-    const rig=createDragonMotion(sceneObj);
+    const rig=createDragonMotion(sceneObj,{weakHindFoot:name==='dragon'}); // only the elder's skin needs the damped foot
     const look=name==='dragon'?enhanceDragonLook(sceneObj,burial,rig.nodes):{update(){}};
     const skin=sceneObj.getObjectByProperty('isSkinnedMesh',true),points=skin.geometry.getAttribute('position'),feet=new Map();
     for(let i=0;i<points.count;i++){
@@ -143,7 +143,11 @@ async function main(){
     }
     const skeleton=new T.SkeletonHelper(sceneObj);
     skeleton.material.depthTest=false;skeleton.material.depthWrite=false;skeleton.material.transparent=true;skeleton.material.opacity=.87;skeleton.renderOrder=50;skeleton.visible=false;scene.add(skeleton);
-    return kits[name]={scene:sceneObj,rig,look,skin,points,feet,skeleton};
+    // Baby: the little sprout on the head peeks out of the moss while he sleeps underground.
+    let sprout=null;const sb=sceneObj.getObjectByName('sprout');
+    if(sb){sceneObj.updateMatrixWorld(true);const rootQ=sceneObj.getWorldQuaternion(new T.Quaternion()).invert();
+      sprout={bone:sb,restPos:sb.position.clone(),restQuat:sb.quaternion.clone(),restModelQuat:rootQ.multiply(sb.getWorldQuaternion(new T.Quaternion()))}}
+    return kits[name]={scene:sceneObj,rig,look,skin,points,feet,skeleton,sprout};
   }
   let stageKey=STAGES[localStorage.getItem('toysberry.kochkar.stage')]?localStorage.getItem('toysberry.kochkar.stage'):(baby?'baby':'elder');
   let stage,rig,look,skin,points,feet,skeleton,scale;
@@ -162,6 +166,7 @@ async function main(){
   // Paw vertices per leg (model +X = left, +Z = forward) for the per-leg ground feedback.
   const pawOf=i=>(points.getZ(i)>.08?(points.getX(i)>0?'LF':'RF'):(points.getX(i)>0?'LH':'RH'));
   const pawGap={LF:0,RF:0,LH:0,RH:0};
+  const sproutQ1=new T.Quaternion(),sproutQ2=new T.Quaternion(),sproutV=new T.Vector3(),sproutE=new T.Euler();
   const bones=document.createElement('label'),toggle=document.createElement('input');
   toggle.type='checkbox';toggle.id='bones';bones.style.cssText='display:flex;align-items:center;gap:8px;cursor:pointer';
   bones.append(toggle,'Показать кости');
@@ -210,34 +215,35 @@ async function main(){
   let zTimer=0;
 
   function puff(power=1,originX=carrier.position.x,originY=groundY+.05,originZ=carrier.position.z){
+    const k=scale/3.55;   // a small dragon kicks up small dust
     // 1. Flying earth clods & mossy pebbles
     const clodCount=Math.min(26,Math.floor(10+power*11));
     for(let i=0;i<clodCount;i++){
       if(clods.length>=48)clods.shift();
-      const a=Math.random()*Math.PI*2,r=.15+Math.random()*.75;
+      const a=Math.random()*Math.PI*2,r=(.15+Math.random()*.75)*k;
       clods.push({
         x:originX+Math.cos(a)*r,y:originY,z:originZ+Math.sin(a)*r,
-        dx:Math.cos(a)*power*(.55+Math.random()*1.1),
-        dz:Math.sin(a)*power*(.55+Math.random()*1.1),
-        dy:power*(.85+Math.random()*1.45),
-        size:.35+Math.random()*.85,t:0,max:1.05+Math.random()*.35
+        dx:Math.cos(a)*power*(.55+Math.random()*1.1)*k,
+        dz:Math.sin(a)*power*(.55+Math.random()*1.1)*k,
+        dy:power*(.85+Math.random()*1.45)*k,
+        size:(.35+Math.random()*.85)*k,t:0,max:1.05+Math.random()*.35
       });
     }
     // 2. Billowing swirling dust clouds ("чтоб пыль стояла!")
     const cloudCount=Math.min(14,Math.floor(4+power*6));
     for(let i=0;i<cloudCount;i++){
-      const a=Math.random()*Math.PI*2,r=.18+Math.random()*.72;
+      const a=Math.random()*Math.PI*2,r=(.18+Math.random()*.72)*k;
       const mat=new T.SpriteMaterial({map:dustTex,transparent:true,depthWrite:false,opacity:.72});
       const sp=new T.Sprite(mat);
-      sp.position.set(originX+Math.cos(a)*r,originY+.12+Math.random()*.18,originZ+Math.sin(a)*r);
-      const s0=.55+Math.random()*.45*power;
+      sp.position.set(originX+Math.cos(a)*r,originY+(.12+Math.random()*.18)*k,originZ+Math.sin(a)*r);
+      const s0=(.55+Math.random()*.45*power)*k;
       sp.scale.setScalar(s0);
       scene.add(sp);
       dustClouds.push({
         sp,mat,
-        vx:Math.cos(a)*power*(.45+Math.random()*.65),
-        vy:.42+power*(.32+Math.random()*.45),
-        vz:Math.sin(a)*power*(.45+Math.random()*.65),
+        vx:Math.cos(a)*power*(.45+Math.random()*.65)*k,
+        vy:(.42+power*(.32+Math.random()*.45))*k,
+        vz:Math.sin(a)*power*(.45+Math.random()*.65)*k,
         s0,s1:s0*(2.4+Math.random()*1.1),
         t:0,max:1.15+Math.random()*.75
       });
@@ -249,19 +255,19 @@ async function main(){
     const mat=new T.SpriteMaterial({map:big?zBigTex:zSmallTex,transparent:true,depthWrite:false,opacity:0});
     mat.rotation=(Math.random()-.5)*.28;
     const sp=new T.Sprite(mat);
-    const dir=fromYaw();
-    const sx=pos.x+dir.x*.32+(Math.random()-.5)*.18;
-    const sz=pos.y+dir.y*.32+(Math.random()-.5)*.18;
-    const sy=groundY+.44;
+    const dir=fromYaw(),k=Math.pow(scale/3.55,.6);   // smaller Zzz for a smaller dragon
+    const sx=pos.x+dir.x*.32*k+(Math.random()-.5)*.18*k;
+    const sz=pos.y+dir.y*.32*k+(Math.random()-.5)*.18*k;
+    const sy=groundY+.44*k;
     sp.position.set(sx,sy,sz);
-    sp.scale.setScalar(.24);
+    sp.scale.setScalar(.24*k);
     scene.add(sp);
     zSprites.push({
       sp,mat,baseX:sx,baseZ:sz,
       phase:Math.random()*6.28,
-      driftX:(Math.random()-.5)*.16,
-      driftZ:(Math.random()-.5)*.16,
-      maxScale:big?.68:.50,
+      driftX:(Math.random()-.5)*.16*k,
+      driftZ:(Math.random()-.5)*.16*k,
+      maxScale:(big?.68:.50)*k,rise:k,
       t:0,max:3.25
     });
   }
@@ -705,7 +711,7 @@ async function main(){
 
     groundY=surface(pos.x,pos.y);burial.value=bury;
     if(evoT<1){evoT=Math.min(1,evoT+dt/1.1);pose.scale.setScalar(scale*(evoFrom+(1-evoFrom)*easeBack(evoT)))}
-    carrier.position.set(pos.x,groundY+height-scale*.325*bury+.026*Math.sin(clock*1.4)*bury,pos.y);carrier.rotation.y=facing;
+    carrier.position.set(pos.x,groundY+height-scale*stage.bury*bury+.026*Math.sin(clock*1.4)*bury,pos.y);carrier.rotation.y=facing;
     if(skin)skin.castShadow=bury<.55;
     pose.rotation.set(tilt,0,roll);shadow.scale.setScalar(scale/3.55);shadow.position.set(pos.x,groundY+.028,pos.y);shadow.rotation.z=-facing;
     shadow.material.opacity=(1-.68*Math.max(0,height)/1.3)*(1-.70*bury);
@@ -723,6 +729,23 @@ async function main(){
       }
     });
     look.update({jawDeg:animState.jawDeg,phase,fireIntensity,skyState});
+    const sprout=kits[stage.model]?.sprout;
+    if(sprout){
+      const b=sprout.bone;b.position.copy(sprout.restPos);b.quaternion.copy(sprout.restQuat);b.scale.setScalar(1);
+      if(burial.value>.01){
+        carrier.updateMatrixWorld(true);
+        const want=pose.children[0].getWorldQuaternion(sproutQ1).multiply(sprout.restModelQuat);   // stand upright
+        b.quaternion.copy(b.parent.getWorldQuaternion(sproutQ2).invert().multiply(want));
+        b.updateMatrixWorld(true);b.getWorldPosition(sproutV);
+        const up=smooth(burial.value*1.4-.4);b.scale.setScalar(1+.6*up);   // a slightly bigger sprout reads as 'someone sleeps here'
+        sproutV.y+=Math.max(0,groundY+.01-sproutV.y)*up;   // base just at the moss
+        b.parent.worldToLocal(sproutV);b.position.copy(sproutV);
+      }
+      // The sprout sways like a young sapling in the island wind (a bit more when it stands alone).
+      const w=(.45+.55*(skyState.wind||.6))*(1+.6*burial.value);
+      sproutE.set(.16*w*Math.sin(clock*1.9)+.06*w*Math.sin(clock*3.3+1.2),0,.13*w*Math.sin(clock*1.6+.7)+.05*w*Math.sin(clock*2.9));
+      b.quaternion.multiply(sproutQ1.setFromEuler(sproutE));
+    }
 
     // Live gentle stat ticking (boosted by upgraded Nest & Heart Tree!)
     const upgB=upgrades.bonuses();
@@ -799,9 +822,9 @@ async function main(){
       const z=zSprites[i];z.t+=dt;
       if(z.t>=z.max){scene.remove(z.sp);z.mat.dispose();zSprites.splice(i,1);continue}
       const p=z.t/z.max;
-      z.sp.position.x=z.baseX+z.driftX*z.t+Math.sin(z.t*2.4+z.phase)*.18;
-      z.sp.position.y+=.52*dt;
-      z.sp.position.z=z.baseZ+z.driftZ*z.t+Math.cos(z.t*2.0+z.phase)*.14;
+      z.sp.position.x=z.baseX+z.driftX*z.t+Math.sin(z.t*2.4+z.phase)*.18*(z.rise||1);
+      z.sp.position.y+=.52*dt*(z.rise||1);
+      z.sp.position.z=z.baseZ+z.driftZ*z.t+Math.cos(z.t*2.0+z.phase)*.14*(z.rise||1);
       const sc=z.maxScale*(.42+.78*smooth(p/.55));
       z.sp.scale.setScalar(sc);
       z.mat.opacity=p<.16?p/.16:Math.max(0,1-(p-.45)/.55);
@@ -847,8 +870,8 @@ async function main(){
     // QA helpers: start a state now, park the camera beside the dragon.
     act(state,sec=2){start(state,sec);return phase},
     fly(){flightWait=clock+60;start('takeoff',1.15);return phase},
-    side(dist=6,h=.6,around=1.57){camGoal=null;const p=carrier.position,a=facing+around;
-      controls.target.set(p.x,p.y+.9,p.z);camera.position.set(p.x+Math.sin(a)*dist,p.y+.9+h,p.z+Math.cos(a)*dist);controls.update();return [phase,+age.toFixed(2),+carrier.position.y.toFixed(2)]},
+    side(dist=6,h=.6,around=1.57,ty=.9){camGoal=null;const p=carrier.position,a=facing+around;
+      controls.target.set(p.x,p.y+ty,p.z);camera.position.set(p.x+Math.sin(a)*dist,p.y+ty+h,p.z+Math.cos(a)*dist);controls.update();return [phase,+age.toFixed(2),+carrier.position.y.toFixed(2)]},
     resume(){manual=false}
   };
 

@@ -27,7 +27,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
  *  3. Parallel hind-leg armor/muscle chains (bone_50..53 for Left, tripo::Spine_3/bone_47/48
  *     for Right) move in lockstep with tripo::1_Left/Right_Limb_* so hind legs deform smoothly.
  */
-export function createDragonMotion(dragonScene) {
+export function createDragonMotion(dragonScene, { weakHindFoot = true } = {}) {
   // three.js strips ':' from glTF node names ("tripo::Root" -> "tripoRoot"); look up both spellings.
   const findBone = name => dragonScene.getObjectByName(name) || dragonScene.getObjectByName(name.replace(/\s/g, '_').replace(/[\[\].:\/]/g, ''));
   // The Tripo auto-rig hung both shoulder blades on the neck. Move them to the chest (world pose kept)
@@ -965,7 +965,7 @@ export function createDragonMotion(dragonScene) {
     if (!isAirborne && phase !== 'dig' && phase !== 'sleep') applyLegFlex();
 
     // tripo::1_Left_Limb_3 is also skinned to belly vertices; full rotation drags the belly into the moss.
-    const weak = hindL.lower ? records.get(hindL.lower) : null;
+    const weak = weakHindFoot && hindL.lower ? records.get(hindL.lower) : null;
     if (weak) { weak.tgt[0] *= 0.3; weak.tgt[1] *= 0.3; weak.tgt[2] *= 0.3; }
 
     for (const r of records.values()) {

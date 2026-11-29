@@ -174,10 +174,23 @@ for v in mesh.data.vertices:
     if sum(w.values())<1e-3:
         cands=wingBones if inWing else [n for n in deform if n not in wingBones and n!='sprout']
         best=min(cands,key=lambda n:seg_dist(co,*segs[n]));w={best:1.0}
-    if v.index in toe_vertex_bone:w={toe_vertex_bone[v.index]:1.0}
+    if v.index in toe_vertex_bone:continue   # toes copy the paw's weights below
     top=sorted(w.items(),key=lambda kv:-kv[1])[:4];tot=sum(x for _,x in top)
     for g in list(v.groups):mesh.vertex_groups[g.group].remove([v.index])
     for k,x in top:vg[k].add([v.index],x/tot,'REPLACE')
+# New toes copy the weights of the nearest paw vertex, so they bend exactly with the paw.
+from mathutils.kdtree import KDTree
+kd=KDTree(len(mesh.data.vertices))
+for v in mesh.data.vertices:
+    if v.index not in toe_vertex_bone and v.co.z<.12:kd.insert(v.co,v.index)
+kd.balance()
+for vi in toe_vertex_bone:
+    v=mesh.data.vertices[vi]
+    _,src_i,_=kd.find(v.co)
+    src=mesh.data.vertices[src_i]
+    for g in list(v.groups):mesh.vertex_groups[g.group].remove([vi])
+    for g in src.groups:
+        if g.weight>1e-4:mesh.vertex_groups[g.group].add([vi],g.weight,'REPLACE')
 empty=[vg.name for vg in mesh.vertex_groups if not any(vg.index in [g.group for g in v.groups] for v in mesh.data.vertices[:1])]
 counts={vg.name:0 for vg in mesh.vertex_groups}
 for v in mesh.data.vertices:
