@@ -75,6 +75,18 @@ export function createDragonMotion(dragonScene, opts = {}) {
 
   // Three.js GLTFLoader sanitizes colons out of node names ("tripo::Root" -> "tripoRoot")!
   const byName = name => dragonScene.getObjectByName(name) || dragonScene.getObjectByName(name.replace(/::/g, '')) || null;
+
+  // The Tripo auto-rig hung both shoulder blades (bone_12, bone_16) on the neck (tripo::Head_1).
+  // Move them to the chest (bone_8), keeping their world pose, so the front legs stay planted
+  // while the head and neck move. This must happen before any bone is captured below.
+  {
+    const chestBone = byName('bone_8');
+    for (const name of ['bone_12', 'bone_16']) {
+      const b = byName(name);
+      if (b && chestBone && b.parent !== chestBone) chestBone.attach(b);
+    }
+    dragonScene.updateMatrixWorld(true);
+  }
   const jaw = byName('Jaw_Kochkar');
   const muzzle = byName('Muzzle_FireSocket');
   const palate = byName('Palate');
@@ -202,6 +214,108 @@ export function createDragonMotion(dragonScene, opts = {}) {
     }
   }
 
+  // ---- Ground IK: a paw never goes under the floor. When the body drops, rolls or pitches, the elbow/knee
+  //      bends and the shoulder/hip swings so the paw comes back up to floor level, keeping its own angle.
+  //      Model space (the dragon scene's local frame) is used throughout. The floor for a paw is where its sole
+  //      (the lowest skin vertices under it) sits in the rest pose. Hind legs have two parallel bone chains
+  //      (the skin of a hind paw hangs mostly on the second one), so both are solved with the same lift.
+  const ikLegs = [];
+  {
+    const mp = (node, out) => out.setFromMatrixPosition(tmpMat.multiplyMatrices(invScene, node.matrixWorld));
+    const S = new T.Vector3(), E = new T.Vector3(), W = new T.Vector3();
+    const chain = (a, b, c, keep) => {
+      if (!a || !b || !c || !keep) return null;
+      mp(a, S); mp(b, E); mp(c, W);
+      const n0 = new T.Vector3().subVectors(S, E).cross(new T.Vector3().subVectors(W, E));
+      return { a, b, c, keep, floorY: W.y, n0: n0.lengthSq() > 1e-10 ? n0.normalize() : new T.Vector3(1, 0, 0) };
+    };
+    const add = (id, ...chains) => { chains = chains.filter(Boolean); if (chains.length) ikLegs.push({ id, chains }); };
+    add('LF', chain(frontL.upper, frontL.mid, frontL.foot, frontL.foot));
+    add('RF', chain(frontR.upper, frontR.mid, frontR.foot, frontR.foot));
+    for (const leg of [hindL, hindR]) {
+      const auxEnd = leg.auxLower || leg.auxExtra;
+      add(leg.id, chain(leg.upper, leg.mid, leg.lower, leg.lower), chain(leg.auxUpper, leg.auxMid, auxEnd, auxEnd));
+    }
+    // soles: the lowest skin vertices under each paw (same picking as the island's paw contact)
+    let skin = null;
+    dragonScene.traverse(n => { if (!skin && n.isSkinnedMesh) skin = n; });
+    if (skin) {
+      const pts = skin.geometry.getAttribute('position'), cells = new Map();
+      for (let i = 0; i < pts.count; i++) {
+        const y = pts.getY(i);
+        if (y > 0.048) continue;
+        const c = Math.round(pts.getX(i) * 12) + ',' + Math.round(pts.getZ(i) * 12);
+        if (!cells.has(c) || y < pts.getY(cells.get(c))) cells.set(c, i);
+      }
+      const pawOf = i => (pts.getZ(i) > 0.08 ? (pts.getX(i) > 0 ? 'LF' : 'RF') : (pts.getX(i) > 0 ? 'LH' : 'RH'));
+      const v = new T.Vector3();
+      for (const L of ikLegs) {
+        L.sole = [...cells.values()].filter(i => pawOf(i) === L.id);
+        let lo = Infinity;
+        for (const i of L.sole) lo = Math.min(lo, skin.getVertexPosition(i, v).applyMatrix4(skin.matrixWorld).applyMatrix4(invScene).y);
+        if (L.sole.length && isFinite(lo)) { L.skin = skin; L.floorSole = lo; }
+      }
+    }
+  }
+  const ik = {
+    inv: new T.Matrix4(), m: new T.Matrix4(), p: new T.Vector3(), s: new T.Vector3(), v: new T.Vector3(),
+    S: new T.Vector3(), E: new T.Vector3(), W: new T.Vector3(), Tg: new T.Vector3(),
+    a: new T.Vector3(), b: new T.Vector3(), n: new T.Vector3(),
+    qa: new T.Quaternion(), qb: new T.Quaternion(), R: new T.Quaternion(), keepQ: new T.Quaternion()
+  };
+  const ikPos = (node, out) => out.setFromMatrixPosition(ik.m.multiplyMatrices(ik.inv, node.matrixWorld));
+  const ikQuat = (node, out) => { ik.m.multiplyMatrices(ik.inv, node.matrixWorld).decompose(ik.p, out, ik.s); return out; };
+  // Rotate a bone by R (model space) about its own pivot.
+  function ikRotate(node, R) {
+    ikQuat(node.parent, ik.qa); ikQuat(node, ik.qb);
+    node.quaternion.copy(ik.qa.invert().multiply(R).multiply(ik.qb));
+    node.updateWorldMatrix(false, true);
+  }
+  // Lift the end of a two-bone chain by `lift` (model units, straight up); its end bone keeps its angle.
+  function solveChain(C, lift) {
+    ikQuat(C.keep, ik.keepQ);
+    ikPos(C.a, ik.S); ikPos(C.b, ik.E); ikPos(C.c, ik.W);
+    ik.Tg.copy(ik.W); ik.Tg.y += lift;
+    const L1 = ik.S.distanceTo(ik.E), L2 = ik.E.distanceTo(ik.W);
+    const d = clamp(ik.S.distanceTo(ik.Tg), Math.abs(L1 - L2) + 1e-4, L1 + L2 - 1e-4);
+    // 1) knee/elbow: the interior angle that makes the leg exactly as long as hip->target
+    ik.a.subVectors(ik.S, ik.E); ik.b.subVectors(ik.W, ik.E);
+    ik.n.crossVectors(ik.a, ik.b);
+    if (ik.n.lengthSq() < 1e-12) ik.n.copy(C.n0); else ik.n.normalize();
+    const want = Math.acos(clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1));
+    ikRotate(C.b, ik.R.setFromAxisAngle(ik.n, want - ik.a.angleTo(ik.b)));
+    // 2) hip/shoulder: swing the whole leg so its end lands on the target
+    ikPos(C.c, ik.W);
+    ik.a.subVectors(ik.W, ik.S).normalize(); ik.b.subVectors(ik.Tg, ik.S).normalize();
+    ikRotate(C.a, ik.R.setFromUnitVectors(ik.a, ik.b));
+    // 3) the paw keeps its angle (flat stays flat)
+    ikQuat(C.keep.parent, ik.qa);
+    C.keep.quaternion.copy(ik.qa.invert().multiply(ik.keepQ));
+    C.keep.updateWorldMatrix(false, true);
+  }
+  function soleSink(L, drop) {
+    if (!L.skin) { const C = L.chains[0]; return C.floorY - drop - ikPos(C.c, ik.W).y; }
+    let lo = Infinity;
+    for (const i of L.sole) lo = Math.min(lo, L.skin.getVertexPosition(i, ik.v).applyMatrix4(L.skin.matrixWorld).applyMatrix4(ik.inv).y);
+    return L.floorSole - drop - lo;
+  }
+  // `height` (world units, as the game passes it) is how far the dragon is above the floor: the floor sits that much
+  // lower in model space, so paws in the air are left alone.
+  function groundIK(weight, height) {
+    if (weight <= 0.001 || !ikLegs.length) return;
+    dragonScene.updateMatrixWorld(true);
+    ik.inv.copy(dragonScene.matrixWorld).invert();
+    const drop = Math.max(0, height) / Math.max(1e-6, dragonScene.matrixWorld.getMaxScaleOnAxis());
+    for (const L of ikLegs) {
+      // two passes: skin weights spread over several bones, so one lift does not move the sole by exactly as much
+      for (let pass = 0; pass < 2; pass++) {
+        const sink = soleSink(L, drop);
+        if (sink <= 2e-4) break;
+        for (const C of L.chains) solveChain(C, sink * weight);
+      }
+    }
+  }
+
   const rootRec = root ? records.get(root) : null;
   const curRootOff = [0, 0, 0];
   const velRootOff = [0, 0, 0];
@@ -245,15 +359,22 @@ export function createDragonMotion(dragonScene, opts = {}) {
   let prevVerticalVel = 0;
   let prevPhase = 'idle';
 
-  // Living idle micro-behaviors: shake | sniff | skyScan | checkWing | deepSigh
+  // Living idle micro-behaviors: wingStretch | sniff | yawn | skyScan | shake | checkWing | deepSigh
   let microType = null;
   let microAge = 0;
   let microDur = 0;
-  let nextMicroAt = 4.2;
+  let nextMicroAt = 3.0;
   let microDustDone = false;
   let microCycleIdx = 0;
-  const MICRO_ORDER = ['sniff', 'skyScan', 'shake', 'checkWing', 'deepSigh'];
+  const MICRO_ORDER = ['wingStretch', 'sniff', 'yawn', 'skyScan', 'shake', 'checkWing', 'deepSigh'];
+  const MICRO_DUR = { shake: 1.55, sniff: 2.1, skyScan: 2.6, checkWing: 2.2, deepSigh: 2.5, yawn: 2.6, wingStretch: 3.0 };
 
+  // Idle weight shifts: the body rolls slowly from one side to the other and settles there for a while.
+  let shiftTarget = 0, shiftCur = 0, nextShiftAt = 1.6;
+  // Baby character timers (head tilts and wing flutters).
+  let tiltT = 0, tilt = 0, nextTilt = 3, flutterT = 9, nextFlutter = 4;
+
+  let qaHook = null;   // tuning aid: extra bone targets added on top of everything (null in the game)
   let idleGazeTimer = 2.4;
   let gazeTargetYaw = 0;
   let gazeTargetPitch = 0;
@@ -283,8 +404,10 @@ export function createDragonMotion(dragonScene, opts = {}) {
     const cushion = Math.pow(Math.max(0, Math.sin(phi - 0.15)), 1.6) * (1 - swing);
     const upperX = -21.0 * Math.cos(phi - 0.16) - 3.6 * Math.sin(2 * phi);
     const midX = 34.0 * swing - 9.0 * cushion;
-    const footX = -(upperX * 0.50) + 18.0 * swing;
     const scapX = upperX * 0.22;
+    // The paw stays flat on the ground while it carries weight (no claws digging in) and curls only in the air:
+    // during stance the foot cancels the pitch of everything above it.
+    const footX = -(upperX + scapX + midX) * (1 - swing) - 6.0 * swing;
     const upperZ = leg.sg * (3.2 * Math.sin(phi) - 4.4 * swing + turnLean * 3.8);
     addDeg(leg.scapula, scapX * amp, 0, leg.sg * 2.5 * Math.sin(phi) * amp);
     addDeg(leg.upper, upperX * amp, 0, upperZ * amp);
@@ -300,8 +423,8 @@ export function createDragonMotion(dragonScene, opts = {}) {
     const upperX = -18.5 * Math.cos(phi - 0.22) + 5.8 * push;
     const midX = 31.0 * swing - 11.0 * push + 6.5 * Math.max(0, Math.sin(phi)) * (1 - swing);
     const extraX = -18.0 * swing + 14.0 * push - upperX * 0.24;
-    const footMul = weakHindFoot ? 0.52 : 1.0;
-    const lowerX = (14.0 * swing + 9.0 * push - upperX * 0.28) * footMul;
+    // Same for the hind paw: flat while planted, a small curl in the air.
+    const lowerX = 12.0 * swing - (upperX + midX + extraX) * (1 - swing) * 0.85;
     const upperZ = leg.sg * (3.0 * Math.sin(phi) - 3.8 * swing - turnLean * 3.2);
     const uX = upperX * amp, mX = midX * amp, eX = extraX * amp, lX = lowerX * amp, uZ = upperZ * amp;
     addDeg(leg.upper, uX, 0, uZ);
@@ -492,36 +615,48 @@ export function createDragonMotion(dragonScene, opts = {}) {
         microAge += dt;
         if (microAge >= microDur) {
           microType = null;
-          nextMicroAt = clock + 4.4 + Math.random() * 3.6;
+          nextMicroAt = clock + 3.4 + Math.random() * 3.0;
         }
       } else if (clock >= nextMicroAt) {
         microType = MICRO_ORDER[microCycleIdx % MICRO_ORDER.length];
         microCycleIdx++;
         microAge = 0;
         microDustDone = false;
-        microDur = ({ shake: 1.55, sniff: 2.1, skyScan: 2.6, checkWing: 2.2, deepSigh: 2.5 })[microType];
+        microDur = MICRO_DUR[microType] / (1 + 0.35 * playful);
       }
     }
 
     // Subtle organic idle glances (blended with real-time camera/finger look-at!)
     idleGazeTimer -= dt;
     if (idleGazeTimer <= 0) {
-      idleGazeTimer = 3.0 + Math.random() * 3.2;
-      if (Math.random() < 0.72) {
-        gazeTargetYaw = (Math.random() * 2 - 1) * 20;
-        gazeTargetPitch = (Math.random() * 2 - 1) * 7 - 1.5;
+      idleGazeTimer = 1.6 + Math.random() * 2.6;
+      if (Math.random() < 0.75) {
+        // look somewhere else: mostly to the other side, so the head really travels
+        const side = gazeTargetYaw > 4 ? -1 : gazeTargetYaw < -4 ? 1 : (Math.random() < 0.5 ? -1 : 1);
+        gazeTargetYaw = side * (12 + Math.random() * 20);
+        gazeTargetPitch = (Math.random() * 2 - 1) * 9 - 2;
       } else {
         gazeTargetYaw = 0;
         gazeTargetPitch = 0;
       }
     }
     const useGaze = phase === 'idle' ? 1 : 0;
-    gazeYaw += (gazeTargetYaw * useGaze - gazeYaw) * (1 - Math.exp(-dt * (useGaze ? 2.4 : 6.0)));
-    gazePitch += (gazeTargetPitch * useGaze - gazePitch) * (1 - Math.exp(-dt * (useGaze ? 2.4 : 6.0)));
+    const gazeRate = useGaze ? 6.5 + 4 * playful : 6.0;
+    gazeYaw += (gazeTargetYaw * useGaze - gazeYaw) * (1 - Math.exp(-dt * gazeRate));
+    gazePitch += (gazeTargetPitch * useGaze - gazePitch) * (1 - Math.exp(-dt * gazeRate));
+
+    // Weight shifts while standing: every few seconds he leans onto the other side and stays there.
+    if (phase === 'idle') {
+      if (clock >= nextShiftAt) {
+        nextShiftAt = clock + 2.4 + Math.random() * 3.0;
+        shiftTarget = (shiftTarget > 0 ? -1 : 1) * (0.6 + Math.random() * 0.4);
+      }
+    } else shiftTarget = 0;
+    shiftCur += (shiftTarget - shiftCur) * (1 - Math.exp(-dt * (1.7 + 1.5 * playful)));
 
     clearTargets();
 
-    const breathFreq = phase === 'sleep' ? 1.15 : (phase === 'recover' ? 3.2 : 1.72);
+    const breathFreq = (phase === 'sleep' ? 1.15 : (phase === 'recover' ? 3.2 : 1.72)) * (1 + 0.6 * playful);
     const breath = Math.sin(clock * breathFreq);
     const breathAmp = phase === 'sleep' ? 1.55 : (phase === 'recover' ? 1.75 : 1.0);
     const isAirborne = phase === 'takeoff' || phase === 'fly' || phase === 'fall' || phase === 'land';
@@ -545,7 +680,20 @@ export function createDragonMotion(dragonScene, opts = {}) {
       );
     }
 
-    // Idle tail sway + 5 rich living micro-behaviors!
+    // Weight shift: hips and shoulders roll onto one side, the neck and head stay level (the ground IK bends
+    // the loaded legs), the tail swings out the other way to balance.
+    if (Math.abs(shiftCur) > 0.002 && !isAirborne && phase !== 'sleep' && phase !== 'dig') {
+      const sh = shiftCur;
+      addDeg(spineLow, 0, 2.5 * sh, 3.4 * sh);
+      addDeg(torso, 0, -1.2 * sh, 2.6 * sh);
+      addDeg(chest, 0, -1.6 * sh, 2.2 * sh);
+      addDeg(neckLow, 0, 2.0 * sh, -3.0 * sh);
+      addDeg(neckHigh, 0, 1.5 * sh, -2.6 * sh);
+      addDeg(head, 0, 2.5 * sh, -2.4 * sh);
+      for (let i = 0; i < tail.length; i++) addDeg(tail[i], 0, -5.5 * sh * (i + 1) / tail.length, 0);
+    }
+
+    // Idle tail sway + 7 rich living micro-behaviors!
     let microJaw = 0;
     if (phase === 'idle' || phase === 'grumble' || phase === 'purr') {
       for (let i = 0; i < tail.length; i++) {
@@ -581,18 +729,52 @@ export function createDragonMotion(dragonScene, opts = {}) {
             onShakeDust?.();
           }
         } else if (microType === 'sniff') {
-          // Curious upward nose-sniffing (3 quick rhythmic sniffs!)
-          const sn = Math.pow(Math.max(0, Math.sin(mu * Math.PI * 3)), 1.6) * env;
-          addDeg(neckLow, -8 * env - 3 * sn, 6 * env, 0);
-          addDeg(neckHigh, -6 * env - 4 * sn, 4 * env, 0);
-          addDeg(head, -10 * env - 6 * sn, 6 * env, 6 * Math.sin(mu * Math.PI * 2) * env);
-          microJaw = 3.5 * sn;
+          // Nose up into the wind, four quick sniffs, then a curious tilt toward the smell
+          const sn = Math.pow(Math.max(0, Math.sin(mu * Math.PI * 8)), 2.2) * windowBell(mu, 0.12, 0.2, 0.62, 0.72);
+          const turn = smooth((mu - 0.55) / 0.15) * env;
+          addDeg(chest, -4 * env, 4 * turn, 0);
+          addDeg(neckLow, -13 * env - 3 * sn, 7 * env + 8 * turn, 0);
+          addDeg(neckHigh, -10 * env - 4 * sn, 5 * env + 8 * turn, 0);
+          addDeg(head, -18 * env - 7 * sn, 6 * env + 10 * turn, 14 * turn);
+          microJaw = 4.5 * sn;
         } else if (microType === 'skyScan') {
-          // Looks up curiously tracking a distant dragon in the sky with charming head-tilt!
+          // Looks up and follows something far away across the sky, head tilted
           const sweep = Math.sin(mu * Math.PI * 1.4 - 0.3) * env;
-          addDeg(neckLow, -8 * env, 12 * sweep, 0);
-          addDeg(neckHigh, -9 * env, 14 * sweep, 4 * sweep);
-          addDeg(head, -12 * env, 16 * sweep, 13 * sweep);
+          addDeg(chest, -5 * env, 5 * sweep, 0);
+          addDeg(neckLow, -12 * env, 15 * sweep, 0);
+          addDeg(neckHigh, -12 * env, 17 * sweep, 5 * sweep);
+          addDeg(head, -20 * env, 22 * sweep, 16 * sweep);
+        } else if (microType === 'yawn') {
+          // A big slow yawn: head up, mouth wide open with a tremble, chest swells, then a smack and a little head shake
+          const open = windowBell(mu, 0.10, 0.42, 0.62, 0.80);
+          const smack = windowBell(mu, 0.78, 0.84, 0.9, 1.0) * Math.sin(microAge * 19);
+          addDeg(chest, -6 * open, 0, 0);
+          addDeg(torso, -3 * open, 0, 0);
+          addDeg(neckLow, -12 * open + 4 * smack, 0, 0);
+          addDeg(neckHigh, -10 * open, 0, 0);
+          addDeg(head, -16 * open, 6 * smack, 8 * open + 5 * smack);
+          applyWing(wingL, [0, 4 * open, -10 * open], [0, 0, -6 * open], [0, 0, -8 * open], 0.7);
+          applyWing(wingR, [0, 3 * open, -6 * open], [0, 0, -4 * open], [0, 0, -5 * open], 0.6);
+          microJaw = 36 * open + 2.5 * open * Math.sin(microAge * 30);
+        } else if (microType === 'wingStretch') {
+          // Unfolds the wings wide, stretches them up with a tremble, folds them back with a snap.
+          // The elder's right wing is the hurt one: it opens only halfway and flinches; the baby stretches both.
+          const inj = 1 - playful;
+          const spread = windowBell(mu, 0.04, 0.32, 0.70, 0.90);
+          const shiver = Math.sin(microAge * 23) * windowBell(mu, 0.3, 0.38, 0.62, 0.7);
+          const flinch = windowBell(mu, 0.38, 0.44, 0.48, 0.6) * inj;
+          const look = windowBell(mu, 0.08, 0.3, 0.5, 0.66);
+          addDeg(spineLow, 3 * spread, 0, 0);
+          addDeg(chest, -7 * spread, 0, 0);
+          addDeg(neckLow, -6 * spread, 10 * look, 0);
+          addDeg(neckHigh, -4 * spread, 10 * look, 0);
+          addDeg(head, -6 * spread, 14 * look - 16 * flinch, 6 * look);
+          const out = windowBell(mu, 0.30, 0.46, 0.62, 0.78);    // after reaching up, the wings swing out wide
+          applyWing(wingL, [0, 4 * spread, 6 * spread - 28 * out], [0, 0, 34 * spread + 3 * shiver], [0, 0, 42 * spread + 5 * shiver], 0.9);
+          const r = spread * (1 - 0.5 * inj) * (1 - 0.7 * flinch), ro = out * (1 - 0.5 * inj);
+          applyWing(wingR, [0, 4 * r, 6 * r - 28 * ro], [0, 0, 34 * r + 2 * shiver], [0, 0, 42 * r + 4 * shiver], 0.85);
+          for (let i = 0; i < tail.length; i++) addDeg(tail[i], -8 * spread * (i + 1) / tail.length, 0, 0);
+          microJaw = 6 * flinch;
         } else if (microType === 'checkWing') {
           // Looks back over right shoulder at his hurt right wing, twinges gently & settles
           const tw = Math.sin(microAge * 18) * windowBell(mu, 0.25, 0.35, 0.55, 0.72);
@@ -634,7 +816,7 @@ export function createDragonMotion(dragonScene, opts = {}) {
       const shRoll = Math.sin(theta - 1.18);
       const forwardSurge = Math.sin(2 * theta - 0.95);
 
-      tgtRootOff[0] += 0.032 * sway * walkW;                     // Visible hip/chest side-to-side weight shift!
+      tgtRootOff[0] += 0.014 * sway * walkW;                     // side-to-side weight shift (more would make planted paws skate)
       tgtRootOff[1] += (0.017 * heave - 0.012) * walkW;          // Heavy two-ton step drop & lift!
       tgtRootOff[2] += 0.011 * forwardSurge * walkW;             // Real hind-leg propulsion surge!
 
@@ -924,25 +1106,37 @@ export function createDragonMotion(dragonScene, opts = {}) {
     }
 
     if (phase === 'angry') {
-      // Clear anticipation coil (0..22%) -> thunderous roar rear-up -> heavy settle recoil
+      // Coil (head down and back, wings pulled in) -> rear up and ROAR: wings thrown wide, head thrashing,
+      // tail lashing -> drop back down with a shake of the head.
+      const inj = 1 - playful;                                // the elder's right wing is the hurt one
       const inhale = windowBell(u, 0.0, 0.16, 0.19, 0.28);
       const roarEnv = windowBell(u, 0.18, 0.27, 0.74, 0.94);
-      const recoil = windowBell(u, 0.74, 0.86, 0.92, 1.0);
+      const recoil = windowBell(u, 0.74, 0.84, 0.90, 1.0);
       const shudder = Math.sin(clock * 26) * roarEnv;
-      tgtRootOff[1] += -0.036 * inhale + 0.030 * roarEnv - 0.016 * recoil;
-      tgtRootOff[2] += -0.024 * inhale + 0.020 * roarEnv;
+      const thrash = Math.sin(clock * 11) * roarEnv;
+      const brr = Math.sin(clock * 17) * recoil;
+      tgtRootOff[1] += -0.036 * inhale + 0.024 * roarEnv - 0.016 * recoil;
+      tgtRootOff[2] += -0.010 * inhale + 0.008 * roarEnv;
       applyLegSquash(0.34 * inhale + 0.14 * recoil);
-      addDeg(spineLow, 6 * inhale - 8 * roarEnv + 4 * recoil, 0, 0);
-      addDeg(torso, 10 * inhale - 15 * roarEnv + 5 * recoil, 0, 3.0 * shudder);
-      addDeg(chest, 9 * inhale - 14 * roarEnv + 5 * recoil, 0, 0);
-      addDeg(neckLow, 12 * inhale - 19 * roarEnv + 6 * recoil, 0, 0);
-      addDeg(neckHigh, -8 * inhale - 14 * roarEnv + 4 * recoil, 0, 0);
-      addDeg(head, -14 * inhale - 12 * roarEnv + 3.5 * shudder, 5.0 * Math.sin(clock * 10) * roarEnv, 0);
-      applyWing(wingL, [-5 * roarEnv, 18 * roarEnv - 10 * inhale, 14 * inhale - 44 * roarEnv], [0, 12 * roarEnv, -16 * roarEnv], [0, 9 * roarEnv, -18 * roarEnv], 0.85);
-      applyWing(wingR, [7 * roarEnv, -10 * roarEnv, -18 * roarEnv], [5 * roarEnv, -9 * roarEnv, 16 * roarEnv], [0, -7 * roarEnv, 16 * roarEnv], 0.6);
+      addDeg(spineLow, 6 * inhale - 6 * roarEnv + 4 * recoil, 0, 0);
+      addDeg(torso, 10 * inhale - 9 * roarEnv + 5 * recoil, 0, 3.0 * shudder);
+      addDeg(chest, 9 * inhale - 8 * roarEnv + 5 * recoil, 0, 0);
+      addDeg(neckLow, 14 * inhale - 12 * roarEnv + 6 * recoil, 3 * thrash, 0);
+      addDeg(neckHigh, -8 * inhale + 8 * roarEnv + 4 * recoil, 5 * thrash + 4 * brr, 0);
+      addDeg(head, -16 * inhale + 26 * roarEnv + 3.5 * shudder, 9 * thrash + 10 * brr, 5 * thrash + 6 * brr);
+      applyWing(wingL,
+        [0, 6 * roarEnv, -6 * inhale - 6 * roarEnv],
+        [0, 0, -12 * inhale + 30 * roarEnv],
+        [0, 0, -14 * inhale + 36 * roarEnv], 0.9);
+      const r = roarEnv * (1 - 0.45 * inj);
+      const tremble = 6 * inj * Math.sin(clock * 24) * roarEnv;
+      applyWing(wingR,
+        [0, 6 * r, -6 * inhale - 6 * r + tremble * 0.5],
+        [0, 0, -12 * inhale + 30 * r + tremble],
+        [0, 0, -14 * inhale + 36 * r + tremble], 0.8);
       for (let i = 0; i < tail.length; i++) {
         const w = (i + 1) / tail.length;
-        addDeg(tail[i], 10 * w * roarEnv, 15 * w * Math.sin(clock * 8.0 - i * 0.6) * roarEnv, 0);
+        addDeg(tail[i], -10 * w * inhale + 12 * w * roarEnv, 24 * w * Math.sin(clock * 7.5 - i * 0.7) * roarEnv + 10 * w * brr, 0);
       }
     }
 
@@ -1006,7 +1200,7 @@ export function createDragonMotion(dragonScene, opts = {}) {
     // =========================================================================
     // 4. LIVING PLAYER / CAMERA LOOK-AT + MINIGAME AIM TRACKING
     // =========================================================================
-    const canLookAtPlayer = ['idle', 'walk', 'purr', 'grumble'].includes(phase) && !(microType === 'shake' || microType === 'checkWing' || microType === 'skyScan');
+    const canLookAtPlayer = ['idle', 'walk', 'purr', 'grumble'].includes(phase) && !['shake', 'checkWing', 'skyScan', 'yawn', 'wingStretch'].includes(microType);
     let finalYawDeg = 0, finalPitchDeg = 0;
     if (Math.abs(aimYaw) > 0.005 || Math.abs(aimPitch) > 0.005) {
       finalYawDeg = clamp(aimYaw / DEG, -45, 45);
@@ -1019,21 +1213,50 @@ export function createDragonMotion(dragonScene, opts = {}) {
       finalPitchDeg = lerp(gazePitch, pPitch, lw);
     }
     if (Math.abs(finalYawDeg) > 0.1 || Math.abs(finalPitchDeg) > 0.1) {
-      const nk = bodyCfg.neck ?? 1;
-      addDeg(chest, -finalPitchDeg * 0.10 * nk, finalYawDeg * 0.14 * nk, 0);
-      addDeg(neckLow, -finalPitchDeg * 0.24 * nk, finalYawDeg * 0.24 * nk, 0);
-      addDeg(neckHigh, -finalPitchDeg * 0.28 * nk, finalYawDeg * 0.28 * nk, 0);
-      addDeg(head, -finalPitchDeg * 0.38 * nk, finalYawDeg * 0.34 * nk, finalYawDeg * 0.12 * nk);
+      // The neck share is scaled for short-necked stages in section 5; the head turns more to make up for it.
+      const hk = 1 + (1 - (bodyCfg.neck ?? 1)) * 0.6;
+      addDeg(chest, -finalPitchDeg * 0.10, finalYawDeg * 0.14, 0);
+      addDeg(neckLow, -finalPitchDeg * 0.24, finalYawDeg * 0.24, 0);
+      addDeg(neckHigh, -finalPitchDeg * 0.28, finalYawDeg * 0.28, 0);
+      addDeg(head, -finalPitchDeg * 0.38 * hk, finalYawDeg * 0.34 * hk, finalYawDeg * 0.12);
     }
 
-    // Playful baby/teen extra bounce & lively tail wag!
-    if (playful > 0.05 && ['idle', 'walk', 'purr'].includes(phase)) {
-      const hop = Math.max(0, Math.sin(clock * 4.2)) * playful;
-      tgtRootOff[1] += 0.008 * hop;
+    // =========================================================================
+    // 4b. BABY CHARACTER: bouncy steps, nodding head, wagging tail, curious tilts,
+    //     little wing flutters. Scaled by `playful` (0 for the heavy elder).
+    // =========================================================================
+    if (playful > 0 && !isAirborne && phase !== 'dig' && phase !== 'sleep') {
+      const walkAmt = isWalking ? clamp(smoothSpeed, 0, 1) : 0;
+      const step = gaitPhase * Math.PI * 4;                       // two little hops per stride
+      const hop = Math.abs(Math.sin(step));
+      tgtRootOff[1] += playful * walkAmt * 0.018 * hop;
+      addDeg(spineLow, -playful * walkAmt * 3 * Math.cos(step), 0, 0);
+      addDeg(neckLow, playful * walkAmt * 5 * Math.sin(step + 0.6), 0, 0);
+      addDeg(head, -playful * walkAmt * 6 * Math.sin(step + 0.9), 0, 0);
+      // happy tail, always a little on the go
+      const wagHz = 1.4 + 2.2 * walkAmt + (phase === 'purr' ? 2.5 : 0);
       for (let i = 0; i < tail.length; i++) {
         const w = (i + 1) / tail.length;
-        addDeg(tail[i], 0, 10 * playful * w * Math.sin(clock * 6.5 - i * 0.5), 0);
+        addDeg(tail[i], 0, playful * (7 + 9 * walkAmt) * w * Math.sin(clock * wagHz * Math.PI * 2 - i * 0.7), 0);
       }
+      // curious head tilt now and then while standing
+      nextTilt -= dt;
+      if (nextTilt <= 0) { nextTilt = 3 + Math.random() * 4; tiltT = 0; tilt = (Math.random() < 0.5 ? -1 : 1) * (12 + Math.random() * 8); }
+      tiltT += dt;
+      const tiltEnv = Math.sin(Math.PI * clamp(tiltT / 1.6, 0, 1));
+      addDeg(head, 0, 0, playful * (1 - walkAmt) * tilt * tiltEnv);
+      addDeg(neckHigh, -playful * (1 - walkAmt) * 4 * tiltEnv, 0, 0);
+      // a quick flutter of the little wings every few seconds
+      nextFlutter -= dt;
+      if (nextFlutter <= 0) { nextFlutter = 4 + Math.random() * 5; flutterT = 0; }
+      flutterT += dt;
+      if (flutterT < 0.7) {
+        const env = Math.sin(Math.PI * flutterT / 0.7), beat = Math.sin(flutterT * 38);
+        applyWing(wingL, [0, -6 * env, -(18 + 16 * beat) * env], [0, 0, -8 * beat * env], [0, 0, -10 * beat * env], 0.7);
+        applyWing(wingR, [0, -6 * env, -(18 + 16 * beat) * env], [0, 0, -8 * beat * env], [0, 0, -10 * beat * env], 0.7);
+      }
+      // purring: a whole-body wiggle
+      if (phase === 'purr') { addDeg(torso, 0, 0, playful * 5 * Math.sin(clock * 9)); addDeg(head, 0, playful * 6 * Math.sin(clock * 4.5), 0); }
     }
 
     // Per-paw terrain compliance flex (so paws adapt naturally to uneven moss/rocks!)
@@ -1059,15 +1282,17 @@ export function createDragonMotion(dragonScene, opts = {}) {
     }
 
     // =========================================================================
-    // 5. CRITICAL SCAPULA COUNTER-STABILIZATION
+    // 5. SHORT NECKS: the baby (and the teen) have almost no neck, so every neck bend is scaled
+    //    down; full-size bends stretch the head and belly of their meshes.
+    //    (The shoulder blades hang on the chest now, so the neck no longer drags the front legs.)
     // =========================================================================
-    const nLo = neckLow ? records.get(neckLow).tgt : [0, 0, 0];
-    const nHi = neckHigh ? records.get(neckHigh).tgt : [0, 0, 0];
-    const compX = -(nLo[0] + nHi[0]);
-    const compY = -(nLo[1] + nHi[1]);
-    const compZ = -(nLo[2] + nHi[2]);
-    addDeg(frontL.scapula, compX, compY, compZ);
-    addDeg(frontR.scapula, compX, compY, compZ);
+    const nk = bodyCfg.neck ?? 1;
+    if (nk !== 1) {
+      for (const b of [neckLow, neckHigh]) {
+        const r = b && records.get(b);
+        if (r) { r.tgt[0] *= nk; r.tgt[1] *= nk; r.tgt[2] *= nk; }
+      }
+    }
 
     // =========================================================================
     // 6. JAW ARTICULATION (SYNCED TO ELEVENLABS VOICES + MICRO-BEHAVIORS)
@@ -1112,6 +1337,7 @@ export function createDragonMotion(dragonScene, opts = {}) {
       jawDeg = Math.max(jawDeg, pant * (8 + 5 * (0.5 + 0.5 * Math.sin(clock * 6.5))));
     }
 
+    if (qaHook) qaHook({ addDeg, applyWing, wingL, wingR, tail, nodes: { spineLow, torso, chest, neckLow, neckHigh, head } });
     jawDeg = clamp(jawDeg, 0, 44);
     lastJawDeg = jawDeg;
     addDeg(jaw, jawDeg, 0, 0);
@@ -1153,6 +1379,11 @@ export function createDragonMotion(dragonScene, opts = {}) {
       rootRec.node.position.copy(rootRec.restPos).add(tmpVec);
     }
 
+    // Paws never go through the floor (off while buried, while falling and while climbing out of the crash hole).
+    const onFloor = (phase === 'dig' || phase === 'sleep' || phase === 'wake' || phase === 'fall') ? 0
+      : 1 - smooth((-height - 0.03) / 0.1);
+    groundIK(onFloor, height);
+
     return { jawDeg: lastJawDeg, wingSlip: lastWingSlip, gaitPhase, flapPhase, micro: microType };
   }
 
@@ -1176,6 +1407,7 @@ export function createDragonMotion(dragonScene, opts = {}) {
     setFlap: v => { if (v > 0) flapScale = v; },
     setPlayful: v => { playful = clamp(v, 0, 1); },
     setBody: cfg => { bodyCfg = { neck: cfg?.neck ?? 1, tuck: cfg?.tuck ?? 1 }; },
+    setQaHook: fn => { qaHook = fn; },
     nodes: { root, spineLow, torso, chest, neckLow, neckHigh, head, jaw, muzzle, palate, wingL, wingR, frontL, frontR, hindL, hindR, tail }
   };
 }
