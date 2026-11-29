@@ -222,6 +222,9 @@ export function createDragonMotion(dragonScene, { weakHindFoot = true } = {}) {
   const PAW_OFFSETS = { RH: 0.00, RF: 0.24, LH: 0.50, LF: 0.74 };
   let STRIDE_WORLD = 0.88; // world distance per gait cycle; smaller dragons take shorter steps
   let FLAP = 1;              // wingbeat speed: little wings beat faster
+  let PLAY = 0;              // 0 = heavy old elder, 1 = bouncy baby
+  let NECK = 1, TUCKK = 1;   // the baby has almost no neck and short legs: smaller bends
+  let tiltT = 0, tilt = 0, nextTilt = 3, flutterT = 9, nextFlutter = 4;
 
   function crossedPhase(prevP, curP, threshold) {
     const a = ((prevP - threshold) % 1 + 1) % 1;
@@ -315,7 +318,8 @@ export function createDragonMotion(dragonScene, { weakHindFoot = true } = {}) {
   // Front paws drawn forward and up under the chin, hind legs stretched back along the tail.
   const TUCK = { fu: -62, fm: 55, ff: 30, fz: -7, hu: 80, hm: -10, he: 10, hl: 30, hz: -6, ru: -32, rm: -8, rf: 14 };
   function applyFlightLegs(tuck, reach = 0, airBob = 0) {
-    const t = clamp(tuck * (1 - reach * 0.85), 0, 1);
+    const t = clamp(tuck * (1 - reach * 0.85), 0, 1) * TUCKK;
+    reach *= TUCKK;
     for (const leg of [frontL, frontR]) {
       addDeg(leg.upper, TUCK.fu * t + TUCK.ru * reach + 4 * airBob, 0, leg.sg * (TUCK.fz * t + 5 * reach));
       addDeg(leg.mid, TUCK.fm * t + TUCK.rm * reach - 4 * airBob, 0, 0);
@@ -434,7 +438,7 @@ export function createDragonMotion(dragonScene, { weakHindFoot = true } = {}) {
 
     clearTargets();
 
-    const breathFreq = phase === 'sleep' ? 1.15 : (phase === 'recover' ? 3.2 : 1.75);
+    const breathFreq = (phase === 'sleep' ? 1.15 : (phase === 'recover' ? 3.2 : 1.75)) * (1 + 0.6 * PLAY);
     const breath = Math.sin(clock * breathFreq);
     const breathAmp = phase === 'sleep' ? 1.55 : (phase === 'recover' ? 1.7 : 1.0);
     const isAirborne = phase === 'takeoff' || phase === 'fly' || phase === 'fall' || phase === 'land';
@@ -910,6 +914,44 @@ export function createDragonMotion(dragonScene, { weakHindFoot = true } = {}) {
     // (No longer needed: the shoulder blades now hang on the chest, see createDragonMotion.)
 
     // =========================================================================
+    // 4b. BABY CHARACTER: bouncy steps, nodding head, wagging tail, curious tilts,
+    //     little wing flutters. Scaled by PLAY (0 for the heavy elder).
+    // =========================================================================
+    if (PLAY > 0 && !isAirborne && phase !== 'dig' && phase !== 'sleep') {
+      const walkAmt = isWalking ? clamp(smoothSpeed, 0, 1) : 0;
+      const step = gaitPhase * Math.PI * 4;                       // two little hops per stride
+      const hop = Math.abs(Math.sin(step));
+      tgtRootOff[1] += PLAY * walkAmt * 0.018 * hop;
+      addDeg(spineLow, -PLAY * walkAmt * 3 * Math.cos(step), 0, 0);
+      addDeg(neckLow, PLAY * walkAmt * 5 * Math.sin(step + 0.6), 0, 0);
+      addDeg(head, -PLAY * walkAmt * 6 * Math.sin(step + 0.9), 0, 0);
+      // happy tail, always a little on the go
+      const wagHz = 1.4 + 2.2 * walkAmt + (phase === 'purr' ? 2.5 : 0);
+      for (let i = 0; i < tail.length; i++) {
+        const w = (i + 1) / tail.length;
+        addDeg(tail[i], 0, PLAY * (7 + 9 * walkAmt) * w * Math.sin(clock * wagHz * Math.PI * 2 - i * 0.7), 0);
+      }
+      // curious head tilt now and then while standing
+      nextTilt -= dt;
+      if (nextTilt <= 0) { nextTilt = 3 + Math.random() * 4; tiltT = 0; tilt = (Math.random() < 0.5 ? -1 : 1) * (12 + Math.random() * 8); }
+      tiltT += dt;
+      const tiltEnv = Math.sin(Math.PI * clamp(tiltT / 1.6, 0, 1));
+      addDeg(head, 0, 0, PLAY * (1 - walkAmt) * tilt * tiltEnv);
+      addDeg(neckHigh, -PLAY * (1 - walkAmt) * 4 * tiltEnv, 0, 0);
+      // a quick flutter of the little wings every few seconds
+      nextFlutter -= dt;
+      if (nextFlutter <= 0) { nextFlutter = 4 + Math.random() * 5; flutterT = 0; }
+      flutterT += dt;
+      if (flutterT < 0.7) {
+        const env = Math.sin(Math.PI * flutterT / 0.7), beat = Math.sin(flutterT * 38);
+        applyWing(wingL, [0, -6 * env, -(18 + 16 * beat) * env], [0, 0, -8 * beat * env], [0, 0, -10 * beat * env], 0.7);
+        applyWing(wingR, [0, -6 * env, -(18 + 16 * beat) * env], [0, 0, -8 * beat * env], [0, 0, -10 * beat * env], 0.7);
+      }
+      // purring: a whole-body wiggle
+      if (phase === 'purr') { addDeg(torso, 0, 0, PLAY * 5 * Math.sin(clock * 9)); addDeg(head, 0, PLAY * 6 * Math.sin(clock * 4.5), 0); }
+    }
+
+    // =========================================================================
     // 5. JAW ARTICULATION (SYNCED TO ELEVENLABS VOICES + EAT + FIRE + SNORE)
     // =========================================================================
     let jawDeg = 0;
@@ -969,6 +1011,8 @@ export function createDragonMotion(dragonScene, { weakHindFoot = true } = {}) {
     const weak = weakHindFoot && hindL.lower ? records.get(hindL.lower) : null;
     if (weak) { weak.tgt[0] *= 0.3; weak.tgt[1] *= 0.3; weak.tgt[2] *= 0.3; }
 
+    if (NECK !== 1) for (const b of [neckLow, neckHigh]) { const r = b && records.get(b); if (r) { r.tgt[0] *= NECK; r.tgt[1] *= NECK; r.tgt[2] *= NECK; } }
+
     for (const r of records.values()) {
       const k = r.node === jaw ? jawAlpha : alpha;
       r.cur[0] += (r.tgt[0] - r.cur[0]) * k;
@@ -1010,6 +1054,8 @@ export function createDragonMotion(dragonScene, { weakHindFoot = true } = {}) {
     tuck: TUCK,
     setStride: v => { STRIDE_WORLD = v; },
     setFlap: v => { FLAP = v; },
+    setPlayful: v => { PLAY = v; },
+    setBody: ({ neck = 1, tuck = 1 } = {}) => { NECK = neck; TUCKK = tuck; },
     legFlex,
     nodes: { root, spineLow, torso, chest, neckLow, neckHigh, head, jaw, muzzle, palate, wingL, wingR, frontL, frontR, hindL, hindR, tail }
   };

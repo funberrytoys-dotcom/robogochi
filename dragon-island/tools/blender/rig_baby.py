@@ -191,6 +191,21 @@ for v in mesh.data.vertices:
     if sum(w.values())<1e-3:
         cands=wingBones if inWing else [n for n in deform if n not in wingBones and n!='sprout']
         best=min(cands,key=lambda n:seg_dist(co,*segs[n]));w={best:1.0}
+    # The head is a round ball with almost no neck: it moves as one rigid piece on Head_2
+    # (horns, eyes and teeth included). Only a thin band blends it into the chest.
+    if not inWing:
+        hz=max(0,min(1,(co.z-.34)/.08))*max(0,min(1,(-.06-co.y)/.08))
+        if part[v.index]!=BODY_PART and PART_TOP[part[v.index]]>=.56 and co.y<-.12:hz=1.0   # eyes, horn pieces
+        if hz>0:
+            body={k:x for k,x in w.items() if k not in ('tripo::Head_0','tripo::Head_1','tripo::Head_2','sprout')}
+            tot=sum(body.values()) or 1
+            w={k:x/tot*(1-hz) for k,x in body.items()} if body else ({'bone_8':1-hz} if hz<1 else {})
+            if 'sprout' in {mesh.vertex_groups[g.group].name for g in v.groups} and co.z>.70 and abs(co.x)<.12:
+                w['sprout']=hz
+            else:w['tripo::Head_2']=w.get('tripo::Head_2',0)+hz
+        else:
+            for k in ('tripo::Head_0','tripo::Head_1','tripo::Head_2'):w.pop(k,None)   # no neck weights on the chest plate
+            if not w:w={'bone_8':1.0}
     if v.index in toe_vertex_bone:continue   # toes copy the paw's weights below
     top=sorted(w.items(),key=lambda kv:-kv[1])[:4];tot=sum(x for _,x in top)
     for g in list(v.groups):mesh.vertex_groups[g.group].remove([v.index])
@@ -246,3 +261,7 @@ bpy.context.view_layer.update()
 shot('pose_side',(1,0,.2));shot('pose_front',(0,-1,.2));shot('pose_q',(1,-1,.6))
 rot('tripo::0_Right_Limb_0',-45);rot('tripo::0_Right_Limb_1',40);rot('tripo::1_Left_Limb_0',45);rot('tripo::1_Left_Limb_1',-40)
 shot('lift_side',(-1,0,.1));shot('lift_low',(-.6,-1,-.25))
+for n in pb:n.matrix_basis.identity()
+bpy.context.view_layer.update()
+rot('tripo::Head_0',-12);rot('tripo::Head_1',-12);rot('tripo::Head_2',-15)
+shot('roar_front',(0,-1,.15));shot('roar_side',(1,0,.1))
