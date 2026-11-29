@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Лунный Дракон · 102 кости + WoW 2K покраска</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100dvh;overflow:hidden;background:#120e24;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#f5eeff;user-select:none;-webkit-user-select:none}
+  canvas{display:block;width:100%;height:100%}
+  header{
+    position:fixed;top:max(12px,env(safe-area-inset-top));left:14px;right:14px;
+    display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none;z-index:10;flex-wrap:wrap;
+  }
+  .brand{
+    pointer-events:auto;padding:10px 16px;border-radius:18px;
+    background:linear-gradient(160deg,rgba(32,22,58,.86),rgba(18,14,36,.92));
+    border:1.5px solid rgba(214,178,255,.45);box-shadow:0 10px 28px rgba(5,3,16,.55);
+  }
+  .brand h1{margin:0;font-size:clamp(18px,3.2vw,24px);letter-spacing:.02em;color:#ffeab2;text-shadow:0 2px 10px rgba(8,4,22,.8)}
+  .brand .sub{font-size:12px;color:#cbb8ef;margin-top:2px}
+  .toggles{display:flex;gap:7px;flex-wrap:wrap;pointer-events:auto}
+  button{
+    appearance:none;border:1.5px solid rgba(212,176,255,.48);border-radius:999px;
+    padding:9px 14px;font:700 13px/1 system-ui,sans-serif;color:#fff7e6;cursor:pointer;
+    background:linear-gradient(180deg,rgba(46,32,82,.88),rgba(24,18,48,.94));
+    box-shadow:0 6px 18px rgba(5,3,16,.45),inset 0 1px 0 rgba(255,244,210,.22);
+    transition:transform .12s,border-color .15s,background .15s;
+  }
+  button:hover{border-color:#ffe494;transform:translateY(-1px)}
+  button:active{transform:scale(.96)}
+  button.active{background:linear-gradient(180deg,#ffe6a0,#d49c46);color:#221530;border-color:#fff2c6}
+  footer{
+    position:fixed;bottom:max(14px,env(safe-area-inset-bottom));left:12px;right:12px;
+    display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;z-index:10;
+  }
+  #mood{
+    padding:6px 14px;border-radius:999px;font-size:13px;font-weight:700;color:#ffeab8;
+    background:rgba(20,14,42,.82);border:1px solid rgba(214,178,255,.35);
+  }
+  .dock{
+    pointer-events:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;
+    padding:8px 10px;border-radius:22px;
+    background:linear-gradient(180deg,rgba(36,24,64,.90),rgba(18,14,38,.95));
+    border:1.5px solid rgba(255,222,138,.52);box-shadow:0 14px 36px rgba(4,2,14,.65);
+  }
+  .dock button{padding:10px 15px;font-size:13.5px}
+  #btn-cast{background:linear-gradient(180deg,#9b68e8,#5c32a8);border-color:#e5c6ff}
+  @media(max-width:640px){
+    .dock{gap:6px;padding:6px 8px}
+    .dock button{padding:9px 11px;font-size:12.5px}
+    .toggles button{padding:7px 10px;font-size:11.5px}
+  }
+</style>
+</head>
+<body>
+<canvas></canvas>
+<header>
+  <div class="brand">
+    <h1>🌙 Лунный Дракон</h1>
+    <div class="sub">102 кости · 2K WoW перекраска · IK + пружины</div>
+  </div>
+  <div class="toggles">
+    <button id="btn-tex" type="button">🔄 WoW 2K покраска</button>
+    <button id="btn-style" type="button">🎨 Стиль WoW</button>
+    <button id="btn-bones" type="button">🦴 102 кости</button>
+  </div>
+</header>
+<footer>
+  <div id="mood">Спокойно парит в лунном свете</div>
+  <div class="dock">
+    <button id="btn-idle" type="button">✨ Покой</button>
+    <button id="btn-walk" type="button">🚶 Походка</button>
+    <button id="btn-fly" type="button">🕊 Полёт и пике</button>
+    <button id="btn-cast" type="button">🌙 Лунный залп</button>
+  </div>
+</footer>
+<script id="assets" type="application/json">/*ASSETS*/</script>
+<script>/*BUNDLE*/</script>
+</body>
+</html>
