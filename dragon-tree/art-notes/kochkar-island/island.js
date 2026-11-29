@@ -122,8 +122,8 @@ async function main(){
 
   // Growth stages. The baby and the elder share bone names, so one motion system drives both.
   const STAGES={
-    baby:{model:baby?'baby':'dragon',scale:1.55,stride:.40,walk:.30,fly:false,title:'Малыш Кочкарь',rank:'Малыш каменного дракона'},
-    teen:{model:baby?'baby':'dragon',scale:2.25,stride:.58,walk:.38,fly:false,title:'Кочкарь-подросток',rank:'Подросток каменного дракона'},
+    baby:{model:baby?'baby':'dragon',scale:.85,stride:.22,walk:.19,fly:false,title:'Малыш Кочкарь',rank:'Малыш каменного дракона'},
+    teen:{model:baby?'baby':'dragon',scale:1.6,stride:.40,walk:.29,fly:false,title:'Кочкарь-подросток',rank:'Подросток каменного дракона'},
     elder:{model:'dragon',scale:3.55,stride:.88,walk:.48,fly:true,title:'Кочкарь',rank:'Древний каменный дракон'}
   };
   const STAGE_ORDER=['baby','teen','elder'];
@@ -493,8 +493,8 @@ async function main(){
   feed.onclick=()=>{
     if(pending||games.isActive())return;
     voice.start();pending=true;feed.disabled=true;feed.textContent='Ягоды на острове';
-    const direction=fromYaw();mealStand.copy(nav.nearest(pos.clone().addScaledVector(direction,.64)));
-    const spot=nav.berry(mealStand,facing);
+    const direction=fromYaw();mealStand.copy(nav.nearest(pos.clone().addScaledVector(direction,.64*scale/3.55)));
+    const spot=nav.berry(mealStand,facing,1.24*scale/3.55);
     berries.position.set(spot.x,surface(spot.x,spot.y),spot.y);berries.scale.setScalar(1);berries.visible=true;
     games.burst(berries.position.clone().add(new T.Vector3(0,.18,0)),0xff7ea8,10,1.5,.75);
     if(['idle','walk','grumble','sleep'].includes(phase))decide();
@@ -548,9 +548,10 @@ async function main(){
         setCameraGoal(new T.Vector3(.62*d,.16*d+.20,.76*d),new T.Vector3(0,narrow?-.32:.14,0));
       }else if(camPresetIdx===1){
         const dir=fromYaw();
-        const t=new T.Vector3(pos.x,groundY+(narrow?.76:.92),pos.y);
-        const dist=narrow?6.2:5.2;
-        setCameraGoal(new T.Vector3(pos.x+dir.x*dist+dir.y*2.2,groundY+2.05,pos.y+dir.y*dist-dir.x*2.2),t);
+        const k=Math.pow(scale/3.55,.8); // closer for the baby
+        const t=new T.Vector3(pos.x,groundY+(narrow?.76:.92)*k,pos.y);
+        const dist=(narrow?6.2:5.2)*k;
+        setCameraGoal(new T.Vector3(pos.x+dir.x*dist+dir.y*2.2*k,groundY+2.05*k,pos.y+dir.y*dist-dir.x*2.2*k),t);
       }else{
         const hp=pulseHeart.worldPos(new T.Vector3());
         const m=narrow?1.18:1;
@@ -576,6 +577,7 @@ async function main(){
     camera.updateProjectionMatrix();
   }
   resize(true);window.addEventListener('resize',()=>resize());
+  if(scale<2&&camBtn)camBtn.onclick();   // start close to the little one
 
   canvas.addEventListener('pointerdown',()=>{voice.start();interactionUntil=performance.now()+2200});
   canvas.addEventListener('pointermove',()=>{if(isMobile)interactionUntil=performance.now()+1200});
@@ -689,6 +691,11 @@ async function main(){
       camera.position.lerp(camGoal.pos,k);
       controls.target.lerp(camGoal.target,k);
       if(camera.position.distanceTo(camGoal.pos)<.05&&controls.target.distanceTo(camGoal.target)<.04)camGoal=null;
+    }else if(camPresetIdx===1&&!games.isActive()){
+      // Portrait view keeps following the dragon (a small baby would otherwise walk out of frame).
+      const k=Math.pow(scale/3.55,.8),follow=new T.Vector3(pos.x,groundY+height+(innerWidth/innerHeight<.85?.76:.92)*k,pos.y);
+      const d=follow.sub(controls.target).multiplyScalar(1-Math.exp(-dt*2.4));
+      controls.target.add(d);camera.position.add(d);
     }else if(!games.isActive()){
       const close=1-smooth((camera.position.distanceTo(controls.target)-4.3)/6);
       const lift=phase==='fly'||phase==='fall'||phase==='takeoff'||phase==='land'?Math.max(0,height+.8):0;
@@ -700,7 +707,7 @@ async function main(){
     if(evoT<1){evoT=Math.min(1,evoT+dt/1.1);pose.scale.setScalar(scale*(evoFrom+(1-evoFrom)*easeBack(evoT)))}
     carrier.position.set(pos.x,groundY+height-scale*.325*bury+.026*Math.sin(clock*1.4)*bury,pos.y);carrier.rotation.y=facing;
     if(skin)skin.castShadow=bury<.55;
-    pose.rotation.set(tilt,0,roll);shadow.position.set(pos.x,groundY+.028,pos.y);shadow.rotation.z=-facing;
+    pose.rotation.set(tilt,0,roll);shadow.scale.setScalar(scale/3.55);shadow.position.set(pos.x,groundY+.028,pos.y);shadow.rotation.z=-facing;
     shadow.material.opacity=(1-.68*Math.max(0,height)/1.3)*(1-.70*bury);
 
     const stepDist=pos.distanceTo(prevPos);
@@ -710,6 +717,7 @@ async function main(){
       voiceSignal:voice.jawSignal(),
       aimYaw,aimPitch,fireIntensity,bank,
       onFootstep:(pawId,isFront,wp)=>{
+        if(scale<2)return;   // only the big dragon thuds and raises dust
         voice.play('step');
         puff(.28,wp.x,groundY+.03,wp.z);
       }
@@ -752,11 +760,11 @@ async function main(){
       for(const k in pawGap){
         const f=rig.legFlex,g=pawGap[k];
         // Spring toward 'paw just touching': bend when sinking, straighten when the paw floats.
-        f[k]=Math.max(0,Math.min(1,f[k]+clamp(-(g+.004)/.1,-1,1)*dt*7));
+        f[k]=Math.max(0,Math.min(1,f[k]+clamp(-(g+.004*scale/3.55)/(.1*scale/3.55),-1,1)*dt*7));
       }
       // Smooth downward relaxation, instant upward lift so paws never clip terrain OR jitter
       // Rise a little slower and settle slower, so a paw brushing the moss doesn't bounce the whole body.
-      adjustment=Math.min(Math.max(0,adjustment-.05),.12); // the legs take up small dips themselves
+      adjustment=Math.min(Math.max(0,adjustment-.05*scale/3.55),.12*scale/3.55); // the legs take up small dips themselves
       smoothAdj+=(adjustment-smoothAdj)*(1-Math.exp(-dt*(adjustment>smoothAdj?16:5)));
       carrier.position.y+=smoothAdj;clearance+=smoothAdj;
     }else{smoothAdj=0;for(const k in rig.legFlex)rig.legFlex[k]=0}

@@ -42,11 +42,11 @@ export function islandNavigation(surface,objects){
    for(let i=0;i<route.length-1;){let j=route.length-1;while(j>i+1&&!clear(route[i],route[j]))j--;simple.push(route[j].clone());i=j;}
    return simple;
  }
- function berry(stand,heading){
+ function berry(stand,heading,reach=1.24){
    const p=stand.clone(),dir=new Vector2();
    for(let i=0;i<16;i++){
      const a=heading+(i%2?-1:1)*Math.ceil(i/2)*Math.PI/8;dir.set(Math.sin(a),Math.cos(a));
-     p.copy(stand).addScaledVector(dir,1.24);
+     p.copy(stand).addScaledVector(dir,reach);
      if(surface(p.x,p.y)>minFloor&&!blockers.some(b=>Math.hypot(p.x-b.x,p.y-b.z)<b.r+.20))return p.clone();
    }return stand.clone();
  }
