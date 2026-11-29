@@ -69,7 +69,7 @@ export async function makeWeather(scene,data){
     color('amb_col',hemi.color).lerp(tmp.set(0xbad9fa),.61);hemi.intensity=1.22+number('sun_e')*.5;
     color('sun_col',sun.color);sun.intensity=(.9+number('sun_e')*1.5)*(1-.75*dim)+flash;
     sun.color.lerp(tmp.set('#ffdfab'),dusk*.78);sun.position.set(-5,5.5,2.5);sun.intensity*=1.65;
-    rim.intensity=1.95+number('moon')*.5;softbox.intensity=.69+number('sun_e')*.55;
+    rim.intensity=2.15+number('moon')*.55;softbox.intensity=.56+number('sun_e')*.48;
     for(const {c,a,distance} of banks){c.position.x=Math.cos(a+drift*.0015)*distance;c.position.z=Math.sin(a+drift*.0015)*distance;color('cloud_lit',c.material.color).lerp(U.cloud_shadow_col.value,.15+dim*.27)}
     rain.visible=wet>.08;
     if(rain.visible){
