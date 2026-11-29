@@ -26,40 +26,40 @@ export function enhanceDragonLook(dragonScene, burialUniform, nodes) {
       if (!mat) continue;
 
       if (mat.name === 'Oral cavity') {
-        if (n.isSkinnedMesh && !mat.userData._burialHooked) {
-          mat = mat.clone();
-          if (Array.isArray(n.material)) n.material[mi] = mat;
-          else n.material = mat;
-          mat.userData._burialHooked = true;
-          mat.onBeforeCompile = shader => {
-            shader.uniforms.buried = burialUniform;
-            shader.vertexShader = 'uniform float buried;\n' + shader.vertexShader.replace(
-              '#include <skinning_vertex>',
-              '#include <skinning_vertex>\nfloat headMask = smoothstep(.08, .28, position.z);\ntransformed.y -= buried * (.18 * headMask);'
-            );
-          };
+        // Hide the flat lip-flush Blender cut-cap on the skinned mesh that creates a triangle across the open snout,
+        // and replace it with a true concave dark throat cavity behind the fangs below.
+        if (n.isSkinnedMesh) {
+          n.visible = false;
+          continue;
         }
-        mat.roughness = 0.52;
+        // Palate_lining: tuck high and flat as dark shadowed roof behind upper fangs
+        mat.color.setHex(0x140304);
+        mat.roughness = 0.96;
         mat.metalness = 0.0;
-        mat.emissive = new T.Color(0x3a0906);
-        mat.emissiveIntensity = 0.35;
+        mat.emissive = new T.Color(0x0d0202);
+        mat.emissiveIntensity = 0.04;
+        n.scale.set(0.76, 0.36, 0.78);
+        n.position.set(0, 0.014, -0.022);
         oralMaterials.push(mat);
         continue;
       }
       if (mat.name === 'Tongue') {
-        mat.roughness = 0.34;
+        mat.color.setHex(0x5c181d);
+        mat.roughness = 0.72;
         mat.metalness = 0.0;
-        mat.emissive = new T.Color(0x450b10);
-        mat.emissiveIntensity = 0.38;
+        mat.emissive = new T.Color(0x1a0406);
+        mat.emissiveIntensity = 0.08;
+        n.scale.set(0.78, 0.42, 0.86);
+        n.position.set(0, -0.008, 0.052);
         tongueMat = mat;
         continue;
       }
       if (mat.name === 'Ivory') {
-        mat.roughness = 0.32;
+        mat.roughness = 0.28;
         mat.metalness = 0.04;
-        mat.color.setRGB(0.92, 0.78, 0.54);
-        mat.emissive = new T.Color(0x2e2010);
-        mat.emissiveIntensity = 0.34;
+        mat.color.setRGB(0.95, 0.88, 0.72);
+        mat.emissive = new T.Color(0x20160b);
+        mat.emissiveIntensity = 0.16;
         ivoryMat = mat;
         continue;
       }
@@ -191,15 +191,52 @@ export function enhanceDragonLook(dragonScene, burialUniform, nodes) {
     }
   });
 
-  // Local warm oral cavity & dragonfire point light inside the mouth
-  const mouthLight = new T.PointLight(0xff9c52, 0, 3.8, 1.8);
+  // True CONCAVE inner throat shell (BackSide) so looking into the open mouth reveals a deep dark 3D gullet
+  // with natural interior shading — never a flat lip triangle and never a convex red ball!
+  const throatMat = new T.MeshStandardMaterial({
+    color: 0x120304,
+    roughness: 0.96,
+    metalness: 0.0,
+    emissive: new T.Color(0x180302),
+    emissiveIntensity: 0.06,
+    side: T.BackSide
+  });
+  oralMaterials.push(throatMat);
+  if (nodes.palate) {
+    const gullet = new T.Mesh(new T.SphereGeometry(0.068, 16, 12), throatMat);
+    gullet.name = 'InnerThroat';
+    gullet.scale.set(0.88, 0.72, 1.15);
+    gullet.position.set(0, -0.024, -0.022);
+    gullet.castShadow = false;
+    nodes.palate.add(gullet);
+  }
+  if (nodes.jaw) {
+    // Dark concave floor lining tucked inside the lower jaw so no exterior sky/green leaks under the tongue
+    const jawMat = new T.MeshStandardMaterial({
+      color: 0x1a0506,
+      roughness: 0.94,
+      metalness: 0.0,
+      emissive: new T.Color(0x140303),
+      emissiveIntensity: 0.05
+    });
+    oralMaterials.push(jawMat);
+    const jawBed = new T.Mesh(new T.SphereGeometry(0.046, 12, 8), jawMat);
+    jawBed.name = 'InnerJawBed';
+    jawBed.scale.set(0.68, 0.16, 0.85);
+    jawBed.position.set(0, -0.016, 0.042);
+    jawBed.castShadow = false;
+    nodes.jaw.add(jawBed);
+  }
+
+  // Local warm oral cavity & dragonfire point light deep inside the throat
+  const mouthLight = new T.PointLight(0xff8c3a, 0, 2.4, 2.0);
   const anchor = nodes.palate || nodes.muzzle || nodes.head || dragonScene;
   if (anchor === nodes.palate) {
-    mouthLight.position.set(0, -0.012, 0.032);
+    mouthLight.position.set(0, -0.024, 0.005);
   } else if (anchor === nodes.muzzle) {
-    mouthLight.position.set(0, 0.008, -0.035);
+    mouthLight.position.set(0, 0.004, -0.045);
   } else {
-    mouthLight.position.set(0, 0.27, 0.43);
+    mouthLight.position.set(0, 0.26, 0.40);
   }
   anchor.add(mouthLight);
 
@@ -224,29 +261,29 @@ export function enhanceDragonLook(dragonScene, burialUniform, nodes) {
       sunWarmth.value = Math.max(0.22, dayish * stormDim + (skyState.flash || 0) * 0.6);
     }
 
-    // Open mouth light: reveals fangs & tongue when jaw opens, blazes orange-gold during fire!
-    const baseMouthLight = jawFrac * 0.72;
-    const fireLight = fireHeat.value * 3.8;
+    // Open mouth light: subtle warm illumination on fangs & tongue, warm ember glow only during fire
+    const baseMouthLight = jawFrac * 0.28;
+    const fireLight = fireHeat.value * 1.45;
     mouthLight.intensity = baseMouthLight + fireLight;
     if (fireHeat.value > 0.08) {
-      mouthLight.color.setHex(0xff7d1f);
-      mouthLight.distance = 5.2;
+      mouthLight.color.setHex(0xff7820);
+      mouthLight.distance = 3.2;
     } else {
-      mouthLight.color.setHex(0xffb478);
-      mouthLight.distance = 2.6;
+      mouthLight.color.setHex(0xffa466);
+      mouthLight.distance = 1.6;
     }
 
-    // Oral cavity & tongue glow warmly when mouth opens or charges flame
+    // Deep throat stays naturally dark shadowed crimson in roars, warming softly to ember orange during fire
     for (const m of oralMaterials) {
-      m.emissiveIntensity = 0.26 + jawFrac * 0.34 + fireHeat.value * 2.2;
-      if (fireHeat.value > 0.08) m.emissive.setHex(0xb83606);
-      else m.emissive.setHex(0x3a0906);
+      m.emissiveIntensity = 0.05 + jawFrac * 0.06 + fireHeat.value * 0.52;
+      if (fireHeat.value > 0.08) m.emissive.setHex(0xa83206);
+      else m.emissive.setHex(0x1a0303);
     }
     if (tongueMat) {
-      tongueMat.emissiveIntensity = 0.28 + jawFrac * 0.38 + fireHeat.value * 0.95;
+      tongueMat.emissiveIntensity = 0.06 + jawFrac * 0.08 + fireHeat.value * 0.28;
     }
     if (ivoryMat) {
-      ivoryMat.emissiveIntensity = 0.22 + jawFrac * 0.36 + fireHeat.value * 0.65;
+      ivoryMat.emissiveIntensity = 0.14 + jawFrac * 0.18 + fireHeat.value * 0.32;
     }
   }
 
