@@ -933,6 +933,19 @@ async function main(){
     stage:k=>{if(k)useStage(k);return stageKey},
     // Which paw vertex is lowest under the ground right now (for tuning contact).
     contact(){carrier.updateMatrixWorld(true);let worst=null;for(const i of feet.values()){skin.getVertexPosition(i,contactPoint).applyMatrix4(skin.matrixWorld);const gap=contactPoint.y-nav.height(contactPoint.x,contactPoint.z);if(!worst||gap<worst.gap)worst={gap:+gap.toFixed(3),i,local:[points.getX(i),points.getY(i),points.getZ(i)].map(v=>+v.toFixed(3))}}return {lift:+smoothAdj.toFixed(3),worst}},
+    // Filming helpers (trailer): drive the story and the camera directly.
+    tapEgg(){if(eggMode)eggTap();return egg.taps},
+    place(x,z,f){pos.set(x,z);prevPos.copy(pos);facing=f;desiredFacing=null;route=[];},
+    clearFeed(){pending=false;berries.visible=false;feed.disabled=false;feed.textContent='Дать ягоды'},
+    hatchNow(){if(eggMode)hatch()},
+    eggReset(){backToEgg()},
+    feedNow(){feed.click()},fireNow(){fireBtn?.onclick?.()},sleepNow(){sleepBtn?.onclick?.()},
+    evolveTo(k){evolve(k)},
+    cam(p,t){camGoal=null;camera.position.set(...p);controls.target.set(...t);controls.update();camera.lookAt(...t)},
+    where(){return {pos:[pos.x,groundY,pos.y],facing,height:carrier.position.y,tree:[treePos.x,treePos.y],egg:[eggSpot.x,eggSpot.y],heart:pulseHeart.worldPos(new T.Vector3()).toArray()}},
+    ui(show){document.body.classList.toggle('film-clean',!show)},
+    sparks(n){games.progress().sparks=n},
+    buy(id){upgrades.buy(id)},
     // QA helpers: start a state now, park the camera beside the dragon.
     act(state,sec=2){start(state,sec);return phase},
     fly(){flightWait=clock+60;start('takeoff',1.15);return phase},
