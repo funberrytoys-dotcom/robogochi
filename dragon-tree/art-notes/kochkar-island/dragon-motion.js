@@ -1265,11 +1265,11 @@ export function createDragonMotion(dragonScene, opts = {}) {
       tgtRootOff[2] -= 0.036 * recoil + 0.022 * inhale;
       tgtRootOff[1] += 0.024 * inhale - 0.020 * recoil;
       applyLegSquash(0.26 * blast + 0.22 * inhale);
-      addDeg(torso, -12 * inhale + 8 * recoil, 0, 0);
-      addDeg(chest, -10 * inhale + 8 * recoil, 0, 0);
-      addDeg(neckLow, -18 * inhale + 14 * recoil - 8 * blast, 0, 0);
-      addDeg(neckHigh, -14 * inhale + 10 * recoil - 8 * blast, 0, 0);
-      addDeg(head, -12 * inhale - 13 * blast + 7 * recoil, 0, 0);
+      addDeg(torso, -10 * inhale + 8 * recoil, 0, 0);
+      addDeg(chest, -8 * inhale + 8 * recoil, 0, 0);
+      addDeg(neckLow, -12 * inhale + 12 * recoil - 7 * blast, 0, 0);
+      addDeg(neckHigh, -10 * inhale + 9 * recoil - 7 * blast, 0, 0);
+      addDeg(head, -9 * inhale - 11 * blast + 7 * recoil, 0, 0);
       applyWing(wingL, [-7 * blast, 18 * blast, 12 * inhale - 42 * blast], [0, 12 * blast, -16 * blast], [0, 7 * blast, -16 * blast], 0.85);
       applyWing(wingR, [7 * blast, -12 * blast, -14 * blast], [5 * blast, -9 * blast, 20 * blast], [0, -7 * blast, 20 * blast], 0.6);
       for (let i = 0; i < tail.length; i++) {

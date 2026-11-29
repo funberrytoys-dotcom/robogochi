@@ -219,29 +219,46 @@ export function enhanceDragonLook(dragonScene, burialUniform, nodes, extraOpts =
   });
   oralMaterials.push(throatMat);
   if (nodes.palate) {
-    const gullet = new T.Mesh(new T.SphereGeometry(0.056, 16, 12), throatMat);
+    const gullet = new T.Mesh(new T.SphereGeometry(0.062, 16, 12), throatMat);
     gullet.name = 'InnerThroat';
-    gullet.scale.set(0.86, 0.68, 1.05);
-    gullet.position.set(0, -0.022, -0.036);
+    gullet.scale.set(0.95, 0.78, 1.18);
+    gullet.position.set(0, -0.026, -0.030);
     gullet.castShadow = false;
     nodes.palate.add(gullet);
   }
   if (nodes.jaw) {
-    // Dark concave floor lining tucked inside the lower jaw so no exterior sky/green leaks under the tongue
+    // Dark floor & cheek backing inside the lower jaw so no sky ever leaks through the jaw hinge or sides
     const jawMat = new T.MeshStandardMaterial({
       color: 0x1a0506,
       roughness: 0.94,
       metalness: 0.0,
       emissive: new T.Color(0x140303),
-      emissiveIntensity: 0.05
+      emissiveIntensity: 0.05,
+      clippingPlanes: clipPlanes || []
     });
     oralMaterials.push(jawMat);
-    const jawBed = new T.Mesh(new T.SphereGeometry(0.046, 12, 8), jawMat);
+    const jawBed = new T.Mesh(new T.SphereGeometry(0.042, 14, 10), jawMat);
     jawBed.name = 'InnerJawBed';
-    jawBed.scale.set(0.68, 0.16, 0.85);
-    jawBed.position.set(0, -0.016, 0.042);
+    jawBed.scale.set(0.74, 0.14, 0.86);
+    jawBed.position.set(0, -0.004, 0.044);
     jawBed.castShadow = false;
     nodes.jaw.add(jawBed);
+  }
+  // Internal throat-to-neck seal tucked cleanly INSIDE the neck column behind the jaw hinge:
+  // invisible in idle, smoothly fills the inner throat behind the chin when head pitches high!
+  const neckSealMat = new T.MeshStandardMaterial({
+    color: 0x6b5144,
+    roughness: 0.96,
+    metalness: 0.0,
+    clippingPlanes: clipPlanes || []
+  });
+  if (nodes.palate) {
+    const neckSeal = new T.Mesh(new T.SphereGeometry(0.040, 14, 10), neckSealMat);
+    neckSeal.name = 'NeckHeadSeal';
+    neckSeal.scale.set(0.84, 0.78, 0.88);
+    neckSeal.position.set(0, -0.038, -0.082);
+    neckSeal.castShadow = false;
+    nodes.palate.add(neckSeal);
   }
 
   // Local warm oral cavity & dragonfire point light deep inside the throat
