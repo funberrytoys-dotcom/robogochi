@@ -10,6 +10,7 @@ import {createMiniGames} from './minigames.js';
 import {createDragonMotion} from './dragon-motion.js';
 import {enhanceDragonLook} from './dragon-look.js';
 import {createUpgrades} from './upgrades.js';
+import {createEgg} from './egg.js';
 
 const canvas=document.querySelector('canvas'),loading=document.querySelector('#loading');
 const mood=document.querySelector('#mood'),hint=document.querySelector('#hint'),feed=document.querySelector('#feed');
@@ -33,7 +34,8 @@ const names={
   purr:'Довольно урчит',
   seek:'Унюхал ягоды',
   angry:'Предупреждающе рычит',
-  fire:'Выдыхает золотое пламя'
+  fire:'Выдыхает золотое пламя',
+  egg:'Тёплое яйцо у Древа'
 };
 
 function makeDustCloudTex(){
@@ -163,6 +165,12 @@ async function main(){
   }
   useStage(stageKey);
 
+  // First visit: an egg in a nest by the Heart Tree. Three taps and the baby hatches.
+  const eggSpot=new T.Vector2(treePos.x+1.05,treePos.y+.8);
+  const egg=createEgg({scene,surface,at:eggSpot});
+  let eggMode=Boolean(baby)&&stageKey==='baby'&&localStorage.getItem('toysberry.kochkar.hatched')!=='1';
+  egg.group.visible=eggMode;pose.visible=!eggMode;
+
   // Paw vertices per leg (model +X = left, +Z = forward) for the per-leg ground feedback.
   const pawOf=i=>(points.getZ(i)>.08?(points.getX(i)>0?'LF':'RF'):(points.getX(i)>0?'LH':'RH'));
   const pawGap={LF:0,RF:0,LH:0,RH:0};
@@ -178,12 +186,13 @@ async function main(){
   toggle.onchange=()=>skeleton.visible=toggle.checked;
   const stageRow=document.createElement('div');stageRow.className='sky-chips';stageRow.setAttribute('role','group');stageRow.setAttribute('aria-label','Стадия дракона');
   const stageChips={};
-  for(const [key,label] of [['baby','Малыш'],['teen','Подросток'],['elder','Высший']]){
-    const b=document.createElement('button');b.type='button';b.className='sky-chip';b.textContent=label;b.onclick=()=>evolve(key);stageRow.append(b);stageChips[key]=b;
+  for(const [key,label] of [['egg','Яйцо'],['baby','Малыш'],['teen','Подросток'],['elder','Высший']]){
+    const b=document.createElement('button');b.type='button';b.className='sky-chip';b.textContent=label;
+    b.onclick=()=>key==='egg'?backToEgg():(eggMode?(hatch(),evolve(key)):evolve(key));stageRow.append(b);stageChips[key]=b;
   }
   const stageLbl=document.createElement('label');stageLbl.textContent='Стадия дракона';stageLbl.append(stageRow);
   document.querySelector('details>div').prepend(stageLbl);
-  const markStage=()=>{for(const [k,b] of Object.entries(stageChips))b.setAttribute('aria-pressed',String(k===stageKey))};markStage();
+  const markStage=()=>{for(const [k,b] of Object.entries(stageChips))b.setAttribute('aria-pressed',String(eggMode?k==='egg':k===stageKey))};
 
   // Quick Sky Preset Chips inside the single Sky <details>
   const hourSel=document.querySelector('#hour'),weatherSel=document.querySelector('#weather');
@@ -282,6 +291,8 @@ async function main(){
   const pos=nav.nearest(new T.Vector2(...stops[0])),prevPos=pos.clone(),from=pos.clone(),dest=pos.clone(),mealStand=pos.clone();
   let route=[],lengths=[],walkLength=0;
   let groundY=surface(pos.x,pos.y),facing=-.43,prevFacing=-.43,yawVel=0,desiredFacing=null,smoothAdj=0;
+  markStage();
+  if(eggMode)pos.copy(eggSpot);
   let phase='idle',age=0,limit=3,clock=0,nextStep=0,walkTurn=0,visits=0,flightWait=11,sleepWait=32,pending=false,queuedWake=false,wingSlip=0;
   let fireIntensity=0,aimYaw=0,aimPitch=0,interactionUntil=0;
   let skyState={wind:.6,weather:0,hour:13.8,flash:0,wet:0};
@@ -465,7 +476,33 @@ async function main(){
     }
   }
 
+  function eggHint(){hint.textContent='Сначала постучи по яйцу — малыш вот-вот проснётся';egg.tap&&null}
+  function eggTap(){
+    voice.start();const n=egg.tap();const top=egg.top();
+    voice.play('pop',n);games.burst(top,0xffe6a0,8+n*4,1.2+n*.4,.6);pulseHeart.boost(.35*n);
+    mood.textContent=['','Яйцо шевельнулось!','Трещинки светятся…','Сейчас вылупится!'][Math.min(3,n)];
+    if(n>=3)setTimeout(hatch,380);
+  }
+  function hatch(){
+    egg.hatch();eggMode=false;try{localStorage.setItem('toysberry.kochkar.hatched','1')}catch{}
+    pos.copy(eggSpot);facing=Math.atan2(camera.position.x-pos.x,camera.position.z-pos.y);
+    pose.visible=true;evoT=0;evoFrom=.25;
+    const c=egg.top();games.burst(c,0xffe39a,46,3.2,1.2);games.burst(c,0x8ff0c0,26,2.4,.9);games.shockwave(c,0xffe3a0,4.5,false);
+    pulseHeart.boost(1.6);voice.play('win');start('purr',2.8);mood.textContent='Вылупился малыш Кочкарь!';
+  }
+  function backToEgg(){
+    egg.reset();eggMode=true;try{localStorage.setItem('toysberry.kochkar.hatched','0')}catch{}
+    if(stageKey!=='baby')useStage('baby');markStage();
+    pending=false;berries.visible=false;feed.disabled=false;feed.textContent='Дать ягоды';burial.value=0;
+    pos.copy(eggSpot);pose.visible=false;start('egg',99);
+  }
+  // While the egg waits, the care buttons only hint at tapping it.
+  document.addEventListener('click',e=>{
+    if(eggMode&&e.target.closest?.('#games-btn,#fire-btn,#sleep-btn,#feed,#st-feed-btn,#st-sleep-btn')){e.stopPropagation();e.preventDefault();eggHint()}
+  },true);
+
   function decide(){
+    if(eggMode){start('egg',99);return}
     if(games.isActive()){start('idle',4);return}
     if(pending){if(phase==='sleep'||phase==='dig'){queuedWake=true;start('wake',1.55)}else start('seek',1);return}
     if(clock>=sleepWait){sleepWait=clock+52+Math.random()*9;start('dig',2.25);return}
@@ -599,6 +636,7 @@ async function main(){
     }
     const nx=e.clientX/canvas.clientWidth*2-1,ny=1-e.clientY/canvas.clientHeight*2;
     petRay.setFromCamera(new T.Vector2(nx,ny),camera);
+    if(eggMode){if(egg.hit(petRay))eggTap();return}
     if(['walk','idle','grumble'].includes(phase)&&petRay.intersectObject(skin,false).length){
       start('angry',3.15);
       return;
@@ -709,6 +747,7 @@ async function main(){
       controls.target.y+=cameraLift;camera.position.y+=cameraLift;
     }
 
+    egg.update(dt);
     groundY=surface(pos.x,pos.y);burial.value=bury;
     if(evoT<1){evoT=Math.min(1,evoT+dt/1.1);pose.scale.setScalar(scale*(evoFrom+(1-evoFrom)*easeBack(evoT)))}
     carrier.position.set(pos.x,groundY+height-scale*stage.bury*bury+.026*Math.sin(clock*1.4)*bury,pos.y);carrier.rotation.y=facing;
@@ -765,7 +804,7 @@ async function main(){
       statsSaveTimer=0;
       const lvl=Math.min(6,1+Math.floor(games.progress().bond/45));
       const want=lvl>=5?'elder':lvl>=3?'teen':'baby';
-      if(baby&&STAGE_ORDER.indexOf(want)>STAGE_ORDER.indexOf(stageKey)&&!games.isActive()&&['idle','walk','grumble','purr'].includes(phase))evolve(want);
+      if(baby&&!eggMode&&STAGE_ORDER.indexOf(want)>STAGE_ORDER.indexOf(stageKey)&&!games.isActive()&&['idle','walk','grumble','purr'].includes(phase))evolve(want);
       try{localStorage.setItem(STATS_KEY,JSON.stringify(stats))}catch{}
       renderStatsUI();
     }
@@ -833,7 +872,8 @@ async function main(){
     games.update(dt,clock);
     upgrades.update(dt,clock);
 
-    if(clock>10&&!games.isActive()){
+    if(eggMode)hint.textContent=egg.taps?'Ещё! Постучи по яйцу':'Постучи по яйцу три раза';
+    else if(clock>10&&!games.isActive()){
       hint.textContent=phase==='sleep'?'Храпит под мхом · Разбуди ягодами':phase==='recover'?'Он бережёт больное крыло':'Нажми на Древо или открой ✦ Игры';
     }
   }
@@ -841,7 +881,7 @@ async function main(){
   function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
   function windowBellJS(t,a,b,c,d){return smooth((t-a)/(b-a))*(1-smooth((t-c)/(d-c)))}
 
-  start('idle',3.2);loading.hidden=true;let last=performance.now(),manual=false,frameIdx=0;
+  start(eggMode?'egg':'idle',eggMode?99:3.2);loading.hidden=true;let last=performance.now(),manual=false,frameIdx=0;
   function frame(t){
     requestAnimationFrame(frame);
     if(document.hidden||manual)return;
