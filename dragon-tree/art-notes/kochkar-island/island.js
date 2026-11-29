@@ -133,6 +133,7 @@ async function main(){
   const groundRay=new T.Raycaster(),down=new T.Vector3(0,-1,0);
   function surface(x,z){groundRay.set(new T.Vector3(x,6,z),down);return groundRay.intersectObject(plateau,true)[0]?.point.y??-8}
 
+  const moonTreeRaw=moonGltf?treeModel.scene.clone(true):null;
   const tree=sized(treeModel.scene,3.65,'y',true);
   const treePos=new T.Vector2(-2.55,.10);
   tree.position.set(treePos.x,surface(treePos.x,treePos.y)-.04,treePos.y);
@@ -375,22 +376,26 @@ async function main(){
   // LIVE DRAGON PARAMETERS (Health, Satiety, Mood, Energy, Flame) + UI SHEET
   // =========================================================================
   const STATS_KEY='toysberry.kochkar.stats.v1';
-  const stats=(()=>{
+  const MOON_STATS_KEY='toysberry.moon.stats.v1';
+  const loadStats=(key,def)=>{
     try{
-      const s=JSON.parse(localStorage.getItem(STATS_KEY)||'{}');
+      const s=JSON.parse(localStorage.getItem(key)||'{}');
       return {
-        health:Number.isFinite(s.health)?s.health:88,
-        satiety:Number.isFinite(s.satiety)?s.satiety:76,
-        mood:Number.isFinite(s.mood)?s.mood:84,
-        energy:Number.isFinite(s.energy)?s.energy:82,
-        flame:Number.isFinite(s.flame)?s.flame:74
+        health:Number.isFinite(s.health)?s.health:def.health,
+        satiety:Number.isFinite(s.satiety)?s.satiety:def.satiety,
+        mood:Number.isFinite(s.mood)?s.mood:def.mood,
+        energy:Number.isFinite(s.energy)?s.energy:def.energy,
+        flame:Number.isFinite(s.flame)?s.flame:def.flame
       };
-    }catch{return {health:88,satiety:76,mood:84,energy:82,flame:74}}
-  })();
-  let statsSaveTimer=0;
-  function tweakStats(delta){
+    }catch{return {...def}}
+  };
+  const stats=loadStats(STATS_KEY,{health:88,satiety:76,mood:84,energy:82,flame:74});
+  const moonStats=loadStats(MOON_STATS_KEY,{health:92,satiety:80,mood:88,energy:86,flame:82});
+  let statsSaveTimer=0,activeIsland='kochkar';
+  function tweakStats(delta,target='kochkar'){
+    const bag=target==='moon'?moonStats:stats;
     for(const [k,v] of Object.entries(delta)){
-      if(k in stats)stats[k]=clamp(stats[k]+v,5,100);
+      if(k in bag)bag[k]=clamp(bag[k]+v,5,100);
     }
     renderStatsUI();
   }
@@ -399,10 +404,24 @@ async function main(){
   const closeStats=document.querySelector('#close-stats');
   const stFeedBtn=document.querySelector('#st-feed-btn');
   const stSleepBtn=document.querySelector('#st-sleep-btn');
+  const moonNames={
+    idle:'Парит в сиянии Лунного Древа',
+    walk:'Грациозно обходит Лунный остров',
+    seek:'Учуяла лунные ягоды',
+    eat:'Лакомится звёздными ягодами',
+    takeoff:'Расправляет перьевые крылья',
+    fly:'Парит над Лунным островом',
+    land:'Мягко опускается на поляну',
+    cast:'Выпускает Лунный звёздный залп!'
+  };
   function renderStatsUI(){
     if(!statsSheet||statsSheet.hidden)return;
+    const isMoon=activeIsland==='moon'&&Boolean(moonNeighbor);
+    const bag=isMoon?moonStats:stats;
+    const titleEl=document.querySelector('#stats-title');
+    if(titleEl)titleEl.textContent=isMoon?'Параметры Лунной':'Параметры Кочкаря';
     for(const k of ['health','satiety','mood','energy','flame']){
-      const val=Math.round(stats[k]);
+      const val=Math.round(bag[k]);
       const vEl=document.querySelector('#sv-'+k),fEl=document.querySelector('#sf-'+k);
       if(vEl)vEl.textContent=val+'%';
       if(fEl)fEl.style.width=val+'%';
@@ -413,23 +432,40 @@ async function main(){
     const rankEl=document.querySelector('#st-rank');
     if(rankEl){
       const lvl=Math.min(6,1+Math.floor(prog.bond/45));
-      rankEl.textContent=`${stage.rank} · Ур. ${lvl} · ${names[phase]||'Спокоен'}`;
+      rankEl.textContent=isMoon
+        ?`Лунный высший дракон · Ур. ${lvl} · ${moonNames[moonNeighbor.phase]||'Спокойна'}`
+        :`${stage.rank} · Ур. ${lvl} · ${names[phase]||'Спокоен'}`;
     }
     const wingEl=document.querySelector('#st-wing');
     if(wingEl){
-      wingEl.textContent=phase==='sleep'
-        ?'Крепко спит под мхом — восстанавливает силы'
-        :stats.satiety<45?'Проголодался — пора угостить лесными ягодами'
-        :'Правое крыло заживает · береги его';
+      if(isMoon){
+        wingEl.textContent=bag.satiety<45
+          ?'Проголодалась — угости звёздными ягодами'
+          :'Лунное Древо питает её звёздной силой';
+      }else{
+        wingEl.textContent=phase==='sleep'
+          ?'Крепко спит под мхом — восстанавливает силы'
+          :bag.satiety<45?'Проголодался — пора угостить лесными ягодами'
+          :'Правое крыло заживает · береги его';
+      }
     }
+    if(stSleepBtn)stSleepBtn.textContent=isMoon?'🕊 Отправить в полёт':'💤 Уложить спать';
   }
   if(bondPill&&statsSheet){
     bondPill.onclick=()=>{voice.start();statsSheet.hidden=false;renderStatsUI()};
     statsSheet.addEventListener('click',e=>{if(e.target===statsSheet)statsSheet.hidden=true});
   }
   if(closeStats&&statsSheet)closeStats.onclick=()=>{statsSheet.hidden=true};
-  if(stFeedBtn&&statsSheet)stFeedBtn.onclick=()=>{statsSheet.hidden=true;feed.click()};
-  if(stSleepBtn&&statsSheet)stSleepBtn.onclick=()=>{statsSheet.hidden=true;sleepBtn?.click()};
+  if(stFeedBtn&&statsSheet)stFeedBtn.onclick=()=>{
+    statsSheet.hidden=true;
+    if(activeIsland==='moon'&&moonNeighbor)feedMoon();
+    else feed.click();
+  };
+  if(stSleepBtn&&statsSheet)stSleepBtn.onclick=()=>{
+    statsSheet.hidden=true;
+    if(activeIsland==='moon'&&moonNeighbor)flyMoon();
+    else sleepBtn?.click();
+  };
 
   function sampleRouteAt(dist){
     if(!route.length)return pos.clone();
@@ -463,27 +499,28 @@ async function main(){
   }
 
   let camGoal=null,camPresetIdx=0;
-  const camLabels=moonGltf?['Вид','Портрет','Древо','🌙 Сосед']:['Вид','Портрет','Древо'];
+  const camLabels=['Вид','Портрет','Древо'];
   function setCameraGoal(camPos,targetPos){camGoal={pos:camPos.clone(),target:targetPos.clone()}}
   controls.addEventListener('start',()=>{camGoal=null});
 
-  // ---- Neighboring Floating Moon Sanctuary Island + Live 102-bone Moon Elder Dragon ----
+  // ---- Full-Fledged Neighboring Moon Sanctuary Island + Lunar Heart Tree + Live 102-bone Moon Elder Dragon ----
+  // Owned by the SAME player: switch seamlessly between Kochkar's Emerald Island & Moon's Lunar Island!
   let moonNeighbor=null;
   if(moonGltf){
-    const moonCenter=new T.Vector3(7.6,1.35,-8.8);
+    const moonCenter=new T.Vector3(14.0,.85,-11.5);
     const moonIsle=plateau.clone(true);
-    moonIsle.scale.set(.74,.62,.74);
+    moonIsle.scale.copy(plateau.scale);
     moonIsle.position.copy(moonCenter);
-    moonIsle.rotation.y=1.15;
-    // Give the neighboring moon island a subtle silver-lavender twilight stone tint
+    moonIsle.rotation.y=.18;
+    // Moonlit silver-lavender tint over the full plateau rock & moss terrain
     moonIsle.traverse(n=>{
       if(!n.isMesh)return;
       const src=n.material;
       if(src&&src.isMeshStandardMaterial){
         const m=src.clone();
-        m.color.multiply(new T.Color(.84,.80,1.06));
-        m.emissive=new T.Color(0x1b1530);
-        m.emissiveIntensity=.35;
+        m.color.multiply(new T.Color(.80,.78,1.10));
+        m.emissive=new T.Color(0x16102c);
+        m.emissiveIntensity=.28;
         n.material=m;
       }
       n.receiveShadow=true;
@@ -491,53 +528,157 @@ async function main(){
     scene.add(moonIsle);
     moonIsle.updateMatrixWorld(true);
     const moonRay=new T.Raycaster();
-    const moonSurface=(x,z)=>{moonRay.set(new T.Vector3(x,moonCenter.y+5,z),down);return moonRay.intersectObject(moonIsle,true)[0]?.point.y??moonCenter.y};
+    const moonSurface=(x,z)=>{moonRay.set(new T.Vector3(x,moonCenter.y+6,z),down);return moonRay.intersectObject(moonIsle,true)[0]?.point.y??(moonCenter.y-8)};
     const moonBaseY=moonSurface(moonCenter.x,moonCenter.z);
 
-    // Glowing lunar rune ring crowning the neighboring island
+    // Own Full-Sized Lunar Heart Tree with glowing sapphire-violet Heartwood & moonblossom canopy!
+    const moonTree=sized(moonTreeRaw,3.65,'y',true);
+    const moonTreePos=new T.Vector2(moonCenter.x-2.45,moonCenter.z+.15);
+    const mtY=moonSurface(moonTreePos.x,moonTreePos.y);
+    moonTree.position.set(moonTreePos.x,(mtY>moonCenter.y-1?mtY:moonBaseY)-.04,moonTreePos.y);
+    moonTree.rotation.y=.82;
+    const moonHeart=heartwood(moonTree,moonTreeRaw,{lunar:true});
+    hueShift(moonTree,{value:1},{from:.30,to:.74,width:.18,sat:1.22});
+    scene.add(moonTree);
+
+    // Sculpted boulders around the Moon Island perimeter (leaving a spacious central plaza!)
+    const moonRockOffsets=[[-1.95,-1.35,1.15,.8],[-2.65,-.45,.62,2.4],[2.35,-.98,.95,1.15],[2.68,-.48,.48,3.9],[1.85,1.22,.50,2.1],[-1.80,1.30,.44,1.6]];
+    for(const [rx,rz,sc,ang] of moonRockOffsets){
+      const wx=moonCenter.x+rx,wz=moonCenter.z+rz,ry=moonSurface(wx,wz);
+      if(ry<moonCenter.y-.9)continue;
+      const r=rock.clone(true);
+      r.scale.multiplyScalar(sc);r.rotation.y=ang;r.position.set(wx,ry-.055,wz);
+      r.traverse(n=>{if(n.isMesh&&n.material?.isMeshStandardMaterial){const m=n.material.clone();m.color.multiply(new T.Color(.84,.82,1.12));n.material=m}});
+      scene.add(r);
+    }
+
+    // Lush twilight moon-grass, ferns, lavender blooms & bushes scattered around Moon Island
+    {
+      let mSeed=77412;const mRnd=()=>((mSeed=(1664525*mSeed+1013904223)>>>0)/4294967296);
+      const mClusters=[[moonTreePos.x,moonTreePos.y],[moonTreePos.x+.55,moonTreePos.y+.25]];
+      for(let i=0;i<44;i++){
+        const lx=(mRnd()-.5)*8.2,lz=(mRnd()-.5)*6.6;
+        if(Math.hypot(lx*.78,lz)<1.55)continue;
+        const wx=moonCenter.x+lx,wz=moonCenter.z+lz;
+        if(moonSurface(wx,wz)>moonCenter.y-.55)mClusters.push([wx,wz]);
+      }
+      const mShade=new T.Color(),mD=new T.Object3D();
+      const scatterMoon=(gltfP,cnt,maxH)=>{
+        const proto=gltfP.scene;proto.updateMatrixWorld(true);
+        const box=new T.Box3().setFromObject(proto),sz=box.getSize(new T.Vector3()),ctr=box.getCenter(new T.Vector3());
+        const shift=new T.Matrix4().makeTranslation(-ctr.x,-box.min.y,-ctr.z),sites=[];
+        for(let i=0;i<cnt;i++){
+          const [cx,cz]=mClusters[i%mClusters.length];
+          const wx=cx+(mRnd()-.5)*.92,wz=cz+(mRnd()-.5)*.90,h=moonSurface(wx,wz);
+          if(h<moonCenter.y-.55)continue;
+          mD.position.set(wx,h-.025,wz);mD.rotation.y=mRnd()*6.28;mD.scale.setScalar(maxH*(.38+.66*mRnd())/sz.y);mD.updateMatrix();
+          sites.push(mD.matrix.clone());
+        }
+        if(!sites.length)return;
+        proto.traverse(mesh=>{
+          if(!mesh.isMesh)return;
+          const mat=mesh.material.clone();
+          mat.roughness=.92;mat.alphaTest=.48;mat.transparent=false;mat.side=T.DoubleSide;mat.metalness=0;
+          const inst=new T.InstancedMesh(mesh.geometry,mat,sites.length);
+          for(let i=0;i<sites.length;i++){
+            inst.setMatrixAt(i,sites[i].clone().multiply(shift).multiply(mesh.matrixWorld));
+            inst.setColorAt(i,mShade.setRGB(.68+mRnd()*.22,.64+mRnd()*.18,.94+mRnd()*.18));
+          }
+          inst.receiveShadow=true;scene.add(inst);
+        });
+      };
+      scatterMoon(plants[0],isMobile?56:96,.30);
+      scatterMoon(plants[1],isMobile?24:40,.52);
+      scatterMoon(plants[2],isMobile?26:44,.36);
+      scatterMoon(plants[3],isMobile?6:10,.66);
+    }
+
+    // Rising lavender-gold starlight motes around the Lunar Heart Tree
+    const mmCount=isMobile?24:40,mmCoords=new Float32Array(mmCount*3),mmOrig=[];
+    for(let i=0;i<mmCount;i++){
+      const nearTree=i<18;
+      mmOrig.push(nearTree
+        ?[moonTreePos.x+(Math.random()-.5)*2.4,moonBaseY+.4+Math.random()*2.8,moonTreePos.y+(Math.random()-.5)*2.4,Math.random()*7,1]
+        :[moonCenter.x+(Math.random()-.5)*7.8,moonBaseY+.25+Math.random()*2.6,moonCenter.z+(Math.random()-.5)*6.4,Math.random()*7,0]);
+    }
+    const mmGeo=new T.BufferGeometry();
+    mmGeo.setAttribute('position',new T.BufferAttribute(mmCoords,3));
+    const mmPts=new T.Points(mmGeo,new T.ShaderMaterial({
+      transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{t:{value:0}},
+      vertexShader:'uniform float t;varying float fade;void main(){vec4 v=modelViewMatrix*vec4(position,1.);fade=.25+.75*pow(.5+.5*sin(t*1.9+position.x*2.1+position.z*1.8),2.);gl_Position=projectionMatrix*v;gl_PointSize=clamp(32./-v.z,2.0,9.0);}',
+      fragmentShader:'varying float fade;void main(){float d=length(gl_PointCoord-.5);float c=1.-smoothstep(.04,.5,d);vec3 col=mix(vec3(.78,.64,1.),vec3(1.,.90,.62),.38);gl_FragColor=vec4(col,c*c*fade);}'
+    }));
+    mmPts.frustumCulled=false;scene.add(mmPts);
+
+    // Glowing lunar rune ring crowning the Moon Island plaza
     const moonRuneU={uTime:{value:0},uPulse:{value:0}};
-    const moonRune=new T.Mesh(new T.PlaneGeometry(4.8,4.8),new T.ShaderMaterial({
+    const moonRune=new T.Mesh(new T.PlaneGeometry(5.6,5.6),new T.ShaderMaterial({
       transparent:true,depthWrite:false,uniforms:moonRuneU,
       vertexShader:'varying vec2 vP;void main(){vP=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader:`varying vec2 vP;uniform float uTime,uPulse;
         void main(){
           float r=length(vP),a=atan(vP.y,vP.x);
-          float r1=smoothstep(.08,0.,abs(r-1.85)),r2=smoothstep(.05,0.,abs(r-1.15));
-          float tk=smoothstep(.76,.98,cos(a*18.+uTime*.25))*smoothstep(.16,0.,abs(r-1.65));
+          float r1=smoothstep(.08,0.,abs(r-2.25)),r2=smoothstep(.05,0.,abs(r-1.35));
+          float tk=smoothstep(.76,.98,cos(a*18.+uTime*.25))*smoothstep(.16,0.,abs(r-2.0));
           float g=(r1*.6+r2*.35+tk*.45)*(.55+.95*uPulse);
           vec3 col=mix(vec3(.72,.58,1.),vec3(1.,.90,.55),.35+.45*uPulse);
-          gl_FragColor=vec4(col,g*(1.-smoothstep(2.0,2.35,r)));
+          gl_FragColor=vec4(col,g*(1.-smoothstep(2.4,2.75,r)));
         }`
     }));
     moonRune.rotation.x=-Math.PI/2;
-    moonRune.position.set(moonCenter.x,moonBaseY+.03,moonCenter.z);
+    moonRune.position.set(moonCenter.x+.55,moonSurface(moonCenter.x+.55,moonCenter.z)+.03,moonCenter.z);
     scene.add(moonRune);
 
-    const moonLight=new T.PointLight(0xcbb0ff,1.6,9.5,1.7);
-    moonLight.position.set(moonCenter.x,moonBaseY+1.6,moonCenter.z);
+    const moonLight=new T.PointLight(0xcbb0ff,1.65,11.0,1.6);
+    moonLight.position.set(moonCenter.x+.4,moonBaseY+1.9,moonCenter.z);
     scene.add(moonLight);
 
+    // Glowing Lunar Star-Berries platter for feeding the Moon Dragon!
+    const moonBerries=new T.Group();scene.add(moonBerries);moonBerries.visible=false;
+    const mBerryMat=new T.MeshStandardMaterial({color:0xb574ff,roughness:.28,emissive:0x6e36cc,emissiveIntensity:.65});
+    for(let i=0;i<7;i++){
+      const b=new T.Mesh(new T.SphereGeometry(.09,12,8),mBerryMat);
+      b.position.set(Math.cos(i*2.4)*.14,.07+i%2*.09,Math.sin(i*2.4)*.14);
+      moonBerries.add(b);
+    }
+    const mLeaf=new T.Mesh(new T.SphereGeometry(.1,9,6),new T.MeshStandardMaterial({color:0x6dc8d6,emissive:0x1b4252,emissiveIntensity:.35}));
+    mLeaf.scale.set(.6,.25,1.5);mLeaf.position.set(0,.23,0);moonBerries.add(mLeaf);
+
+    // Ground contact shadow beneath Moon Dragon
+    const moonShadow=new T.Mesh(new T.PlaneGeometry(2.45,3.25),new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowTex),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
+    moonShadow.rotation.x=-Math.PI/2;scene.add(moonShadow);
+
     const moonModel=moonGltf.scene;
+    moonModel.traverse(n=>{if(n.isMesh){n.castShadow=true;n.frustumCulled=false}});
     const moonRig=createMoonMotion(moonModel);
     moonRig.setStride(.56);
     const moonLook=enhanceMoonLook(moonModel);
-    moonLook.uniforms.cartoonMode=cartoonMode; // Live-synced with Kochkar's WoW / Cartoon switcher!
+    moonLook.uniforms.cartoonMode=cartoonMode; // Live-synced with WoW / Cartoon switcher!
 
     const moonCarrier=new T.Group(),moonPose=new T.Group();
     moonCarrier.add(moonPose);moonPose.add(moonModel);
     moonPose.scale.setScalar(3.15);
     moonModel.position.set(-.06,0,-.18);
-    const moonFacing0=Math.atan2(-moonCenter.x,-moonCenter.z); // faces warmly toward Kochkar's island!
-    moonCarrier.position.set(moonCenter.x,moonBaseY,moonCenter.z);
+    const moonFacing0=Math.atan2(-moonCenter.x,-moonCenter.z);
+    moonCarrier.position.set(moonCenter.x+.45,moonBaseY,moonCenter.z);
     moonCarrier.rotation.y=moonFacing0;
     scene.add(moonCarrier);
 
+    // Safe open patrol points on Moon Island (clear of the Lunar Heart Tree & perimeter boulders)
+    const moonStops=[[0.55,0.12],[1.45,-0.55],[-0.42,-0.65],[0.78,0.85],[-0.62,0.52]].filter(([lx,lz])=>moonSurface(moonCenter.x+lx,moonCenter.z+lz)>moonCenter.y-.55);
+
     moonNeighbor={
       center:moonCenter,baseY:moonBaseY,surface:moonSurface,
+      isle:moonIsle,tree:moonTree,treePos:moonTreePos,heart:moonHeart,
+      motes:{geo:mmGeo,coords:mmCoords,orig:mmOrig,pts:mmPts},
+      berries:moonBerries,shadow:moonShadow,stops:moonStops,stopIdx:0,
       carrier:moonCarrier,pose:moonPose,model:moonModel,rig:moonRig,look:moonLook,
       runeU:moonRuneU,light:moonLight,
       phase:'idle',age:0,limit:7.5,facing:moonFacing0,
-      local:new T.Vector2(0,0),prevLocal:new T.Vector2(0,0),
+      local:new T.Vector2(.45,0),prevLocal:new T.Vector2(.45,0),
+      walkFrom:new T.Vector2(.45,0),walkTo:new T.Vector2(.45,0),
+      landFrom:new T.Vector2(.45,0),landH:0,
+      mealLocal:new T.Vector2(.45,0),pendingMeal:false,
       height:0,bank:0,tilt:0,angle:0,cycle:0,castFired:false
     };
   }
@@ -753,36 +894,157 @@ async function main(){
     };
   }
 
-  if(camBtn){
-    camBtn.onclick=()=>{
-      camPresetIdx=(camPresetIdx+1)%camLabels.length;
-      camBtn.textContent=camLabels[camPresetIdx];
-      const narrow=innerWidth/innerHeight<.85;
-      if(camPresetIdx===0){
-        const d=narrow?14.2:12.7;
-        setCameraGoal(new T.Vector3(.62*d,.16*d+.20,.76*d),new T.Vector3(0,narrow?-.32:.14,0));
-      }else if(camPresetIdx===1){
-        const dir=fromYaw();
-        const k=Math.pow(scale/3.55,.8); // closer for the baby
-        const t=new T.Vector3(pos.x,groundY+(narrow?.76:.92)*k,pos.y);
-        const dist=(narrow?6.2:5.2)*k;
-        setCameraGoal(new T.Vector3(pos.x+dir.x*dist+dir.y*2.2*k,groundY+2.05*k,pos.y+dir.y*dist-dir.x*2.2*k),t);
-      }else if(camPresetIdx===2){
-        const hp=pulseHeart.worldPos(new T.Vector3());
-        const m=narrow?1.18:1;
-        setCameraGoal(new T.Vector3(treePos.x+5.4*m,hp.y+1.25,treePos.y+5.2*m),new T.Vector3(treePos.x*.55,hp.y*(narrow?.50:.65),treePos.y*.5));
-      }else if(moonNeighbor){
-        const mc=moonNeighbor.center,my=moonNeighbor.baseY;
-        const dist=narrow?6.8:5.4;
-        const f=moonNeighbor.facing;
-        setCameraGoal(
-          new T.Vector3(mc.x+Math.sin(f+.48)*dist,my+2.25,mc.z+Math.cos(f+.48)*dist),
-          new T.Vector3(mc.x,my+1.25,mc.z)
-        );
-        mood.textContent='В гостях у Лунного дракона';
-      }
-    };
+  const titleEl=document.querySelector('h1');
+  const islandBtns=document.querySelectorAll('#island-switch [data-island]');
+  const moonFlyBtn=document.querySelector('#moon-fly-btn');
+  const moonCastBtn=document.querySelector('#moon-cast-btn');
+  const moonWalkBtn=document.querySelector('#moon-walk-btn');
+  const moonFeedBtn=document.querySelector('#moon-feed-btn');
+
+  function startMoon(state,sec){
+    if(!moonNeighbor)return;
+    const M=moonNeighbor;
+    M.phase=state;M.age=0;M.limit=sec;
+    if(state==='cast')M.castFired=false;
+    if(state==='takeoff')M.angle=Math.atan2(M.local.y,M.local.x);
+    if(state==='land'){M.landFrom.copy(M.local);M.landH=M.height;}
+    if(state==='walk'&&M.stops.length){
+      M.stopIdx=(M.stopIdx+1)%M.stops.length;
+      M.walkFrom.copy(M.local);
+      M.walkTo.set(...M.stops[M.stopIdx]);
+      const dist=M.walkFrom.distanceTo(M.walkTo);
+      M.limit=Math.max(1.8,dist/.46);
+    }
+    if(state==='seek'){
+      M.walkFrom.copy(M.local);
+      M.walkTo.copy(M.mealLocal);
+      const dist=M.walkFrom.distanceTo(M.walkTo);
+      M.limit=Math.max(1.1,dist/.52);
+    }
+    if(activeIsland==='moon')mood.textContent=moonNames[state]||moonNames.idle;
   }
+  function flyMoon(){
+    if(!moonNeighbor||games.isActive())return;
+    voice.start();
+    if(['takeoff','fly','land'].includes(moonNeighbor.phase))return;
+    voice.play('wing');
+    startMoon('takeoff',1.1);
+    tweakStats({mood:8,energy:-6},'moon');
+    games.award(2,3);
+  }
+  function castMoon(){
+    if(!moonNeighbor||games.isActive())return;
+    voice.start();
+    if(['takeoff','fly','land'].includes(moonNeighbor.phase)){
+      hint.textContent='Дождись, пока Лунная приземлится';return;
+    }
+    voice.play('chime',treeChime++);
+    startMoon('cast',2.2);
+    moonNeighbor.heart.boost(1.1);
+    games.award(3,4);
+    tweakStats({mood:10,flame:12,energy:-4},'moon');
+  }
+  function walkMoon(){
+    if(!moonNeighbor||games.isActive())return;
+    voice.start();
+    if(['takeoff','fly','land'].includes(moonNeighbor.phase))return;
+    startMoon('walk',3.2);
+    tweakStats({mood:5},'moon');
+  }
+  function feedMoon(){
+    if(!moonNeighbor||games.isActive()||moonNeighbor.pendingMeal)return;
+    voice.start();
+    const M=moonNeighbor;
+    if(['takeoff','fly','land'].includes(M.phase)){
+      hint.textContent='Дождись, пока Лунная приземлится';return;
+    }
+    M.pendingMeal=true;
+    if(moonFeedBtn){moonFeedBtn.disabled=true;moonFeedBtn.textContent='🫐 На поляне'}
+    // Place glowing lunar berries in front of Moon Dragon on safe plateau ground
+    const fdx=Math.sin(M.facing),fdz=Math.cos(M.facing);
+    let bx=clamp(M.local.x+fdx*1.35,-1.2,2.1),bz=clamp(M.local.y+fdz*1.35,-1.4,1.5);
+    const wy=M.surface(M.center.x+bx,M.center.z+bz);
+    if(wy<M.center.y-.55){bx=.55;bz=.15;}
+    M.berries.position.set(M.center.x+bx,M.surface(M.center.x+bx,M.center.z+bz),M.center.z+bz);
+    M.berries.scale.setScalar(1);
+    M.berries.visible=true;
+    games.burst(M.berries.position.clone().add(new T.Vector3(0,.22,0)),0xd8a6ff,14,1.8,.8);
+    // Stand just behind the berries facing them
+    const toB=new T.Vector2(bx-M.local.x,bz-M.local.y);
+    const len=toB.length();
+    if(len>.95)M.mealLocal.set(bx-toB.x/len*.85,bz-toB.y/len*.85);
+    else M.mealLocal.copy(M.local);
+    startMoon('seek',1.6);
+  }
+  if(moonFlyBtn)moonFlyBtn.onclick=flyMoon;
+  if(moonCastBtn)moonCastBtn.onclick=castMoon;
+  if(moonWalkBtn)moonWalkBtn.onclick=walkMoon;
+  if(moonFeedBtn)moonFeedBtn.onclick=feedMoon;
+
+  function applyCamPreset(idx){
+    camPresetIdx=idx%camLabels.length;
+    if(camBtn)camBtn.textContent=camLabels[camPresetIdx];
+    const narrow=innerWidth/innerHeight<.85;
+    if(activeIsland==='moon'&&moonNeighbor){
+      const M=moonNeighbor,mc=M.center,my=M.baseY;
+      if(camPresetIdx===0){
+        const d=narrow?14.2:12.6;
+        setCameraGoal(new T.Vector3(mc.x+.58*d,my+.18*d+.35,mc.z+.78*d),new T.Vector3(mc.x,my+(narrow?-.18:.22),mc.z));
+      }else if(camPresetIdx===1){
+        const wx=mc.x+M.local.x,wz=mc.z+M.local.y,wy=M.carrier.position.y;
+        const dist=narrow?6.4:5.3;
+        setCameraGoal(
+          new T.Vector3(wx+Math.sin(M.facing+.42)*dist,wy+2.15,wz+Math.cos(M.facing+.42)*dist),
+          new T.Vector3(wx,wy+1.15,wz)
+        );
+      }else{
+        const hp=M.heart.worldPos(new T.Vector3());
+        const m=narrow?1.18:1;
+        setCameraGoal(
+          new T.Vector3(M.treePos.x+5.2*m,hp.y+1.25,M.treePos.y+5.2*m),
+          new T.Vector3(lerpNum(M.treePos.x,mc.x,.42),hp.y*(narrow?.52:.66),lerpNum(M.treePos.y,mc.z,.42))
+        );
+      }
+      return;
+    }
+    if(camPresetIdx===0){
+      const d=narrow?14.2:12.7;
+      setCameraGoal(new T.Vector3(.62*d,.16*d+.20,.76*d),new T.Vector3(0,narrow?-.32:.14,0));
+    }else if(camPresetIdx===1){
+      const dir=fromYaw();
+      const k=Math.pow(scale/3.55,.8); // closer for the baby
+      const t=new T.Vector3(pos.x,groundY+(narrow?.76:.92)*k,pos.y);
+      const dist=(narrow?6.2:5.2)*k;
+      setCameraGoal(new T.Vector3(pos.x+dir.x*dist+dir.y*2.2*k,groundY+2.05*k,pos.y+dir.y*dist-dir.x*2.2*k),t);
+    }else{
+      const hp=pulseHeart.worldPos(new T.Vector3());
+      const m=narrow?1.18:1;
+      setCameraGoal(new T.Vector3(treePos.x+5.4*m,hp.y+1.25,treePos.y+5.2*m),new T.Vector3(treePos.x*.55,hp.y*(narrow?.50:.65),treePos.y*.5));
+    }
+  }
+  function lerpNum(a,b,t){return a+(b-a)*t}
+
+  function switchIsland(which,preset=0){
+    if(which==='moon'&&!moonNeighbor)return;
+    if(games.isActive())return;
+    activeIsland=which==='moon'?'moon':'kochkar';
+    document.body.classList.toggle('island-moon',activeIsland==='moon');
+    islandBtns.forEach(b=>b.classList.toggle('active',b.dataset.island===activeIsland));
+    if(titleEl)titleEl.textContent=activeIsland==='moon'?'Лунная':stage.title;
+    if(activeIsland==='moon'){
+      mood.textContent=moonNames[moonNeighbor.phase]||moonNames.idle;
+      hint.textContent='Нажми на Лунную, её Древо или кнопки внизу';
+    }else{
+      mood.textContent=names[phase]||names.idle;
+      hint.textContent=eggMode?'Постучи по яйцу три раза':'Нажми на Древо или открой ✦ Игры';
+    }
+    renderStatsUI();
+    applyCamPreset(preset);
+  }
+  islandBtns.forEach(b=>{b.onclick=()=>{voice.start();switchIsland(b.dataset.island,0)}});
+  if(!moonGltf){const sw=document.querySelector('#island-switch');if(sw)sw.hidden=true;}
+
+  if(camBtn)camBtn.onclick=()=>applyCamPreset(camPresetIdx+1);
 
   const aim=new T.Vector3(0,.14,0);
   controls.enableDamping=true;controls.enablePan=false;controls.minDistance=4.2;controls.maxDistance=24;
@@ -809,7 +1071,8 @@ async function main(){
     if(!rect.width||!rect.height)return;
     const nx=((e.clientX-rect.left)/rect.width)*2-1,ny=1-((e.clientY-rect.top)/rect.height)*2;
     lookRay.setFromCamera(new T.Vector2(nx,ny),camera);
-    const dist=camera.position.distanceTo(carrier.position);
+    const focusPos=activeIsland==='moon'&&moonNeighbor?moonNeighbor.carrier.position:carrier.position;
+    const dist=camera.position.distanceTo(focusPos);
     lookRay.ray.at(Math.max(2.5,dist*.88),pointerTarget);
     pointerLookUntil=clock+3.8;
   }
@@ -827,6 +1090,33 @@ async function main(){
     }
     const nx=e.clientX/canvas.clientWidth*2-1,ny=1-e.clientY/canvas.clientHeight*2;
     petRay.setFromCamera(new T.Vector2(nx,ny),camera);
+    // Tap directly on Moon Dragon, her Lunar Heart Tree, or her Moon Island!
+    if(moonNeighbor){
+      if(petRay.intersectObject(moonNeighbor.model,true).length){
+        if(activeIsland!=='moon'){switchIsland('moon',1);return}
+        castMoon();
+        return;
+      }
+      if(petRay.intersectObject(moonNeighbor.tree,true).length){
+        if(activeIsland!=='moon'){switchIsland('moon',0);return}
+        moonNeighbor.heart.boost(1.3);
+        voice.play('chime',treeChime++);
+        const hp=moonNeighbor.heart.worldPos(new T.Vector3());
+        games.burst(hp,0xd4a6ff,16,2.2,.95);
+        games.shockwave(hp,0xffe494,5.4,false);
+        games.award(1,2);
+        tweakStats({flame:14,mood:8,energy:6,health:3},'moon');
+        return;
+      }
+      if(activeIsland!=='moon'&&petRay.intersectObject(moonNeighbor.isle,true).length){
+        switchIsland('moon',0);
+        return;
+      }
+    }
+    if(activeIsland==='moon'&&(petRay.intersectObject(plateau,true).length||petRay.intersectObject(tree,true).length||(!eggMode&&petRay.intersectObject(skin,false).length))){
+      switchIsland('kochkar',0);
+      return;
+    }
     if(eggMode){if(egg.hit(petRay))eggTap();return}
     if(['walk','idle','grumble'].includes(phase)&&petRay.intersectObject(skin,false).length){
       start('angry',3.15);
@@ -996,16 +1286,24 @@ async function main(){
       camera.position.lerp(camGoal.pos,k);
       controls.target.lerp(camGoal.target,k);
       if(camera.position.distanceTo(camGoal.pos)<.05&&controls.target.distanceTo(camGoal.target)<.04)camGoal=null;
+    }else if(activeIsland==='moon'&&moonNeighbor&&!games.isActive()){
+      const M=moonNeighbor,mc=M.center,my=M.baseY,mPos=M.carrier.position;
+      if(camPresetIdx===1){
+        const follow=new T.Vector3(mPos.x,mPos.y+1.15,mPos.z);
+        const d=follow.sub(controls.target).multiplyScalar(1-Math.exp(-dt*2.8));
+        controls.target.add(d);camera.position.add(d);
+      }else if(camPresetIdx===0){
+        const lift=M.phase==='fly'||M.phase==='takeoff'||M.phase==='land'?Math.max(0,M.height*.55):0;
+        const want=new T.Vector3(mc.x+(M.phase==='fly'?M.local.x*.28:0),my+.22+lift,mc.z+(M.phase==='fly'?M.local.y*.28:0));
+        const d=want.sub(controls.target).multiplyScalar(1-Math.exp(-dt*2.4));
+        controls.target.add(d);camera.position.add(d);
+      }
+      const mFloor=M.surface(camera.position.x,camera.position.z);
+      if(mFloor>mc.y-.6)camera.position.y=Math.max(camera.position.y,mFloor+.38);
     }else if(camPresetIdx===1&&!games.isActive()){
       // Portrait view keeps following the dragon (a small baby would otherwise walk out of frame).
       const k=Math.pow(scale/3.55,.8),follow=new T.Vector3(pos.x,groundY+height+(innerWidth/innerHeight<.85?.76:.92)*k,pos.y);
       const d=follow.sub(controls.target).multiplyScalar(1-Math.exp(-dt*2.4));
-      controls.target.add(d);camera.position.add(d);
-    }else if(camPresetIdx===3&&moonNeighbor&&!games.isActive()){
-      // Keep camera smoothly centered on the neighboring Moon Dragon while visiting her island
-      const mPos=moonNeighbor.carrier.position;
-      const follow=new T.Vector3(mPos.x,mPos.y+1.25,mPos.z);
-      const d=follow.sub(controls.target).multiplyScalar(1-Math.exp(-dt*2.8));
       controls.target.add(d);camera.position.add(d);
     }else if(!games.isActive()){
       const close=1-smooth((camera.position.distanceTo(controls.target)-4.3)/6);
@@ -1167,94 +1465,149 @@ async function main(){
       z.mat.opacity=p<.16?p/.16:Math.max(0,1-(p-.45)/.55);
     }
 
-    // Autonomous living neighbor: Moon Elder Dragon on her neighboring moonlit floating island!
+    // Full living Neighboring Moon Island + Lunar Heart Tree + Interactive Moon Elder Dragon!
     if(moonNeighbor){
       const M=moonNeighbor;
+      M.heart(clock,dt);
+      M.tree.rotation.z=(Math.sin(clock*1.6+.8)*.011+Math.sin(clock*2.9)*.006)*(skyState.wind||.6);
+      // Animate starlight motes rising around the Lunar Heart Tree
+      const mo=M.motes.orig,mcArr=M.motes.coords;
+      for(let i=0;i<mo.length;i++){
+        const [ox,oy,oz,k,isT]=mo[i];
+        if(isT){
+          const rise=((clock*.24+k)%2.9);
+          mcArr[3*i]=ox+.34*Math.sin(clock*.68+k);mcArr[3*i+1]=M.baseY+.45+rise;mcArr[3*i+2]=oz+.30*Math.cos(clock*.52+k);
+        }else{
+          mcArr[3*i]=ox+.32*Math.sin(clock*.28+k);mcArr[3*i+1]=oy+.22*Math.sin(clock*.65+k);mcArr[3*i+2]=oz+.26*Math.cos(clock*.38+k);
+        }
+      }
+      M.motes.geo.attributes.position.needsUpdate=true;
+      M.motes.pts.material.uniforms.t.value=clock;
+
       M.age+=dt;M.runeU.uTime.value=clock;
       const mu=Math.min(1,M.age/M.limit);
       M.prevLocal.copy(M.local);
       let mCast=0,mDive=0;
-      if(M.phase==='walk'){
-        M.angle+=dt*.46;
-        const R=1.05;
-        M.local.lerp(new T.Vector2(Math.cos(M.angle)*R,Math.sin(M.angle)*R),1-Math.exp(-dt*3.5));
-        const want=Math.atan2(-Math.sin(M.angle),Math.cos(M.angle));
-        M.facing+=Math.atan2(Math.sin(want-M.facing),Math.cos(want-M.facing))*(1-Math.exp(-dt*4.5));
+      if(M.phase==='walk'||M.phase==='seek'){
+        const k=smooth(mu);
+        M.local.lerpVectors(M.walkFrom,M.walkTo,k);
+        const targetPt=M.phase==='seek'&&mu>.62
+          ?new T.Vector2(M.berries.position.x-M.center.x,M.berries.position.z-M.center.z)
+          :M.walkTo;
+        const dx=targetPt.x-M.local.x,dz=targetPt.y-M.local.y;
+        if(Math.hypot(dx,dz)>.03){
+          const want=Math.atan2(dx,dz);
+          M.facing+=Math.atan2(Math.sin(want-M.facing),Math.cos(want-M.facing))*(1-Math.exp(-dt*5.5));
+        }
         M.height*=Math.exp(-dt*6);M.bank*=Math.exp(-dt*6);M.tilt*=Math.exp(-dt*6);
+      }else if(M.phase==='eat'){
+        M.tilt=.14*Math.sin(Math.PI*mu);
+        M.berries.scale.setScalar(Math.max(.001,1-smooth((mu-.25)/.65)));
+        M.height*=Math.exp(-dt*6);M.bank*=Math.exp(-dt*6);
       }else if(M.phase==='takeoff'){
         M.height=.55*smooth((mu-.3)/.7);
       }else if(M.phase==='fly'){
         mDive=windowBellJS(mu,.34,.44,.54,.64);
-        M.angle+=dt*(.88+.68*mDive);
-        const R=2.45;
-        M.local.lerp(new T.Vector2(Math.cos(M.angle)*R,Math.sin(M.angle)*R),1-Math.exp(-dt*3));
-        const want=Math.atan2(-Math.sin(M.angle),Math.cos(M.angle));
+        M.angle+=dt*(.86+.66*mDive);
+        const R=2.75;
+        M.local.lerp(new T.Vector2(.4+Math.cos(M.angle)*R,Math.sin(M.angle)*R*.88),1-Math.exp(-dt*3));
+        const tx=-Math.sin(M.angle)*R,tz=Math.cos(M.angle)*R*.88;
+        const want=Math.atan2(tx,tz);
         const tr=Math.atan2(Math.sin(want-M.facing),Math.cos(want-M.facing));
         M.facing+=tr*(1-Math.exp(-dt*4));
         M.bank+=(clamp(tr*1.1,-.5,.5)-M.bank)*(1-Math.exp(-dt*3.5));
-        M.height=Math.max(.95,2.30-1.05*mDive+.12*Math.sin(M.age*4.4));
+        M.height=Math.max(1.05,2.55-1.15*mDive+.12*Math.sin(M.age*4.4));
         M.tilt=.32*mDive;
       }else if(M.phase==='land'){
         const k=smooth(mu/.75);
-        M.local.multiplyScalar(1-k*.08);
-        M.height*=(1-dt*2.4);if(mu>.75)M.height=0;
+        M.local.lerpVectors(M.landFrom,new T.Vector2(.45,0),k);
+        M.height=M.landH*(1-k)*(1-k*.15);
         M.bank*=Math.exp(-dt*5);M.tilt=-.12*Math.sin(Math.PI*k);
       }else if(M.phase==='cast'){
         mCast=smooth(mu/.28)*(1-smooth((mu-.72)/.28));
-        M.height*=Math.exp(-dt*6);
+        M.height*=Math.exp(-dt*6);M.tilt*=Math.exp(-dt*6);
         if(!M.castFired&&mu>=.30){
           M.castFired=true;
           const mp=new T.Vector3();M.rig.getMouthWorld(mp,new T.Vector3());
-          games.burst(mp.add(new T.Vector3(Math.sin(M.facing)*.6,.2,Math.cos(M.facing)*.6)),0xd4a8ff,20,2.5,1.0);
-          games.shockwave(mp,0xffe494,4.8,false);
+          const fxPos=mp.clone().add(new T.Vector3(Math.sin(M.facing)*.75,.15,Math.cos(M.facing)*.75));
+          games.burst(fxPos,0xd8a8ff,24,2.8,1.05);
+          games.burst(M.rig.getCrescentWorld(new T.Vector3()),0xffe494,14,1.9,.8);
+          games.shockwave(fxPos,0xffe494,5.4,false);
         }
       }else{
-        M.local.lerp(new T.Vector2(0,0),1-Math.exp(-dt*2));
-        const want=Math.atan2(pos.x-M.center.x,pos.y-M.center.z);
-        M.facing+=Math.atan2(Math.sin(want-M.facing),Math.cos(want-M.facing))*(1-Math.exp(-dt*2.2));
+        const lookAtX=activeIsland==='moon'?camera.position.x:pos.x;
+        const lookAtZ=activeIsland==='moon'?camera.position.z:pos.y;
+        const want=Math.atan2(lookAtX-(M.center.x+M.local.x),lookAtZ-(M.center.z+M.local.y));
+        M.facing+=Math.atan2(Math.sin(want-M.facing),Math.cos(want-M.facing))*(1-Math.exp(-dt*1.8));
         M.height*=Math.exp(-dt*6);M.bank*=Math.exp(-dt*6);M.tilt*=Math.exp(-dt*6);
       }
       if(M.age>=M.limit){
-        M.age=0;
-        if(M.phase==='takeoff'){M.phase='fly';M.limit=7.2}
-        else if(M.phase==='fly'){M.phase='land';M.limit=1.6}
-        else if(M.phase==='idle'){
+        if(M.phase==='takeoff')startMoon('fly',7.6);
+        else if(M.phase==='fly')startMoon('land',1.7);
+        else if(M.phase==='seek')startMoon('eat',2.2);
+        else if(M.phase==='eat'){
+          M.berries.visible=false;M.pendingMeal=false;
+          if(moonFeedBtn){moonFeedBtn.disabled=false;moonFeedBtn.textContent='🫐 Ягоды'}
+          voice.play('berry');
+          M.heart.boost(.9);
+          games.burst(M.carrier.position.clone().add(new T.Vector3(0,1.2,0)),0xffe296,18,2.2,.9);
+          games.award(5,8);
+          tweakStats({satiety:24,health:6,mood:14,flame:10},'moon');
+          startMoon('cast',1.8);
+        }else if(M.phase==='idle'){
           M.cycle=(M.cycle+1)%3;
-          if(M.cycle===1){M.phase='walk';M.limit=6.5}
-          else if(M.cycle===2){M.phase='cast';M.limit=2.2;M.castFired=false}
-          else{M.phase='takeoff';M.limit=1.1}
-        }else{M.phase='idle';M.limit=6.5}
+          if(M.cycle===1)startMoon('walk',3.2);
+          else if(M.cycle===2)startMoon('cast',2.2);
+          else startMoon('takeoff',1.1);
+        }else startMoon('idle',6.8);
       }
+      // Gentle live stats ticking for Moon Dragon too
+      moonStats.satiety=clamp(moonStats.satiety-dt*.06,10,100);
+      moonStats.flame=clamp(moonStats.flame+dt*.35,10,100);
+      if(M.phase==='fly')moonStats.energy=clamp(moonStats.energy-dt*.9,10,100);
+      else moonStats.energy=clamp(moonStats.energy+dt*.6,10,100);
+
       const wx=M.center.x+M.local.x,wz=M.center.z+M.local.y;
-      const mgY=M.phase==='fly'||M.phase==='takeoff'?M.baseY:M.surface(wx,wz);
+      const rawMY=M.surface(wx,wz);
+      const overMoon=rawMY>M.center.y-.8;
+      const mgY=M.phase==='fly'||M.phase==='takeoff'||M.phase==='land'?(overMoon?Math.max(rawMY,M.baseY):M.baseY):rawMY;
       M.carrier.position.set(wx,mgY+M.height,wz);
       M.carrier.rotation.y=M.facing;
       M.pose.rotation.set(M.tilt,0,-M.bank);
+      M.shadow.position.set(wx,rawMY+.03,wz);
+      M.shadow.rotation.z=-M.facing;
+      M.shadow.material.opacity=overMoon?Math.max(0,1-.55*Math.max(0,M.height)/2.4):0;
+
+      const mRigPhase=M.phase==='seek'?'walk':(M.phase==='eat'?'idle':M.phase);
       const mlx=camera.position.x-wx,mlz=camera.position.z-wz,mly=camera.position.y-(mgY+M.height+1.45);
       const mRel=Math.atan2(Math.sin(Math.atan2(mlx,mlz)-M.facing),Math.cos(Math.atan2(mlx,mlz)-M.facing));
       const mFront=Math.abs(mRel)<1.4;
       M.rig.update(dt,{
-        phase:M.phase,age:M.age,limit:M.limit,u:mu,
+        phase:mRigPhase,age:M.age,limit:M.limit,u:mu,
         stepDist:M.local.distanceTo(M.prevLocal),
         bank:M.bank,dive:mDive,
         lookYaw:mFront?mRel:0,
         lookPitch:mFront?clamp(Math.atan2(mly,Math.max(1.2,Math.hypot(mlx,mlz))),-.3,.35):0,
-        lookWeight:mFront?.62:0,
+        lookWeight:mFront?.65:0,
         castPower:mCast
       });
       M.look.uniforms.cartoonMode.value=cartoonMode.value;
       M.look.uniforms.castGlow.value+=(mCast-M.look.uniforms.castGlow.value)*(1-Math.exp(-dt*7));
       M.runeU.uPulse.value=M.look.uniforms.castGlow.value;
-      M.light.intensity=1.5+mCast*3.2;
+      M.light.intensity=1.55+mCast*3.2;
+      if(statsSaveTimer>2.9){try{localStorage.setItem(MOON_STATS_KEY,JSON.stringify(moonStats))}catch{}}
     }
 
     for(const g of guests)updateGuest(g,dt);
     games.update(dt,clock);
     upgrades.update(dt,clock);
 
-    if(eggMode)hint.textContent=egg.taps?'Ещё! Постучи по яйцу':'Постучи по яйцу три раза';
+    if(activeIsland==='moon'&&moonNeighbor&&!games.isActive()){
+      mood.textContent=moonNames[moonNeighbor.phase]||moonNames.idle;
+      if(clock>6)hint.textContent='Твой Лунный остров · Нажми на Древо, Лунную или кнопки внизу';
+    }else if(eggMode)hint.textContent=egg.taps?'Ещё! Постучи по яйцу':'Постучи по яйцу три раза';
     else if(clock>10&&!games.isActive()){
-      hint.textContent=phase==='sleep'?'Храпит под мхом · Разбуди ягодами':phase==='recover'?'Он бережёт больное крыло':'Нажми на Древо или открой ✦ Игры';
+      hint.textContent=phase==='sleep'?'Храпит под мхом · Разбуди ягодами':phase==='recover'?'Он бережёт больное крыло':'Нажми на Древо, соседний Лунный остров или ✦ Игры';
     }
   }
 
@@ -1310,8 +1663,12 @@ async function main(){
     get dragon(){return pose.children[0]},
     stage:k=>{if(k)useStage(k);return stageKey},
     style:m=>{if(m)setDragonStyle(m);return cartoonMode.value>.5?'toon':'wow'},
-    visitMoon(){if(!moonNeighbor)return false;camPresetIdx=2;camBtn?.click();return true},
-    moonAct(p,s=8){if(!moonNeighbor)return false;moonNeighbor.phase=p;moonNeighbor.age=0;moonNeighbor.limit=s;return p},
+    visitMoon(){switchIsland('moon',0);return true},
+    switchIsland:(w,p=0)=>{switchIsland(w,p);return activeIsland},
+    moonAct:(p,s=8)=>{if(!moonNeighbor)return false;startMoon(p,s);return moonNeighbor.phase},
+    moonFeed:()=>{feedMoon();return true},
+    moonCast:()=>{castMoon();return true},
+    moonFly:()=>{flyMoon();return true},
     // Which paw vertex is lowest under the ground right now (for tuning contact).
     contact(){carrier.updateMatrixWorld(true);let worst=null;for(const i of feet.values()){skin.getVertexPosition(i,contactPoint).applyMatrix4(skin.matrixWorld);const gap=contactPoint.y-nav.height(contactPoint.x,contactPoint.z);if(!worst||gap<worst.gap)worst={gap:+gap.toFixed(3),i,local:[points.getX(i),points.getY(i),points.getZ(i)].map(v=>+v.toFixed(3))}}return {lift:+smoothAdj.toFixed(3),worst}},
     // Filming helpers (trailer): drive the story and the camera directly.

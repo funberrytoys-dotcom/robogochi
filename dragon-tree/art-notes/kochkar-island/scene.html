@@ -106,6 +106,56 @@ h1{
 
 /* Top-Right Druid Runic Tools */
 #tools{display:flex;align-items:flex-start;gap:7px;position:relative;flex-wrap:wrap;justify-content:flex-end}
+.island-switch{
+  pointer-events:auto;display:inline-flex;align-items:center;gap:3px;padding:3px;border-radius:999px;
+  background:linear-gradient(180deg,rgba(32,24,18,.92),rgba(14,30,24,.94));
+  border:1.5px solid rgba(214,167,84,.65);
+  box-shadow:0 6px 18px rgba(5,10,8,.48),inset 0 1px 0 rgba(255,232,174,.25);
+}
+.island-switch button{
+  border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:700;
+  border:1px solid transparent;background:transparent;box-shadow:none;backdrop-filter:none;
+  color:#e4d6b6;
+}
+.island-switch button:hover{transform:none;filter:brightness(1.1);border-color:rgba(214,167,84,.4)}
+.island-switch button.active[data-island="kochkar"]{
+  background:linear-gradient(180deg,#245e48,#143a2c);color:#f2fff8;border-color:rgba(108,245,194,.75);
+  box-shadow:0 0 12px rgba(108,245,194,.28),inset 0 1px 0 rgba(190,255,230,.35);
+}
+.island-switch button.active[data-island="moon"]{
+  background:linear-gradient(180deg,#5b3a94,#321f5c);color:#f7f0ff;border-color:rgba(216,182,255,.82);
+  box-shadow:0 0 14px rgba(186,138,255,.38),inset 0 1px 0 rgba(240,224,255,.38);
+}
+body.island-moon h1{
+  background:linear-gradient(180deg,#fff9ff 12%,#dfbeff 62%,#a982e8 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+body.island-moon .crest-gem{filter:drop-shadow(0 0 9px rgba(192,148,255,.78)) hue-rotate(112deg)}
+#dock [data-for]{display:inline-flex}
+body:not(.island-moon) #dock [data-for="moon"]{display:none}
+body.island-moon #dock [data-for="kochkar"]{display:none}
+#moon-fly-btn{
+  background:linear-gradient(180deg,#3d4d96 0%,#222d5e 62%,#161d3e 100%);
+  border-color:rgba(164,196,255,.72);color:#eef4ff;
+  box-shadow:inset 0 1px 0 rgba(214,230,255,.35),0 4px 14px rgba(24,38,88,.44);
+}
+#moon-cast-btn{
+  background:linear-gradient(180deg,#7040b0 0%,#442374 62%,#2b154c 100%);
+  border-color:rgba(220,182,255,.78);color:#faf2ff;
+  box-shadow:inset 0 1px 0 rgba(242,220,255,.42),0 4px 14px rgba(84,36,142,.48);
+}
+#moon-walk-btn{
+  background:linear-gradient(180deg,#27565c 0%,#16363c 62%,#0f2529 100%);
+  border-color:rgba(134,232,228,.66);color:#e9fffe;
+  box-shadow:inset 0 1px 0 rgba(198,255,252,.32),0 4px 14px rgba(14,52,58,.42);
+}
+#moon-feed-btn{
+  padding:8px 16px;
+  background:linear-gradient(180deg,#f5dcff 0%,#c58ef2 58%,#8d56c4 100%);
+  color:#201133;border-color:#fceeff;
+  box-shadow:0 6px 20px rgba(176,120,236,.44),inset 0 1px 0 rgba(255,250,255,.8);
+  text-shadow:0 1px 0 rgba(255,244,255,.55);
+}
 #sound,#cam-view,#upg-btn,summary{border-radius:999px;padding:7px 13px;font-size:13px;font-weight:600}
 #sound::before{content:"♪ ";color:var(--gold-bright);font-weight:700}
 #cam-view::before{content:"◈ ";color:var(--crystal)}
@@ -390,8 +440,11 @@ body.in-game header *,body.in-game footer *{pointer-events:none}
   .vine-underline{width:112px;height:8px}
   #bond-pill{font-size:11px;padding:3px 9px;gap:6px}
 
-  #tools{gap:5px;max-width:56vw}
-  #tools button,#tools summary{font-size:11.5px;padding:6px 10px}
+  #tools{gap:4px;max-width:58vw}
+  #tools button,#tools summary{font-size:10.5px;padding:5px 8px}
+  .island-switch{padding:2px;gap:2px}
+  .island-switch button{font-size:10.5px;padding:4px 7px}
+  #bond-pill{font-size:10px;padding:3px 7px;gap:4px}
   #cam-view{order:3}
   details>div{padding:14px;min-width:250px}
   select{font-size:16px}
@@ -408,13 +461,15 @@ body.in-game header *,body.in-game footer *{pointer-events:none}
   .dock-wrap{width:100%}
   .dock-vines{top:-14px;width:90%;height:20px}
   #dock{
-    display:grid;grid-template-columns:1fr 1fr .86fr 1.38fr;gap:6px;width:100%;
+    display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:100%;
     padding:7px 6px;border-radius:20px;
   }
+  body:not(.island-moon) #dock{grid-template-columns:repeat(5,1fr)}
   #dock button{
-    min-height:48px;border-radius:13px;padding:6px 4px;font-size:12px;gap:3px;
+    min-height:48px;border-radius:13px;padding:6px 4px;font-size:11.5px;gap:3px;
   }
-  #feed{font-size:12.5px;padding:6px 6px}
+  #feed,#moon-feed-btn{font-size:12px;padding:6px 5px}
+  .island-switch button{font-size:11px;padding:5px 8px}
 
   /* Mobile Bottom-Sheet for Mini-Games, Parameters & Island Upgrades */
   #games-sheet,#stats-sheet,#upgrade-sheet{align-items:end;padding:0}
@@ -477,6 +532,10 @@ body.film-clean>*:not(canvas):not(#vignette){visibility:hidden!important}
     <button id="bond-pill" type="button" aria-live="polite" title="Открыть параметры Кочкаря"><span class="bp-lvl">Ур. 1 · Присматривается</span><span class="bp-sparks">✦ 0</span><span class="bp-more">▾</span></button>
   </div>
   <div id="tools">
+    <div id="island-switch" class="island-switch" role="group" aria-label="Твои острова">
+      <button type="button" data-island="kochkar" class="active" title="Остров Кочкаря">🪨 Кочкарь</button>
+      <button type="button" data-island="moon" title="Соседний Лунный остров">🌙 Лунная</button>
+    </div>
     <button id="upg-btn" type="button" title="Прокачать остров, зоны и Древо">Остров</button>
     <button id="cam-view" type="button" title="Сменить ракурс камеры">Вид</button>
     <button id="sound" type="button" aria-pressed="false">Включить звук</button>
@@ -552,11 +611,15 @@ body.film-clean>*:not(canvas):not(#vignette){visibility:hidden!important}
       <polyline points="180,1 180,22" stroke="rgba(255,255,235,.65)" stroke-width="1"/>
     </svg>
     <div id="dock">
-      <button id="games-btn" type="button">✦ Игры</button>
-      <button id="fire-btn" type="button" title="Выстрелить огненным шаром">☄ Фаербол</button>
-      <button id="flame-btn" type="button" title="Выдохнуть струю пламени">🔥 Пламя</button>
-      <button id="sleep-btn" type="button" title="Зарыться в землю и поспать">💤 Сон</button>
-      <button id="feed" type="button">🫐 Ягоды</button>
+      <button id="games-btn" type="button" data-for="kochkar">✦ Игры</button>
+      <button id="fire-btn" type="button" data-for="kochkar" title="Выстрелить огненным шаром">☄ Фаербол</button>
+      <button id="flame-btn" type="button" data-for="kochkar" title="Выдохнуть струю пламени">🔥 Пламя</button>
+      <button id="sleep-btn" type="button" data-for="kochkar" title="Зарыться в землю и поспать">💤 Сон</button>
+      <button id="feed" type="button" data-for="kochkar">🫐 Ягоды</button>
+      <button id="moon-fly-btn" type="button" data-for="moon" title="Поднять Лунную в полёт над островом">🕊 Полёт</button>
+      <button id="moon-cast-btn" type="button" data-for="moon" title="Выпустить Лунный звёздный залп">✨ Залп</button>
+      <button id="moon-walk-btn" type="button" data-for="moon" title="Прогуляться вокруг Лунного Древа">🐾 Гулять</button>
+      <button id="moon-feed-btn" type="button" data-for="moon" title="Угостить Лунную звёздными ягодами">🫐 Ягоды</button>
     </div>
   </div>
 </footer>
