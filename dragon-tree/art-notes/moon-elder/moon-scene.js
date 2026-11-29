@@ -329,7 +329,7 @@ async function main() {
     let castGlow = 0;
     if (st.phase === 'walk') {
       const R = 1.65;
-      st.walkAngle += dt * 0.42;
+      st.walkAngle += dt * 0.36;
       const nx = Math.cos(st.walkAngle) * R, nz = Math.sin(st.walkAngle) * R;
       st.pos.lerp(new T.Vector2(nx, nz), 1 - Math.exp(-dt * 3.5));
       const want = Math.atan2(-Math.sin(st.walkAngle), Math.cos(st.walkAngle));
@@ -470,7 +470,21 @@ async function main() {
     xray: setXray,
     raw: r => look.setRawTexture(r),
     toon: t => { look.uniforms.cartoonMode.value = t ? 1 : 0; },
-    cam(p, tg) { camera.position.set(...p); controls.target.set(...tg); controls.update(); renderer.render(scene, camera); }
+    cam(p, tg) { camera.position.set(...p); controls.target.set(...tg); controls.update(); renderer.render(scene, camera); },
+    side(dist = 5.2, elev = 0.45, around = Math.PI / 2, ty = 1.05) {
+      const a = st.facing + around;
+      const tx = st.pos.x, tyw = st.height + ty, tz = st.pos.y;
+      controls.target.set(tx, tyw, tz);
+      camera.position.set(tx + Math.sin(a) * dist, tyw + elev, tz + Math.cos(a) * dist);
+      controls.update();
+      renderer.render(scene, camera);
+    },
+    ui(show) {
+      for (const sel of ['.hud', '.bar', '#mood']) {
+        const el = document.querySelector(sel);
+        if (el) el.style.display = show ? '' : 'none';
+      }
+    }
   };
 
   let manual = false, prev = performance.now();

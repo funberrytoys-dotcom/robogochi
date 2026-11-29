@@ -519,6 +519,7 @@ async function main(){
 
     const moonModel=moonGltf.scene;
     const moonRig=createMoonMotion(moonModel);
+    moonRig.setStride(.56);
     const moonLook=enhanceMoonLook(moonModel);
     moonLook.uniforms.cartoonMode=cartoonMode; // Live-synced with Kochkar's WoW / Cartoon switcher!
 
@@ -1174,25 +1175,25 @@ async function main(){
       M.prevLocal.copy(M.local);
       let mCast=0,mDive=0;
       if(M.phase==='walk'){
-        M.angle+=dt*.52;
-        const R=.95;
+        M.angle+=dt*.46;
+        const R=1.05;
         M.local.lerp(new T.Vector2(Math.cos(M.angle)*R,Math.sin(M.angle)*R),1-Math.exp(-dt*3.5));
         const want=Math.atan2(-Math.sin(M.angle),Math.cos(M.angle));
         M.facing+=Math.atan2(Math.sin(want-M.facing),Math.cos(want-M.facing))*(1-Math.exp(-dt*4.5));
         M.height*=Math.exp(-dt*6);M.bank*=Math.exp(-dt*6);M.tilt*=Math.exp(-dt*6);
       }else if(M.phase==='takeoff'){
-        M.height=.5*smooth((mu-.3)/.7);
+        M.height=.55*smooth((mu-.3)/.7);
       }else if(M.phase==='fly'){
         mDive=windowBellJS(mu,.34,.44,.54,.64);
-        M.angle+=dt*(1.05+.75*mDive);
-        const R=1.95;
+        M.angle+=dt*(.88+.68*mDive);
+        const R=2.45;
         M.local.lerp(new T.Vector2(Math.cos(M.angle)*R,Math.sin(M.angle)*R),1-Math.exp(-dt*3));
         const want=Math.atan2(-Math.sin(M.angle),Math.cos(M.angle));
         const tr=Math.atan2(Math.sin(want-M.facing),Math.cos(want-M.facing));
         M.facing+=tr*(1-Math.exp(-dt*4));
         M.bank+=(clamp(tr*1.1,-.5,.5)-M.bank)*(1-Math.exp(-dt*3.5));
-        M.height=Math.max(.85,2.05-1.0*mDive+.10*Math.sin(M.age*5.2));
-        M.tilt=.34*mDive;
+        M.height=Math.max(.95,2.30-1.05*mDive+.12*Math.sin(M.age*4.4));
+        M.tilt=.32*mDive;
       }else if(M.phase==='land'){
         const k=smooth(mu/.75);
         M.local.multiplyScalar(1-k*.08);
@@ -1310,6 +1311,7 @@ async function main(){
     stage:k=>{if(k)useStage(k);return stageKey},
     style:m=>{if(m)setDragonStyle(m);return cartoonMode.value>.5?'toon':'wow'},
     visitMoon(){if(!moonNeighbor)return false;camPresetIdx=2;camBtn?.click();return true},
+    moonAct(p,s=8){if(!moonNeighbor)return false;moonNeighbor.phase=p;moonNeighbor.age=0;moonNeighbor.limit=s;return p},
     // Which paw vertex is lowest under the ground right now (for tuning contact).
     contact(){carrier.updateMatrixWorld(true);let worst=null;for(const i of feet.values()){skin.getVertexPosition(i,contactPoint).applyMatrix4(skin.matrixWorld);const gap=contactPoint.y-nav.height(contactPoint.x,contactPoint.z);if(!worst||gap<worst.gap)worst={gap:+gap.toFixed(3),i,local:[points.getX(i),points.getY(i),points.getZ(i)].map(v=>+v.toFixed(3))}}return {lift:+smoothAdj.toFixed(3),worst}},
     // Filming helpers (trailer): drive the story and the camera directly.
