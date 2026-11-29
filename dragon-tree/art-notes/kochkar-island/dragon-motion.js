@@ -227,7 +227,15 @@ export function createDragonMotion(dragonScene, opts = {}) {
       if (!a || !b || !c || !keep) return null;
       mp(a, S); mp(b, E); mp(c, W);
       const n0 = new T.Vector3().subVectors(S, E).cross(new T.Vector3().subVectors(W, E));
-      return { a, b, c, keep, floorY: W.y, n0: n0.lengthSq() > 1e-10 ? n0.normalize() : new T.Vector3(1, 0, 0) };
+      const L1 = S.distanceTo(E), L2 = E.distanceTo(W);
+      return {
+        a, b, c, keep,
+        restW: W.clone(),
+        floorY: W.y,
+        maxReach: (L1 + L2) * 0.96,
+        legLen: L1 + L2,
+        n0: n0.lengthSq() > 1e-10 ? n0.normalize() : new T.Vector3(1, 0, 0)
+      };
     };
     const add = (id, ...chains) => { chains = chains.filter(Boolean); if (chains.length) ikLegs.push({ id, chains }); };
     add('LF', chain(frontL.upper, frontL.mid, frontL.foot, frontL.foot));
@@ -271,27 +279,88 @@ export function createDragonMotion(dragonScene, opts = {}) {
     node.quaternion.copy(ik.qa.invert().multiply(R).multiply(ik.qb));
     node.updateWorldMatrix(false, true);
   }
-  // Lift the end of a two-bone chain by `lift` (model units, straight up); its end bone keeps its angle.
-  function solveChain(C, lift) {
+  // Solve a two-bone leg chain so its end bone `c` reaches exact model-space target `targetPos`,
+  // preserving the anatomical knee/elbow bend plane (`C.n0`) and keeping the paw flat or pitched smoothly.
+  function solveChainTarget(C, targetPos, pawPitchRad = 0) {
     ikQuat(C.keep, ik.keepQ);
     ikPos(C.a, ik.S); ikPos(C.b, ik.E); ikPos(C.c, ik.W);
-    ik.Tg.copy(ik.W); ik.Tg.y += lift;
+    ik.Tg.copy(targetPos);
     const L1 = ik.S.distanceTo(ik.E), L2 = ik.E.distanceTo(ik.W);
     const d = clamp(ik.S.distanceTo(ik.Tg), Math.abs(L1 - L2) + 1e-4, L1 + L2 - 1e-4);
-    // 1) knee/elbow: the interior angle that makes the leg exactly as long as hip->target
+    // 1) knee/elbow bend angle via Law of Cosines (always bends along natural anatomical hinge plane!)
     ik.a.subVectors(ik.S, ik.E); ik.b.subVectors(ik.W, ik.E);
     ik.n.crossVectors(ik.a, ik.b);
-    if (ik.n.lengthSq() < 1e-12) ik.n.copy(C.n0); else ik.n.normalize();
+    if (ik.n.lengthSq() < 1e-12) ik.n.copy(C.n0);
+    else {
+      ik.n.normalize();
+      if (ik.n.dot(C.n0) < 0) ik.n.negate();
+    }
     const want = Math.acos(clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1));
     ikRotate(C.b, ik.R.setFromAxisAngle(ik.n, want - ik.a.angleTo(ik.b)));
-    // 2) hip/shoulder: swing the whole leg so its end lands on the target
+    // 2) hip/shoulder swings leg so end bone lands accurately on targetPos
     ikPos(C.c, ik.W);
     ik.a.subVectors(ik.W, ik.S).normalize(); ik.b.subVectors(ik.Tg, ik.S).normalize();
     ikRotate(C.a, ik.R.setFromUnitVectors(ik.a, ik.b));
-    // 3) the paw keeps its angle (flat stays flat)
+    // 3) paw stays level on ground during stance, curls slightly when lifted in swing
+    if (Math.abs(pawPitchRad) > 1e-4) {
+      ik.R.setFromAxisAngle(new T.Vector3(1, 0, 0), pawPitchRad);
+      ik.keepQ.premultiply(ik.R);
+    }
     ikQuat(C.keep.parent, ik.qa);
     C.keep.quaternion.copy(ik.qa.invert().multiply(ik.keepQ));
     C.keep.updateWorldMatrix(false, true);
+  }
+
+  // Lift the end of a two-bone chain by `lift` (model units, straight up); its end bone keeps its angle.
+  function solveChain(C, lift) {
+    ikPos(C.c, ik.W);
+    const tg = ik.W.clone();
+    tg.y += lift;
+    solveChainTarget(C, tg, 0);
+  }
+
+  // True zero-slip 4-beat quadruped walk IK:
+  //  - Stance [0..duty]: linear backward sweep matching exact ground speed (zero skating!)
+  //  - Swing  (duty..1]: quintic ease forward + clean arched paw lift & soft paw curl!
+  const smoother = x => { x = clamp(x, 0, 1); return x * x * x * (x * (x * 6 - 15) + 10); };
+  function walkLegIK(walkAmp, phaseVal, scaleNow) {
+    if (walkAmp <= 0.005 || !ikLegs.length) return;
+    dragonScene.updateMatrixWorld(true);
+    ik.inv.copy(dragonScene.matrixWorld).invert();
+    const duty = 0.68;
+    const modelStride = (strideWorld / Math.max(0.25, scaleNow)) * duty;
+    for (const L of ikLegs) {
+      const off = PAW_OFFSETS[L.id] ?? 0;
+      const s = (((phaseVal - off) % 1) + 1) % 1;
+      const isFront = L.id === 'LF' || L.id === 'RF';
+      const sg = (L.id === 'LF' || L.id === 'LH') ? 1 : -1;
+      for (const C of L.chains) {
+        const halfSpan = Math.min(modelStride * 0.5, C.legLen * 0.34) * walkAmp;
+        const liftMax = Math.min(C.legLen * 0.24, isFront ? 0.056 : 0.048) * walkAmp;
+        let dz = 0, dy = 0, dx = 0, pawTilt = 0;
+        if (s < duty) {
+          // Grounded stance: exact constant linear backward travel -> paw sticks to moss!
+          const p = s / duty;
+          dz = lerp(halfSpan, -halfSpan, p);
+          dy = 0;
+          dx = 0;
+          // Slight heel-off lift right at end of push-off (p > 0.85)
+          pawTilt = smooth((p - 0.82) / 0.18) * 10 * DEG * walkAmp;
+        } else {
+          // Arched swing: clean elbow/knee bend lifting paw above flowers & planting decisively!
+          const u = (s - duty) / (1 - duty);
+          dz = lerp(-halfSpan, halfSpan, smoother(u));
+          dy = liftMax * Math.pow(Math.sin(Math.PI * u), 1.3);
+          dx = sg * 0.012 * Math.sin(Math.PI * u) * walkAmp; // slight natural outward clearance
+          pawTilt = 16 * DEG * Math.sin(Math.PI * u) * walkAmp;
+        }
+        const tg = C.restW.clone();
+        tg.x += dx;
+        tg.y = C.floorY + dy;
+        tg.z += dz;
+        solveChainTarget(C, tg, pawTilt);
+      }
+    }
   }
   function soleSink(L, drop) {
     if (!L.skin) { const C = L.chains[0]; return C.floorY - drop - ikPos(C.c, ik.W).y; }
@@ -601,9 +670,9 @@ export function createDragonMotion(dragonScene, opts = {}) {
           const pawBone = pawId === 'LF' ? frontL.foot : pawId === 'RF' ? frontR.foot : pawId === 'LH' ? hindL.lower : hindR.lower;
           const wp = new T.Vector3();
           if (pawBone) pawBone.getWorldPosition(wp);
-          // Heavy paw-plant impulse into chest/pelvis spring!
-          velRootOff[1] -= isFront ? 0.11 : 0.07;
-          kickVel(torso, isFront ? 14 : -10, 0, (pawId.startsWith('L') ? -1 : 1) * 14);
+          // Subtle weighty paw-plant thud into chest spring (restrained so body doesn't jerk!)
+          velRootOff[1] -= isFront ? 0.045 : 0.03;
+          kickVel(torso, isFront ? 6 : -4, 0, (pawId.startsWith('L') ? -1 : 1) * 5);
           onFootstep(pawId, isFront, wp);
         }
       }
@@ -799,46 +868,47 @@ export function createDragonMotion(dragonScene, opts = {}) {
     }
 
     // =========================================================================
-    // 1. HEAVY WEIGHT-TRANSFER QUADRUPED WALK (NOT A CART ON RAILS!)
+    // 1. DIGNIFIED, HEAVY QUADRUPED WALK (TRUE COUNTER-ROTATION + ZERO-SLIP IK!)
     // =========================================================================
+    let activeWalkAmp = 0;
     if (isWalking || smoothSpeed > 0.02) {
       const walkW = isWalking ? smooth(clamp(smoothSpeed, 0.14, 1.0)) : smoothSpeed * 0.6;
+      activeWalkAmp = walkW;
       const theta = gaitPhase * Math.PI * 2;
-      applyFrontLeg(frontL, gaitPhase - PAW_OFFSETS.LF, walkW, smoothTurn);
-      applyFrontLeg(frontR, gaitPhase - PAW_OFFSETS.RF, walkW, smoothTurn);
-      applyHindLeg(hindL, gaitPhase - PAW_OFFSETS.LH, walkW, smoothTurn);
-      applyHindLeg(hindR, gaitPhase - PAW_OFFSETS.RH, walkW, smoothTurn);
+      // Subtle scapula shift only — full 3D foot trajectories are solved cleanly by walkLegIK() below!
+      addDeg(frontL.scapula, -4.5 * Math.cos((gaitPhase - PAW_OFFSETS.LF) * Math.PI * 2) * walkW, 0, 0);
+      addDeg(frontR.scapula, -4.5 * Math.cos((gaitPhase - PAW_OFFSETS.RF) * Math.PI * 2) * walkW, 0, 0);
 
-      // Bold, weighty lateral transfer over planted paws + heavy double-beat stomp!
-      const heave = -Math.cos(2 * theta - 0.48);
-      const sway = Math.sin(theta - 0.82);
-      const hipRoll = Math.sin(theta + 0.32);
-      const shRoll = Math.sin(theta - 1.18);
-      const forwardSurge = Math.sin(2 * theta - 0.95);
+      // Grounded, realistic quadruped weight transfer (NOT drunken duck waddling!):
+      // Pelvis and shoulders COUNTER-ROTATE in opposite phases so the heavy ribcage stays authoritative!
+      const heave = -Math.cos(2 * theta - 0.55);
+      const sway = Math.sin(theta - 0.78);
+      const hipRoll = Math.sin(theta + 0.25);
+      const shRoll = Math.sin(theta - 1.35);
 
-      tgtRootOff[0] += 0.014 * sway * walkW;                     // side-to-side weight shift (more would make planted paws skate)
-      tgtRootOff[1] += (0.017 * heave - 0.012) * walkW;          // Heavy two-ton step drop & lift!
-      tgtRootOff[2] += 0.011 * forwardSurge * walkW;             // Real hind-leg propulsion surge!
+      tgtRootOff[0] += 0.011 * sway * walkW;                     // Subtle realistic weight transfer over planted paws
+      tgtRootOff[1] += (0.009 * heave - 0.007) * walkW;          // Calm, weighty stride heave (no pogo bounce!)
+      tgtRootOff[2] += 0.005 * Math.sin(2 * theta - 0.9) * walkW;
 
-      // Expressive reptilian/draconic counter-torsion across pelvis, torso & shoulders
-      addDeg(spineLow, 4.2 * heave * walkW, 10.5 * Math.sin(theta - 0.05) * walkW, 7.5 * hipRoll * walkW);
-      addDeg(torso, -3.5 * heave * walkW, 11.5 * Math.sin(theta - 0.58) * walkW, -8.5 * shRoll * walkW);
-      addDeg(chest, 3.0 * heave * walkW, 7.5 * Math.sin(theta - 1.10) * walkW, -5.2 * shRoll * walkW);
+      // Pelvis swings modestly; torso COUNTER-ROTATES so chest stays composed & powerful!
+      addDeg(spineLow, 2.0 * heave * walkW, 5.2 * Math.sin(theta) * walkW, 3.4 * hipRoll * walkW);
+      addDeg(torso,   -1.8 * heave * walkW, -6.4 * Math.sin(theta - 0.25) * walkW, -3.8 * shRoll * walkW);
+      addDeg(chest,    1.4 * heave * walkW, 2.2 * Math.sin(theta - 0.65) * walkW, -1.6 * shRoll * walkW);
 
-      // Head counter-stabilizes gaze smoothly while carrying forward purposeful weight!
-      addDeg(neckLow, 4.5 * heave * walkW, -6.5 * sway * walkW, 2.5 * shRoll * walkW);
-      addDeg(neckHigh, -3.6 * heave * walkW, -5.5 * sway * walkW, 2.2 * shRoll * walkW);
-      addDeg(head, -3.0 * heave * walkW + 2.5 * walkW, 5.2 * sway * walkW, 3.4 * sway * walkW);
+      // Head stays rock-steady & focused forward like a stalking predator!
+      addDeg(neckLow,  2.2 * heave * walkW, -1.6 * sway * walkW, 0.8 * shRoll * walkW);
+      addDeg(neckHigh, -1.8 * heave * walkW, -1.2 * sway * walkW, 0.8 * shRoll * walkW);
+      addDeg(head,     -1.2 * heave * walkW + 1.8 * walkW, 1.8 * sway * walkW, 0.8 * sway * walkW);
 
-      // Heavy wing bounce (secondary wrist & finger lag handled automatically by our 2nd-order wing springs!)
-      const wBob = Math.sin(2 * theta - 1.15);
-      applyWing(wingL, [0, -3.5 * walkW, -8.5 * wBob * walkW], [0, 0, -7.0 * wBob * walkW], [0, 0, -9.5 * wBob * walkW], 0.78);
-      applyWing(wingR, [2.2 * walkW, -4.5 * walkW, -5.0 * wBob * walkW], [0, 0, -4.2 * wBob * walkW], [0, 0, -5.5 * wBob * walkW], 0.6);
+      // Heavy settled wing carriage with gentle double-beat bounce
+      const wBob = Math.sin(2 * theta - 1.2);
+      applyWing(wingL, [0, -2.5 * walkW, -5.2 * wBob * walkW], [0, 0, -4.5 * wBob * walkW], [0, 0, -6.0 * wBob * walkW], 0.72);
+      applyWing(wingR, [1.8 * walkW, -3.5 * walkW, -3.2 * wBob * walkW], [0, 0, -2.8 * wBob * walkW], [0, 0, -3.5 * wBob * walkW], 0.55);
 
-      // Heavy flowing 5-segment tail whip
+      // Smooth heavy S-wave counterbalance tail
       for (let i = 0; i < tail.length; i++) {
         const w = (i + 1) / tail.length;
-        addDeg(tail[i], 3.2 * w * Math.sin(2 * theta - i * 0.55) * walkW, (11.5 + 9.5 * w) * Math.sin(theta - 0.4 - i * 0.62) * walkW, 0);
+        addDeg(tail[i], 2.0 * w * Math.sin(2 * theta - i * 0.55) * walkW, (6.5 + 6.5 * w) * Math.sin(theta - 0.45 - i * 0.62) * walkW, 0);
       }
     }
 
@@ -1379,7 +1449,13 @@ export function createDragonMotion(dragonScene, opts = {}) {
       rootRec.node.position.copy(rootRec.restPos).add(tmpVec);
     }
 
-    // Paws never go through the floor (off while buried, while falling and while climbing out of the crash hole).
+    // 1) Zero-slip 4-beat quadruped walk IK (linear grounded stance + smooth arched paw swing!)
+    if (activeWalkAmp > 0.005 && !isAirborne && phase !== 'dig' && phase !== 'sleep' && phase !== 'wake') {
+      const modelScale = dragonScene.matrixWorld.getMaxScaleOnAxis() || 3.55;
+      walkLegIK(activeWalkAmp, gaitPhase, modelScale);
+    }
+
+    // 2) Paws never go through the floor (off while buried, while falling and while climbing out of the crash hole).
     const onFloor = (phase === 'dig' || phase === 'sleep' || phase === 'wake' || phase === 'fall') ? 0
       : 1 - smooth((-height - 0.03) / 0.1);
     groundIK(onFloor, height);
