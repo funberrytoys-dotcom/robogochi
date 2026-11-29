@@ -4,13 +4,14 @@ export async function dressIsland(scene,plateau,plants,treePos,surface,data,othe
  let seed=19352;const random=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
  const shade=new T.Color();
  const loader=new T.TextureLoader(),[moss,slate]=await Promise.all(['moss','slate'].map(k=>loader.loadAsync('data:image/webp;base64,'+data[k])));
- for(const map of [moss,slate]){map.wrapS=map.wrapT=T.MirroredRepeatWrapping;map.colorSpace=T.SRGBColorSpace;map.anisotropy=4}
+ for(const map of [moss,slate]){map.wrapS=map.wrapT=T.MirroredRepeatWrapping;map.colorSpace=T.SRGBColorSpace;map.anisotropy=8}
+ const rainWet={value:0},windU={value:0.55},foliageTime={value:0};
  plateau.traverse(o=>{if(!o.isMesh)return;
-   const m=o.material;m.roughness=.98;m.metalness=0;o.receiveShadow=true;
+   const m=o.material;m.roughness=.96;m.metalness=0;o.receiveShadow=true;
    m.onBeforeCompile=s=>{
      s.vertexShader='varying vec3 terrainPoint;\n'+s.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nterrainPoint=(modelMatrix*vec4(transformed,1.)).xyz;');
-     s.uniforms.mossTile={value:moss};s.uniforms.slateTile={value:slate};
-     s.fragmentShader='uniform sampler2D mossTile;uniform sampler2D slateTile;varying vec3 terrainPoint;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+     s.uniforms.mossTile={value:moss};s.uniforms.slateTile={value:slate};s.uniforms.rainWet=rainWet;
+     s.fragmentShader='uniform sampler2D mossTile;uniform sampler2D slateTile;uniform float rainWet;varying vec3 terrainPoint;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
        vec3 q=terrainPoint;
        float wall=smoothstep(.18,.95,-q.y);
        float fissure=sin(q.y*10.0+q.x*1.6+sin(q.z*2.2)+0.47*sin(q.z*8.1+q.x*4.2));
@@ -27,10 +28,13 @@ export async function dressIsland(scene,plateau,plants,treePos,surface,data,othe
        vec3 cliff=mix(cliffZ,cliffX,smoothstep(.18,.83,abs(N.x)));
        vec3 stone=mix(lichen*1.44,cliff*vec3(1.22,1.29,1.41),smoothstep(.13,.59,-q.y));
        diffuseColor.rgb=mix(diffuseColor.rgb,stone,.87);
+       diffuseColor.rgb*=1.-.18*rainWet;
+     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+       roughnessFactor=mix(roughnessFactor,.34,rainWet*smoothstep(-.5,.15,terrainPoint.y));
      `);
    };
  });
- // Groups of plants leave the animal's habitual walking circuit bare.
+ // Groups of plants leave the animal's habitual walking circuit bare, now swaying organically in the wind!
  const clusters=[];
  for(let i=0;i<58;i++){let x=(random()-.5)*8.3,z=(random()-.5)*6.8;if(Math.hypot(x*.78,z)<1.5)continue;
    if(surface(x,z)>-.40)clusters.push([x,z]);}
@@ -41,14 +45,26 @@ export async function dressIsland(scene,plateau,plants,treePos,surface,data,othe
    const shift=new T.Matrix4().makeTranslation(-center.x,-box.min.y,-center.z),sites=[],d=new T.Object3D();
    for(let i=0;i<count;i++){let [cx,cz]=clusters[i%clusters.length],x=cx+(random()-.5)*.96,z=cz+(random()-.5)*.93,h=surface(x,z);
      if(h<-.38)continue;d.position.set(x,h-.025,z);d.rotation.y=random()*6.28;d.scale.setScalar(maxHeight*(.38+.68*random())/size.y);d.updateMatrix();sites.push(d.matrix.clone());}
-   proto.traverse(mesh=>{if(!mesh.isMesh)return;const inst=new T.InstancedMesh(mesh.geometry,mesh.material,sites.length);
-     mesh.material.roughness=1;mesh.material.alphaTest=.48;mesh.material.transparent=false;mesh.material.side=T.DoubleSide;mesh.material.metalness=0;
-     for(let i=0;i<sites.length;i++){inst.setMatrixAt(i,sites[i].clone().multiply(shift).multiply(mesh.matrixWorld));inst.setColorAt(i,shade.setRGB(.73+random()*.22,.76+random()*.18,.68+random()*.23))}
+   proto.traverse(mesh=>{if(!mesh.isMesh)return;
+     const mat=mesh.material.clone();
+     mat.roughness=.92;mat.alphaTest=.48;mat.transparent=false;mat.side=T.DoubleSide;mat.metalness=0;
+     mat.onBeforeCompile=s=>{
+       s.uniforms.uTime=foliageTime;s.uniforms.uWind=windU;
+       s.vertexShader='uniform float uTime;uniform float uWind;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+         vec3 iPos=vec3(instanceMatrix[3][0],instanceMatrix[3][1],instanceMatrix[3][2]);
+         float bend=max(0.,position.y);
+         float gust=sin(uTime*(1.9+uWind*.9)+iPos.x*1.3+iPos.z*.9)+.45*sin(uTime*3.6+iPos.z*2.1);
+         transformed.x+=gust*bend*uWind*.095;
+         transformed.z+=cos(uTime*1.6+iPos.x*1.7)*bend*uWind*.055;
+       `);
+     };
+     const inst=new T.InstancedMesh(mesh.geometry,mat,sites.length);
+     for(let i=0;i<sites.length;i++){inst.setMatrixAt(i,sites[i].clone().multiply(shift).multiply(mesh.matrixWorld));inst.setColorAt(i,shade.setRGB(.75+random()*.22,.78+random()*.18,.69+random()*.23))}
      inst.receiveShadow=true;scene.add(inst);
    });
  }
- scatter(plants[0],146,.30);scatter(plants[1],60,.52);scatter(plants[2],62,.34);
- scatter(plants[3],12,.66);
+ scatter(plants[0],154,.31);scatter(plants[1],64,.53);scatter(plants[2],66,.35);
+ scatter(plants[3],14,.68);
  // Rock needles and other islets emerge through cloud gaps in the middle distance.
  const outcrops=[[-8.4,2.05,15,.41],[6.5,2.65,14,.53],[3.95,4.25,21,.20],[-4.2,3.0,24,.27],[14.5,-.9,19,.51],[-16,-.6,19,.66]];
  const islets=[],forms=[otherIslands[0],otherIslands[1],plateau];
@@ -62,10 +78,37 @@ export async function dressIsland(scene,plateau,plants,treePos,surface,data,othe
    scene.add(far);islets.push(far);
  }
  const moveFallsAndFlock=skyLife(scene,islets);
- const count=40,coords=new Float32Array(count*3),origin=[];
- for(let i=0;i<count;i++)origin.push([(random()-.5)*9,.2+random()*2.4,(random()-.5)*6,random()*7]);
- const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(coords,3));
- const motes=new T.Points(geo,new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{t:{value:0}},vertexShader:`uniform float t;varying float fade;void main(){vec4 v=modelViewMatrix*vec4(position,1.);fade=.14+.72*pow(.5+.5*sin(t*1.4+position.x*2.),2.);gl_Position=projectionMatrix*v;gl_PointSize=clamp(24./-v.z,1.8,7.);}`,fragmentShader:`varying float fade;void main(){float a=1.-smoothstep(.06,.5,length(gl_PointCoord-.5));gl_FragColor=vec4(1.,.81,.38,a*fade);}`}));
+ // Dual-layer atmospheric particles: golden heart embers + twilight fireflies!
+ const count=72,coords=new Float32Array(count*3),kinds=new Float32Array(count),origin=[];
+ for(let i=0;i<count;i++){
+   const heartEmber=i<24;kinds[i]=heartEmber?1:0;
+   if(heartEmber) origin.push([treePos.x+(random()-.5)*2.2,.6+random()*2.8,treePos.y+(random()-.5)*2.2,random()*7]);
+   else origin.push([(random()-.5)*9.5,.25+random()*2.7,(random()-.5)*7.0,random()*7]);
+ }
+ const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(coords,3));geo.setAttribute('aKind',new T.BufferAttribute(kinds,1));
+ const nightBoost={value:0};
+ const motes=new T.Points(geo,new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{t:{value:0},night:nightBoost},
+   vertexShader:`attribute float aKind;uniform float t;uniform float night;varying float fade;varying float vKind;void main(){vKind=aKind;vec4 v=modelViewMatrix*vec4(position,1.);float pulse=.18+.82*pow(.5+.5*sin(t*(1.4+aKind*.7)+position.x*2.4+position.z*1.7),2.);fade=pulse*(.75+.65*night);gl_Position=projectionMatrix*v;gl_PointSize=clamp((28.+aKind*10.)/-v.z,2.0,9.5);}`,
+   fragmentShader:`varying float fade;varying float vKind;void main(){float d=length(gl_PointCoord-.5);float core=1.-smoothstep(.04,.5,d);vec3 col=mix(vec3(.88,.98,.66),vec3(1.,.74,.30),vKind);gl_FragColor=vec4(col,core*core*fade);}`}));
  motes.frustumCulled=false;scene.add(motes);
- return t=>{moveFallsAndFlock(t);for(let i=0;i<count;i++){const [x,y,z,k]=origin[i];coords[3*i]=x+.25*Math.sin(t*.25+k);coords[3*i+1]=y+.19*Math.sin(t*.6+k);coords[3*i+2]=z+.18*Math.cos(t*.35+k)}geo.attributes.position.needsUpdate=true;motes.material.uniforms.t.value=t;};
+ return (t,skyState)=>{
+   foliageTime.value=t;
+   if(skyState){
+     windU.value=skyState.wind??.55;
+     rainWet.value=skyState.wet??0;
+     const h=skyState.hour??19;
+     nightBoost.value=(h>19.5||h<6.2)?1:0.25;
+   }
+   moveFallsAndFlock(t);
+   for(let i=0;i<count;i++){
+     const [x,y,z,k]=origin[i];
+     if(kinds[i]>.5){
+       const rise=((t*.26+k)%2.8);
+       coords[3*i]=x+.32*Math.sin(t*.7+k);coords[3*i+1]=.5+rise;coords[3*i+2]=z+.28*Math.cos(t*.55+k);
+     } else {
+       coords[3*i]=x+.30*Math.sin(t*.28+k);coords[3*i+1]=y+.22*Math.sin(t*.65+k);coords[3*i+2]=z+.24*Math.cos(t*.38+k);
+     }
+   }
+   geo.attributes.position.needsUpdate=true;motes.material.uniforms.t.value=t;
+ };
 }

@@ -6,13 +6,26 @@ const smooth = x => {
   x = clamp(x, 0, 1);
   return x * x * (3 - 2 * x);
 };
-const windowBell = (t, a, b, c, d) => smooth((t - a) / Math.max(1e-5, b - a)) * (1 - smooth((t - c) / Math.max(1e-5, d - c)));
+const windowBell = (t, a, b, c, d) =>
+  smooth((t - a) / Math.max(1e-5, b - a)) * (1 - smooth((t - c) / Math.max(1e-5, d - c)));
 const lerp = (a, b, t) => a + (b - a) * t;
 
 /**
- * Procedural 64-bone rig animator for Kochkar.
- * Uses bind-pose world basis frames identical to animate.py so all Euler degrees
- * operate cleanly in model space (+X = dragon's left, +Y = up, +Z = forward).
+ * Anatomically mapped 64-bone procedural rig animator for Kochkar.glb.
+ * Model basis: +X = dragon's left, +Y = up, +Z = forward.
+ * Right-hand rule verified against actual glTF joint positions & vertex weights:
+ *  - +X pitch: legs swing BACK (-Z), head/jaw pitches DOWN (jaw opens), tail tips UP
+ *  - +Y yaw:   head turns LEFT (+X)
+ *  - +Z roll:  left wing (+X) lifts UP/INWARD; negative Z spreads left wing OUT/DOWN
+ *
+ * Key Tripo rig fixes handled automatically:
+ *  1. Exact verified joint names (tripo::Root, tripo::Spine_0/1, bone_8, tripo::Head_0/1/2,
+ *     bone_2 + tripo::Tail_0..3, bone_29..36 Left Wing, bone_20..28 Right Wing,
+ *     tripo::0_Left/Right_Limb_0..2, tripo::1_Left/Right_Limb_0..4).
+ *  2. Front scapulas (bone_16, bone_12) are children of tripo::Head_1 -> counter-rotated
+ *     automatically against neck pitch/yaw so head motion NEVER drags the front legs!
+ *  3. Parallel hind-leg armor/muscle chains (bone_50..53 for Left, tripo::Spine_3/bone_47/48
+ *     for Right) move in lockstep with tripo::1_Left/Right_Limb_* so hind legs deform smoothly.
  */
 export function createDragonMotion(dragonScene) {
   dragonScene.updateMatrixWorld(true);
@@ -56,68 +69,103 @@ export function createDragonMotion(dragonScene) {
   const muzzle = byName('Muzzle_FireSocket');
   const palate = byName('Palate');
   const fireballFx = byName('Fireball_FX');
-  if (fireballFx) fireballFx.scale.set(0, 0, 0);
-
-  // Verify spine chain both by Tripo bone name and by walking upward from Jaw_Kochkar.
-  const head = byName('bone_5') || jaw?.parent || null;
-  const neckHigh = byName('bone_14') || head?.parent || null;
-  const neckLow = byName('bone_15') || neckHigh?.parent || null;
-  const chest = byName('bone_39') || neckLow?.parent || null;
-  const torso = byName('bone_51') || chest?.parent || null;
-  const spineLow = byName('bone_61') || torso?.parent || null;
-  const root = byName('bone_62') || spineLow?.parent || null;
-
-  const tail = [4, 3, 2, 1, 0].map(i => byName('bone_' + i)).filter(Boolean);
-
-  function collectDescendantBones(node, maxDepth = 2) {
-    const out = [];
-    if (!node) return out;
-    function walk(n, d) {
-      if (d > maxDepth) return;
-      for (const c of n.children) {
-        if (c.isBone) {
-          out.push({ bone: c, depth: d });
-          walk(c, d + 1);
-        }
-      }
-    }
-    walk(node, 1);
-    return out;
+  if (fireballFx) {
+    fireballFx.visible = false;
+    fireballFx.scale.set(0, 0, 0);
   }
 
-  // Left wing (+X, healthy) and Right wing (-X, injured/lame)
+  // Spine, neck & head (exact verified Kochkar.glb hierarchy)
+  const root = byName('tripo::Root');
+  const spineLow = byName('tripo::Spine_0');
+  const torso = byName('tripo::Spine_1');
+  const chest = byName('bone_8');
+  const neckLow = byName('tripo::Head_0');
+  const neckHigh = byName('tripo::Head_1');
+  const head = byName('tripo::Head_2');
+
+  // 5-segment tail (bone_2 -> tripo::Tail_0..3)
+  const tail = ['bone_2', 'tripo::Tail_0', 'tripo::Tail_1', 'tripo::Tail_2', 'tripo::Tail_3']
+    .map(byName).filter(Boolean);
+
+  // Left Wing (+X, healthy) & Right Wing (-X, injured)
   const wingL = {
     sg: 1,
-    shoulder: byName('bone_32'),
-    elbow: byName('bone_31'),
-    wrist: byName('bone_28'),
-    fingers: collectDescendantBones(byName('bone_28'), 2)
+    shoulder: byName('bone_29'),
+    elbow: byName('bone_30'),
+    wrist: byName('bone_31'),
+    fingers: [
+      { bone: byName('bone_32'), depth: 1 },
+      { bone: byName('bone_33'), depth: 2 },
+      { bone: byName('bone_34'), depth: 1 },
+      { bone: byName('bone_35'), depth: 1 },
+      { bone: byName('bone_36'), depth: 2 }
+    ].filter(f => f.bone)
   };
   const wingR = {
     sg: -1,
-    shoulder: byName('bone_24'),
-    elbow: byName('bone_23'),
-    wrist: byName('bone_20'),
-    fingers: collectDescendantBones(byName('bone_20'), 2)
+    shoulder: byName('bone_20'),
+    elbow: byName('bone_21'),
+    wrist: byName('bone_22'),
+    fingers: [
+      { bone: byName('bone_23'), depth: 1 },
+      { bone: byName('bone_24'), depth: 2 },
+      { bone: byName('bone_25'), depth: 1 },
+      { bone: byName('bone_26'), depth: 2 },
+      { bone: byName('bone_27'), depth: 1 },
+      { bone: byName('bone_28'), depth: 2 }
+    ].filter(f => f.bone)
   };
 
-  // Front legs (upper, mid/elbow, foot/wrist)
-  const frontL = { upper: byName('bone_12'), mid: byName('bone_11'), foot: byName('bone_10'), sg: 1, id: 'LF' };
-  const frontR = { upper: byName('bone_8'), mid: byName('bone_7'), foot: byName('bone_6'), sg: -1, id: 'RF' };
+  // Front legs (children of tripo::Head_1 -> require scapula counter-rotation!)
+  const frontL = {
+    sg: 1, id: 'LF',
+    scapula: byName('bone_16'),
+    upper: byName('tripo::0_Left_Limb_0'),
+    mid: byName('tripo::0_Left_Limb_1'),
+    foot: byName('tripo::0_Left_Limb_2')
+  };
+  const frontR = {
+    sg: -1, id: 'RF',
+    scapula: byName('bone_12'),
+    upper: byName('tripo::0_Right_Limb_0'),
+    mid: byName('tripo::0_Right_Limb_1'),
+    foot: byName('tripo::0_Right_Limb_2')
+  };
 
-  // Hind legs (upper/thigh, mid/knee, extra/hock, lower/paw)
-  const hindL = { upper: byName('bone_60'), mid: byName('bone_59'), extra: byName('bone_50'), lower: byName('bone_49'), sg: 1, id: 'LH' };
-  const hindR = { upper: byName('bone_56'), mid: byName('bone_55'), extra: byName('bone_45'), lower: byName('bone_44'), sg: -1, id: 'RH' };
+  // Hind legs (primary chain + co-located parallel armor chain driven in lockstep)
+  const hindL = {
+    sg: 1, id: 'LH',
+    upper: byName('tripo::1_Left_Limb_0'),
+    mid: byName('tripo::1_Left_Limb_1'),
+    extra: byName('tripo::1_Left_Limb_2'),
+    lower: byName('tripo::1_Left_Limb_3'),
+    auxUpper: byName('bone_50'),
+    auxMid: byName('bone_51'),
+    auxExtra: byName('bone_52'),
+    auxLower: byName('bone_53')
+  };
+  const hindR = {
+    sg: -1, id: 'RH',
+    upper: byName('tripo::1_Right_Limb_0'),
+    mid: byName('tripo::1_Right_Limb_1'),
+    extra: byName('tripo::1_Right_Limb_2'),
+    lower: byName('tripo::1_Right_Limb_3'),
+    toe: byName('tripo::1_Right_Limb_4'),
+    auxUpper: byName('tripo::Spine_3'),
+    auxMid: byName('bone_47'),
+    auxExtra: byName('bone_48'),
+    auxLower: null
+  };
 
   const allControlled = [
     root, spineLow, torso, chest, neckLow, neckHigh, head, jaw,
     ...tail,
     wingL.shoulder, wingL.elbow, wingL.wrist, ...wingL.fingers.map(f => f.bone),
     wingR.shoulder, wingR.elbow, wingR.wrist, ...wingR.fingers.map(f => f.bone),
-    frontL.upper, frontL.mid, frontL.foot,
-    frontR.upper, frontR.mid, frontR.foot,
-    hindL.upper, hindL.mid, hindL.extra, hindL.lower,
-    hindR.upper, hindR.mid, hindR.extra, hindR.lower
+    frontL.scapula, frontL.upper, frontL.mid, frontL.foot,
+    frontR.scapula, frontR.upper, frontR.mid, frontR.foot,
+    hindL.upper, hindL.mid, hindL.extra, hindL.lower, hindL.auxUpper, hindL.auxMid, hindL.auxExtra, hindL.auxLower,
+    hindR.upper, hindR.mid, hindR.extra, hindR.lower, hindR.toe, hindR.auxUpper, hindR.auxMid, hindR.auxExtra
   ].filter(Boolean);
   for (const b of allControlled) capture(b);
 
@@ -141,29 +189,28 @@ export function createDragonMotion(dragonScene) {
     r.tgt[2] += z;
   }
 
-  // Persistent animation state for continuity across phases
+  // Persistent animation state for silky continuity across states
   let clock = 0;
-  let gaitPhase = 0;         // Continuous stride cycles [0, 1) driven by world distance
+  let gaitPhase = 0;
   let prevGaitPhase = 0;
-  let flapPhase = 0;         // Continuous wingbeat angle (rad) across takeoff -> fly -> fall
-  let smoothSpeed = 0;       // Smoothed walking speed factor [0..1]
-  let smoothTurn = 0;        // Smoothed normalized yaw velocity [-1..1]
+  let flapPhase = -1.4;
+  let smoothSpeed = 0;
+  let smoothTurn = 0;
   let lastHeight = 0;
-  let verticalVel = 0;       // Smoothed vertical velocity for tail drag & neck bob
-  let idleGazeTimer = 2.6;
+  let verticalVel = 0;
+  let idleGazeTimer = 2.4;
   let gazeTargetYaw = 0;
   let gazeTargetPitch = 0;
   let gazeYaw = 0;
   let gazePitch = 0;
-  let wingTwitchTimer = 4.2;
+  let wingTwitchTimer = 4.6;
   let wingTwitchAge = 99;
   let lastJawDeg = 0;
   let lastWingSlip = 0;
 
-  // Four distinct paw touchdown phases in the lateral-sequence walk cycle:
-  // RH (0.00) -> RF (0.24) -> LH (0.50) -> LF (0.74)
+  // True heavy quadruped 4-beat lateral sequence: RH (0.00) -> RF (0.24) -> LH (0.50) -> LF (0.74)
   const PAW_OFFSETS = { RH: 0.00, RF: 0.24, LH: 0.50, LF: 0.74 };
-  const STRIDE_WORLD = 0.94; // Tuned to Kochkar's 3.55x scaled leg arc so planted paws do not slide
+  const STRIDE_WORLD = 0.88;
 
   function crossedPhase(prevP, curP, threshold) {
     const a = ((prevP - threshold) % 1 + 1) % 1;
@@ -171,113 +218,137 @@ export function createDragonMotion(dragonScene) {
     return b < a;
   }
 
-  // Evaluate one front leg in the 4-beat cycle: duty = 0.66 stance, 0.34 swing
+  // Front leg: negative X swings FORWARD, positive X pushes BACKWARD
   function applyFrontLeg(leg, cyclePos, amp, turnLean) {
     const duty = 0.66;
     const s = ((cyclePos % 1) + 1) % 1;
-    let upperX = 0, midX = 0, footX = 0, upperZ = 0;
+    let scapX = 0, upperX = 0, midX = 0, footX = 0, upperZ = 0;
     if (s < duty) {
-      // Stance: linear sweep from confident forward plant (-20 deg) to rear push (+18 deg)
       const p = s / duty;
-      upperX = lerp(-20.5, 18.5, p);
-      // Slight heavy cushioning flex right after plant (p in 0..0.28)
-      const cushion = Math.sin(clamp(p / 0.32, 0, 1) * Math.PI);
-      midX = -6.5 * cushion + 2.0 * smooth((p - 0.65) / 0.35);
-      // Keep paw pad flat against ground throughout stance
-      footX = -(upperX + midX) * 0.52;
-      upperZ = leg.sg * (2.2 * Math.sin(p * Math.PI) + turnLean * 3.5);
+      scapX = lerp(-4.5, 4.5, p);
+      upperX = lerp(-24.0, 20.0, p);
+      const cushion = Math.sin(clamp(p / 0.34, 0, 1) * Math.PI);
+      midX = -8.5 * cushion + 4.0 * smooth((p - 0.64) / 0.36);
+      footX = -(upperX + midX) * 0.55;
+      upperZ = leg.sg * (2.6 * Math.sin(p * Math.PI) + turnLean * 3.8);
     } else {
-      // Swing: lift elbow cleanly, reach forward, pause slightly, then plant firmly
       const u = (s - duty) / (1 - duty);
-      const reach = smooth(clamp(u / 0.86, 0, 1));
-      const plantDrop = smooth((u - 0.82) / 0.18);
-      upperX = lerp(18.5, -23.5, reach) + 3.0 * plantDrop;
-      const lift = Math.sin(Math.PI * Math.pow(u, 0.85));
-      midX = -35.0 * lift * (1 - 0.78 * plantDrop);
-      footX = 20.0 * Math.sin(Math.PI * u) * (1 - plantDrop);
-      upperZ = leg.sg * (-2.8 * lift + turnLean * 4.0);
+      const reach = smooth(clamp(u / 0.84, 0, 1));
+      const plant = smooth((u - 0.80) / 0.20);
+      scapX = lerp(4.5, -5.0, reach);
+      upperX = lerp(20.0, -27.5, reach) + 3.5 * plant;
+      const lift = Math.sin(Math.PI * Math.pow(u, 0.82));
+      midX = 44.0 * lift * (1 - 0.78 * plant); // Forearm folds back cleanly as paw clears ground!
+      footX = 24.0 * lift * (1 - plant);
+      upperZ = leg.sg * (-4.5 * lift + turnLean * 4.2);
     }
+    addDeg(leg.scapula, scapX * amp, 0, 0);
     addDeg(leg.upper, upperX * amp, 0, upperZ * amp);
     addDeg(leg.mid, midX * amp, 0, 0);
     addDeg(leg.foot, footX * amp, 0, 0);
   }
 
-  // Evaluate one hind leg: strong rear push-off in late stance, crisp flexion in swing
+  // Hind leg: drives BOTH primary and parallel armor/muscle chain in exact unison
   function applyHindLeg(leg, cyclePos, amp, turnLean) {
     const duty = 0.66;
     const s = ((cyclePos % 1) + 1) % 1;
     let upperX = 0, midX = 0, extraX = 0, lowerX = 0, upperZ = 0;
     if (s < duty) {
       const p = s / duty;
-      // Asymmetric drive: plants at -15 deg, drives strongly back to +26 deg!
-      upperX = lerp(-15.5, 26.5, Math.pow(p, 0.94));
-      const absorb = Math.sin(clamp(p / 0.34, 0, 1) * Math.PI);
-      const push = smooth((p - 0.56) / 0.44);
-      // Knee absorbs weight early, then extends hard during rear push-off
-      midX = -9.0 * absorb + 11.5 * push;
-      // Hock/ankle pushes powerfully off the ground at toe-off
-      extraX = upperX * 0.45 + 15.0 * Math.sin(Math.PI * push);
-      lowerX = -(upperX * 0.35) + 12.0 * push;
-      upperZ = leg.sg * (2.5 * Math.sin(p * Math.PI) - turnLean * 3.0);
+      upperX = lerp(-18.0, 27.0, Math.pow(p, 0.92));
+      const absorb = Math.sin(clamp(p / 0.32, 0, 1) * Math.PI);
+      const push = smooth((p - 0.54) / 0.46);
+      midX = 11.0 * absorb - 14.0 * push;
+      extraX = -upperX * 0.32 + 16.0 * push;
+      lowerX = -(upperX * 0.35) + 10.0 * push;
+      upperZ = leg.sg * (2.8 * Math.sin(p * Math.PI) - turnLean * 3.0);
     } else {
       const u = (s - duty) / (1 - duty);
       const swing = smooth(u);
-      const lift = Math.sin(Math.PI * Math.pow(u, 0.88));
-      upperX = lerp(26.5, -15.5, swing);
-      midX = -34.0 * lift;
-      extraX = -14.0 * lift;
-      lowerX = 18.0 * lift;
-      upperZ = leg.sg * (-3.0 * lift - turnLean * 3.5);
+      const lift = Math.sin(Math.PI * Math.pow(u, 0.85));
+      upperX = lerp(27.0, -18.0, swing);
+      midX = 36.0 * lift;
+      extraX = -22.0 * lift;
+      lowerX = 16.0 * lift;
+      upperZ = leg.sg * (-3.8 * lift - turnLean * 3.5);
     }
-    addDeg(leg.upper, upperX * amp, 0, upperZ * amp);
-    addDeg(leg.mid, midX * amp, 0, 0);
-    addDeg(leg.extra, extraX * amp, 0, 0);
-    addDeg(leg.lower, lowerX * amp, 0, 0);
+    const uX = upperX * amp, mX = midX * amp, eX = extraX * amp, lX = lowerX * amp, uZ = upperZ * amp;
+    addDeg(leg.upper, uX, 0, uZ);
+    addDeg(leg.mid, mX, 0, 0);
+    addDeg(leg.extra, eX, 0, 0);
+    addDeg(leg.lower, lX, 0, 0);
+    if (leg.toe) addDeg(leg.toe, lX * 0.45, 0, 0);
+    // Lockstep parallel hind chain
+    addDeg(leg.auxUpper, uX * 0.92, 0, uZ * 0.85);
+    addDeg(leg.auxMid, mX * 0.92, 0, 0);
+    addDeg(leg.auxExtra, eX * 0.85, 0, 0);
+    addDeg(leg.auxLower, lX * 0.8, 0, 0);
   }
 
-  // Multi-joint wing helper: shoulder -> elbow -> wrist -> phalanges with phase lag
-  function applyWing(wing, shoulderDeg, elbowDeg, wristDeg, fingerScale = 0.55) {
+  /**
+   * Multi-joint wing controller with verified right-hand signs:
+   *  pitch (+X): tilts wing leading edge forward/down
+   *  sweep (+Y * sg): positive = sweep wing FORWARD, negative = sweep wing BACK toward tail
+   *  lift  (+Z * sg): positive = fold UP/INWARD toward spine, negative = SPREAD WIDE OUT & DOWN!
+   */
+  function applyWing(wing, sh, el, wr, fingerScale = 0.72) {
     const sg = wing.sg;
-    addDeg(wing.shoulder, shoulderDeg[0], sg * shoulderDeg[1], -sg * shoulderDeg[2]);
-    addDeg(wing.elbow, elbowDeg[0], sg * elbowDeg[1], -sg * elbowDeg[2]);
-    addDeg(wing.wrist, wristDeg[0], sg * wristDeg[1], -sg * wristDeg[2]);
+    addDeg(wing.shoulder, sh[0], sg * sh[1], sg * sh[2]);
+    addDeg(wing.elbow, el[0], sg * el[1], sg * el[2]);
+    addDeg(wing.wrist, wr[0], sg * wr[1], sg * wr[2]);
     for (const f of wing.fingers) {
-      const k = f.depth === 1 ? fingerScale : fingerScale * 0.65;
-      addDeg(f.bone, wristDeg[0] * k * 0.4, sg * wristDeg[1] * k * 0.5, -sg * wristDeg[2] * k);
+      const k = f.depth === 1 ? fingerScale : fingerScale * 0.7;
+      addDeg(f.bone, wr[0] * k * 0.45, sg * wr[1] * k * 0.55, sg * wr[2] * k);
     }
   }
 
-  // Apply crouch / squash to all 4 legs smoothly (amount in 0..1) keeping paws planted under joints
+  // Heavy crouch / squash on all 4 legs keeping paws firmly planted
   function applyLegSquash(amount, frontReach = 0, hindPush = 0) {
     if (amount <= 1e-4 && Math.abs(frontReach) <= 1e-4 && Math.abs(hindPush) <= 1e-4) return;
     for (const leg of [frontL, frontR]) {
-      // Front elbow folds backward (+upper) while forearm angles forward (-mid) so paw stays planted
-      addDeg(leg.upper, 21 * amount + frontReach, 0, leg.sg * 7 * amount);
-      addDeg(leg.mid, -38 * amount - frontReach * 0.35, 0, 0);
-      addDeg(leg.foot, 17 * amount, 0, 0);
+      addDeg(leg.upper, -18 * amount + frontReach, 0, leg.sg * 9 * amount);
+      addDeg(leg.mid, 38 * amount - frontReach * 0.3, 0, 0);
+      addDeg(leg.foot, -20 * amount, 0, 0);
     }
     for (const leg of [hindL, hindR]) {
-      // Hind knee bends forward (-upper), shin folds back (+mid), hock/paw stays flat
-      addDeg(leg.upper, -22 * amount + hindPush, 0, leg.sg * 6 * amount);
-      addDeg(leg.mid, 38 * amount - hindPush * 0.35, 0, 0);
-      addDeg(leg.extra, -18 * amount + hindPush * 0.55, 0, 0);
-      addDeg(leg.lower, 6 * amount + hindPush * 0.35, 0, 0);
+      const uX = -24 * amount + hindPush;
+      const mX = 44 * amount - hindPush * 0.45;
+      const eX = -22 * amount + hindPush * 0.5;
+      const lX = 8 * amount + hindPush * 0.35;
+      const uZ = leg.sg * 7 * amount;
+      addDeg(leg.upper, uX, 0, uZ);
+      addDeg(leg.mid, mX, 0, 0);
+      addDeg(leg.extra, eX, 0, 0);
+      addDeg(leg.lower, lX, 0, 0);
+      addDeg(leg.auxUpper, uX * 0.9, 0, uZ * 0.85);
+      addDeg(leg.auxMid, mX * 0.9, 0, 0);
+      addDeg(leg.auxExtra, eX * 0.85, 0, 0);
+      addDeg(leg.auxLower, lX * 0.8, 0, 0);
     }
   }
 
-  // Apply flight tucked legs (tuck in 0..1, reach in 0..1 for landing anticipation)
+  // Flight leg tuck (tuck = 1 tucks paws sleekly back under belly; reach = 1 extends paws for landing)
   function applyFlightLegs(tuck, reach = 0, airBob = 0) {
     const t = clamp(tuck * (1 - reach * 0.85), 0, 1);
     for (const leg of [frontL, frontR]) {
-      addDeg(leg.upper, 40 * t - 26 * reach + 3.5 * airBob, 0, leg.sg * (-6 * t + 4 * reach));
-      addDeg(leg.mid, -64 * t - 10 * reach - 4.0 * airBob, 0, 0);
-      addDeg(leg.foot, 28 * t + 14 * reach, 0, 0);
+      addDeg(leg.upper, 34 * t - 32 * reach + 4 * airBob, 0, leg.sg * (-7 * t + 5 * reach));
+      addDeg(leg.mid, 46 * t - 8 * reach - 4 * airBob, 0, 0);
+      addDeg(leg.foot, 22 * t + 14 * reach, 0, 0);
     }
     for (const leg of [hindL, hindR]) {
-      addDeg(leg.upper, 46 * t - 18 * reach + 4.5 * airBob, 0, leg.sg * (-5 * t + 3 * reach));
-      addDeg(leg.mid, -48 * t - 12 * reach - 3.5 * airBob, 0, 0);
-      addDeg(leg.extra, 24 * t - 6 * reach, 0, 0);
-      addDeg(leg.lower, 22 * t + 8 * reach, 0, 0);
+      const uX = 48 * t - 22 * reach + 5 * airBob;
+      const mX = 32 * t - 12 * reach - 4 * airBob;
+      const eX = -14 * t + 8 * reach;
+      const lX = 24 * t + 10 * reach;
+      const uZ = leg.sg * (-6 * t + 4 * reach);
+      addDeg(leg.upper, uX, 0, uZ);
+      addDeg(leg.mid, mX, 0, 0);
+      addDeg(leg.extra, eX, 0, 0);
+      addDeg(leg.lower, lX, 0, 0);
+      addDeg(leg.auxUpper, uX * 0.9, 0, uZ * 0.85);
+      addDeg(leg.auxMid, mX * 0.9, 0, 0);
+      addDeg(leg.auxExtra, eX * 0.85, 0, 0);
+      addDeg(leg.auxLower, lX * 0.8, 0, 0);
     }
   }
 
@@ -287,600 +358,548 @@ export function createDragonMotion(dragonScene) {
       age = 0,
       limit = 1,
       u = 0,
-      stepDist = 0,       // Actual planar distance moved this frame (world units)
-      turnRate = 0,       // Angular velocity rad/s (positive = turning left/+Y)
-      height = 0,         // Current carrier height above ground (world units)
-      wingSlip = 0,       // 0..1 bad wing faltering factor
-      voiceSignal = null, // { active, key, level, progress }
-      aimYaw = 0,         // Optional head/neck aim offset in rad (for minigames)
-      aimPitch = 0,       // Optional head/neck pitch offset in rad (+ = look up)
-      gamePose = null,    // Optional minigame override: { mode, openAmt, chewAmt, fireU, react, proud }
-      onFootstep = null   // Callback(pawId, isFront, worldPos)
+      stepDist = 0,
+      turnRate = 0,
+      height = 0,
+      wingSlip = 0,
+      voiceSignal = null,
+      aimYaw = 0,
+      aimPitch = 0,
+      fireIntensity = 0,
+      onFootstep = null
     } = state;
 
     clock += dt;
     lastWingSlip = wingSlip;
 
-    // Track vertical velocity for realistic tail drag and wing-beat follow-through
     const rawVy = dt > 1e-4 ? (height - lastHeight) / dt : 0;
     lastHeight = height;
     verticalVel += (clamp(rawVy, -4.5, 4.5) - verticalVel) * (1 - Math.exp(-dt * 8));
 
-    // Smooth turn rate for mass-aware body anticipation and lag
     const normTurn = clamp(turnRate / 1.4, -1, 1);
     smoothTurn += (normTurn - smoothTurn) * (1 - Math.exp(-dt * 6.5));
 
-    // Distance-coupled stride phase (+ gentle stepping when pivoting heavily in place)
     const isWalking = phase === 'walk' || phase === 'seek';
-    const pivotStep = (!isWalking && ['idle', 'game_fire', 'game_berry'].includes(phase))
-      ? Math.abs(turnRate) * 0.22 * dt
-      : 0;
     const rawSpeed = isWalking ? clamp(stepDist / Math.max(1e-4, dt * 0.48), 0, 1.45) : 0;
-    const targetMoveAmp = isWalking ? clamp(rawSpeed + Math.abs(normTurn) * 0.35, 0.25, 1.15) : clamp(Math.abs(turnRate) * 0.42, 0, 0.55);
+    const targetMoveAmp = isWalking ? clamp(rawSpeed + Math.abs(normTurn) * 0.35, 0.25, 1.15) : clamp(Math.abs(turnRate) * 0.35, 0, 0.45);
     smoothSpeed += (targetMoveAmp - smoothSpeed) * (1 - Math.exp(-dt * 9.0));
 
     prevGaitPhase = gaitPhase;
     if (isWalking) {
-      const turnStride = Math.abs(turnRate) * 0.16 * dt;
-      gaitPhase = (gaitPhase + (stepDist / STRIDE_WORLD) + turnStride) % 1;
-    } else if (pivotStep > 0) {
-      gaitPhase = (gaitPhase + pivotStep) % 1;
+      gaitPhase = (gaitPhase + stepDist / STRIDE_WORLD + Math.abs(turnRate) * 0.14 * dt) % 1;
+    } else if (Math.abs(turnRate) > 0.15) {
+      gaitPhase = (gaitPhase + Math.abs(turnRate) * 0.18 * dt) % 1;
     }
 
-    // Fire exact paw-contact callbacks when walking
     if (isWalking && onFootstep && stepDist > 1e-5) {
       for (const [pawId, off] of Object.entries(PAW_OFFSETS)) {
         if (crossedPhase(prevGaitPhase, gaitPhase, off)) {
           const isFront = pawId === 'LF' || pawId === 'RF';
           const pawBone = pawId === 'LF' ? frontL.foot : pawId === 'RF' ? frontR.foot : pawId === 'LH' ? hindL.lower : hindR.lower;
-          const worldPos = new T.Vector3();
-          if (pawBone) pawBone.getWorldPosition(worldPos);
-          onFootstep(pawId, isFront, worldPos);
+          const wp = new T.Vector3();
+          if (pawBone) pawBone.getWorldPosition(wp);
+          onFootstep(pawId, isFront, wp);
         }
       }
     }
 
-    // Update rare idle glance & injured wing twitch timers
+    // Natural curious head glances & occasional injured right wing twinge
     idleGazeTimer -= dt;
     if (idleGazeTimer <= 0) {
-      idleGazeTimer = 3.6 + Math.random() * 3.4;
-      if (Math.random() < 0.72) {
-        gazeTargetYaw = (Math.random() * 2 - 1) * 19;
-        gazeTargetPitch = (Math.random() * 2 - 1) * 7 - 1.5;
+      idleGazeTimer = 3.2 + Math.random() * 3.4;
+      if (Math.random() < 0.76) {
+        gazeTargetYaw = (Math.random() * 2 - 1) * 24;
+        gazeTargetPitch = (Math.random() * 2 - 1) * 8 - 2;
       } else {
         gazeTargetYaw = 0;
         gazeTargetPitch = 0;
       }
     }
-    const glanceRate = phase === 'idle' ? 2.2 : 5.5;
     const useGaze = phase === 'idle' ? 1 : 0;
-    gazeYaw += (gazeTargetYaw * useGaze - gazeYaw) * (1 - Math.exp(-dt * glanceRate));
-    gazePitch += (gazeTargetPitch * useGaze - gazePitch) * (1 - Math.exp(-dt * glanceRate));
+    gazeYaw += (gazeTargetYaw * useGaze - gazeYaw) * (1 - Math.exp(-dt * (useGaze ? 2.4 : 6.0)));
+    gazePitch += (gazeTargetPitch * useGaze - gazePitch) * (1 - Math.exp(-dt * (useGaze ? 2.4 : 6.0)));
 
     wingTwitchTimer -= dt;
     wingTwitchAge += dt;
     if (wingTwitchTimer <= 0) {
-      wingTwitchTimer = 5.5 + Math.random() * 5.0;
+      wingTwitchTimer = 5.2 + Math.random() * 4.8;
       wingTwitchAge = 0;
     }
-    const idleBadWingTwitch = wingTwitchAge < 0.85 ? Math.sin((wingTwitchAge / 0.85) * Math.PI) * Math.sin(wingTwitchAge * 16) : 0;
+    const badTwitch = wingTwitchAge < 0.8 ? Math.sin((wingTwitchAge / 0.8) * Math.PI) * Math.sin(wingTwitchAge * 17) : 0;
 
     clearTargets();
 
-    // Base breathing (present in all ground/idle states, slower in sleep)
-    const breathFreq = phase === 'sleep' ? 1.15 : (phase === 'recover' ? 3.2 : 1.65);
+    const breathFreq = phase === 'sleep' ? 1.15 : (phase === 'recover' ? 3.2 : 1.75);
     const breath = Math.sin(clock * breathFreq);
-    const breathAmp = phase === 'sleep' ? 1.45 : (phase === 'recover' ? 1.6 : 1.0);
+    const breathAmp = phase === 'sleep' ? 1.55 : (phase === 'recover' ? 1.7 : 1.0);
     const isAirborne = phase === 'takeoff' || phase === 'fly' || phase === 'fall';
 
-    if (!isAirborne) {
-      tgtRootOff[1] += 0.0045 * breath * breathAmp;
-      addDeg(torso, -1.2 * breath * breathAmp, 0, 0);
-      addDeg(chest, 1.5 * breath * breathAmp, 0, 0);
-      addDeg(neckLow, -0.9 * breath * breathAmp, 0, 0);
-      addDeg(head, 0.8 * breath * breathAmp, 0, 0);
-      // Healthy left wing breathes gently; injured right wing sits subtly lower/guarded
-      applyWing(wingL, [0, 0, 2.6 * breath * breathAmp], [0, 0, 1.4 * breath], [0, 0, 0.9 * breath]);
+    // Base living breath & rested wing posture on ground
+    if (!isAirborne && phase !== 'dig' && phase !== 'sleep') {
+      tgtRootOff[1] += 0.0055 * breath * breathAmp;
+      addDeg(torso, -1.6 * breath * breathAmp, 0, 0);
+      addDeg(chest, 2.0 * breath * breathAmp, 0, 0);
+      addDeg(neckLow, -1.2 * breath * breathAmp, 0, 0);
+      addDeg(head, 1.4 * breath * breathAmp, 0, 0);
+      // Healthy left wing breathes gently; injured right wing hangs noticeably lower & guarded
+      applyWing(wingL,
+        [2, -6, -8 + 3.2 * breath * breathAmp],
+        [0, -4, 10 + 2.0 * breath],
+        [0, -3, 12 + 1.5 * breath]
+      );
       applyWing(wingR,
-        [1.5, -2.5, -4.5 + 1.4 * breath * breathAmp + 2.8 * idleBadWingTwitch],
-        [1.5, 4.0, -5.5 + 3.5 * idleBadWingTwitch],
-        [0, 3.0, -4.0 + 4.5 * idleBadWingTwitch]
+        [5, -14, -19 + 1.8 * breath * breathAmp - 5.5 * badTwitch],
+        [3, -10, 16 - 7.0 * badTwitch],
+        [0, -6, 18 - 8.5 * badTwitch]
       );
     }
 
-    // Idle subtle glances & lazy tail wave
+    // Idle curious head turns & flowing 5-segment tail wave
     if (phase === 'idle' || phase === 'grumble' || phase === 'purr') {
-      addDeg(neckLow, gazePitch * 0.25, gazeYaw * 0.28, 0);
-      addDeg(neckHigh, gazePitch * 0.35, gazeYaw * 0.36, 0);
-      addDeg(head, gazePitch * 0.40, gazeYaw * 0.36, gazeYaw * 0.08);
+      addDeg(neckLow, gazePitch * 0.22, gazeYaw * 0.24, 0);
+      addDeg(neckHigh, gazePitch * 0.28, gazeYaw * 0.30, 0);
+      addDeg(head, gazePitch * 0.50, gazeYaw * 0.46, gazeYaw * 0.08);
       for (let i = 0; i < tail.length; i++) {
         const w = (i + 1) / tail.length;
-        const tWave = Math.sin(clock * 1.15 - i * 0.55);
-        const flick = Math.pow(Math.max(0, Math.sin(clock * 0.38)), 6) * Math.sin(clock * 5.2 - i * 0.8);
-        addDeg(tail[i], -1.6 * w * Math.cos(clock * 1.15 - i * 0.5), (3.4 + 3.8 * w) * tWave + 6.5 * w * flick, 0);
+        const wave = Math.sin(clock * 1.25 - i * 0.65);
+        const flick = Math.pow(Math.max(0, Math.sin(clock * 0.42)), 7) * Math.sin(clock * 6.0 - i * 0.85);
+        addDeg(tail[i], -2.2 * w * Math.cos(clock * 1.25 - i * 0.55), (5.5 + 6.5 * w) * wave + 9.0 * w * flick, 0);
       }
     }
 
     // =========================================================================
-    // 1. WALK & MASS-AWARE TURNING
+    // 1. WEIGHTY QUADRUPED WALK & TURNING
     // =========================================================================
     if (isWalking || smoothSpeed > 0.03) {
-      const walkWeight = isWalking ? clamp(smoothSpeed, 0.15, 1.0) : smoothSpeed * 0.65;
+      const walkW = isWalking ? clamp(smoothSpeed, 0.2, 1.05) : smoothSpeed * 0.65;
       const theta = gaitPhase * Math.PI * 2;
-      applyFrontLeg(frontL, gaitPhase - PAW_OFFSETS.LF, walkWeight, smoothTurn);
-      applyFrontLeg(frontR, gaitPhase - PAW_OFFSETS.RF, walkWeight, smoothTurn);
-      applyHindLeg(hindL, gaitPhase - PAW_OFFSETS.LH, walkWeight, smoothTurn);
-      applyHindLeg(hindR, gaitPhase - PAW_OFFSETS.RH, walkWeight, smoothTurn);
+      applyFrontLeg(frontL, gaitPhase - PAW_OFFSETS.LF, walkW, smoothTurn);
+      applyFrontLeg(frontR, gaitPhase - PAW_OFFSETS.RF, walkW, smoothTurn);
+      applyHindLeg(hindL, gaitPhase - PAW_OFFSETS.LH, walkW, smoothTurn);
+      applyHindLeg(hindR, gaitPhase - PAW_OFFSETS.RH, walkW, smoothTurn);
 
-      // Weight transfer: double-frequency vertical heave (dip on front plant, rise on hind push)
       const heave = -Math.cos(2 * theta - 0.55);
-      // Lateral sway toward whichever side currently bears front stance weight
       const sway = Math.sin(theta - 0.85);
-      const hipRoll = Math.sin(theta + 0.4);
-      const shoulderRoll = Math.sin(theta - 1.15);
+      const hipRoll = Math.sin(theta + 0.45);
+      const shRoll = Math.sin(theta - 1.15);
 
-      tgtRootOff[0] += 0.014 * sway * walkWeight;
-      tgtRootOff[1] += (0.0085 * heave - 0.006) * walkWeight;
+      tgtRootOff[0] += 0.017 * sway * walkW;
+      tgtRootOff[1] += (0.010 * heave - 0.008) * walkW;
 
-      // Pelvis & torso counter-torsion (heavy lizard/dragon walk)
-      addDeg(spineLow, 2.4 * heave * walkWeight, -5.0 * sway * walkWeight, 3.8 * hipRoll * walkWeight);
-      addDeg(torso, -2.0 * heave * walkWeight, 5.5 * sway * walkWeight, -4.6 * shoulderRoll * walkWeight);
-      addDeg(chest, 1.6 * heave * walkWeight, 3.2 * sway * walkWeight, -2.8 * shoulderRoll * walkWeight);
+      // Living reptilian/draconic counter-torsion across spine
+      addDeg(spineLow, 3.0 * heave * walkW, -7.0 * sway * walkW, 4.8 * hipRoll * walkW);
+      addDeg(torso, -2.5 * heave * walkW, 8.0 * sway * walkW, -5.5 * shRoll * walkW);
+      addDeg(chest, 2.2 * heave * walkW, 4.5 * sway * walkW, -3.2 * shRoll * walkW);
 
-      // Head stabilization with heavy forward purposeful bob
-      addDeg(neckLow, 3.2 * heave * walkWeight, -3.5 * sway * walkWeight, 0);
-      addDeg(neckHigh, -2.6 * heave * walkWeight, -2.5 * sway * walkWeight, 0);
-      addDeg(head, -1.8 * heave * walkWeight, 2.0 * sway * walkWeight, 1.8 * sway * walkWeight);
+      // Head bobs purposefully forward while stabilizing gaze
+      addDeg(neckLow, 3.5 * heave * walkW, -4.5 * sway * walkW, 0);
+      addDeg(neckHigh, -2.5 * heave * walkW, -3.5 * sway * walkW, 0);
+      addDeg(head, -2.2 * heave * walkW + 3.0 * walkW, 3.0 * sway * walkW, 2.2 * sway * walkW);
 
-      // Wings bounce heavily with lag; injured right wing droops & bounces more stiffly
-      const wingBob = Math.sin(2 * theta - 1.25);
-      applyWing(wingL, [0, 0, (4.2 * wingBob + 2.5) * walkWeight], [0, 0, 3.0 * wingBob * walkWeight], [0, 0, 2.2 * wingBob * walkWeight]);
-      applyWing(wingR, [2.0 * walkWeight, -3.5 * walkWeight, (2.2 * wingBob - 3.0) * walkWeight], [1.0, 3.0, -3.5 * walkWeight], [0, 2.0, -2.5 * walkWeight]);
+      // Heavy wing bounce with secondary wrist/finger lag
+      const wBob = Math.sin(2 * theta - 1.2);
+      const wLag = Math.sin(2 * theta - 1.8);
+      applyWing(wingL, [0, -3 * walkW, -6 * wBob * walkW], [0, 0, -5 * wLag * walkW], [0, 0, -7 * wLag * walkW], 0.65);
+      applyWing(wingR, [2 * walkW, -4 * walkW, -4 * wBob * walkW], [0, 0, -3 * wLag * walkW], [0, 0, -4 * wLag * walkW], 0.5);
 
-      // Heavy counterbalancing tail wave
-      for (let i = 0; i < tail.length; i++) {
-        const w = 0.65 + 0.55 * (i / Math.max(1, tail.length - 1));
-        const phaseLag = theta - i * 0.48 - 0.7;
-        addDeg(tail[i], -2.8 * Math.sin(2 * theta - i * 0.4) * walkWeight, 7.2 * w * Math.sin(phaseLag) * walkWeight, 0);
-      }
-    }
-
-    // Mass-aware turning overlay (head leads, chest twists & banks, tail lags behind!)
-    if (Math.abs(smoothTurn) > 0.01 && !isAirborne) {
-      const t = smoothTurn;
-      addDeg(head, 0, 18.0 * t, -4.5 * t);
-      addDeg(neckHigh, 0, 14.0 * t, -3.0 * t);
-      addDeg(neckLow, 0, 10.0 * t, -2.0 * t);
-      addDeg(chest, 0, 5.5 * t, -3.8 * t);
-      addDeg(torso, 0, 4.0 * t, -4.5 * t);
-      for (let i = 0; i < tail.length; i++) {
-        const lag = 0.65 + 0.5 * (i / Math.max(1, tail.length - 1));
-        addDeg(tail[i], 0, -11.5 * t * lag, 0);
-      }
-    }
-
-    // =========================================================================
-    // 2. CONTINUOUS FLIGHT ARC: takeoff -> fly -> fall -> recover
-    // =========================================================================
-    if (phase === 'takeoff') {
-      // Continuous 3-stage takeoff:
-      // 0.00..0.38: Deep heavy crouch anticipation & wing coil
-      // 0.38..0.68: Explosive hind-leg push-off & multi-joint wing spread
-      // 0.68..1.00: First heavy power downstroke lifting seamlessly into flight
-      const crouch = windowBell(u, 0.0, 0.24, 0.34, 0.56);
-      const launch = smooth((u - 0.34) / 0.34);
-      const airborne = smooth((u - 0.44) / 0.42);
-      const pushBurst = windowBell(u, 0.30, 0.44, 0.52, 0.72);
-
-      // Advance continuous flap phase smoothly starting at launch
-      if (u < 0.36) {
-        flapPhase = lerp(-1.35, -1.55, u / 0.36); // Raised coil ready to strike down
-      } else {
-        flapPhase = -1.55 + ((u - 0.36) / 0.64) * Math.PI * 1.55;
-      }
-
-      // Root drops deeply during crouch, then springs up cleanly
-      tgtRootOff[1] += -0.068 * crouch + 0.025 * pushBurst + 0.03 * airborne;
-      tgtRootOff[2] += -0.022 * crouch + 0.028 * launch;
-
-      // Legs: deep crouch -> explosive hind extension -> clean flight tuck
-      applyLegSquash(crouch, 0, 34 * pushBurst);
-      applyFlightLegs(airborne, 0, Math.sin(flapPhase));
-
-      // Torso & neck: coils down/back in crouch, then arches & stretches forward into sky
-      addDeg(spineLow, 10 * crouch - 8 * airborne, 0, 0);
-      addDeg(torso, 12 * crouch - 11 * airborne, 0, 0);
-      addDeg(chest, 6 * crouch - 8 * airborne, 0, 0);
-      addDeg(neckLow, 14 * crouch - 16 * airborne, 0, 0);
-      addDeg(neckHigh, -12 * crouch - 8 * airborne, 0, 0);
-      addDeg(head, -16 * crouch + 4 * airborne, 0, 0);
-
-      // Multi-joint wing coil -> explosive multi-joint spread & downstroke
-      const spread = smooth((u - 0.22) / 0.42);
-      const down = Math.sin(flapPhase) + 0.20 * Math.sin(2 * flapPhase);
-      const elbowLag = Math.sin(flapPhase - 0.58);
-      const wristLag = Math.sin(flapPhase - 1.10);
-
-      // Left (good) wing: crisp full extension
-      applyWing(wingL,
-        [-6 * spread + 10 * down * airborne, -10 * spread, -16 * crouch + spread * (36 + 34 * down)],
-        [3 * spread, 12 * spread, -14 * crouch + spread * (14 + 26 * elbowLag)],
-        [0, 8 * spread, -18 * crouch + spread * (10 + 28 * wristLag)],
-        0.65
-      );
-      // Right (injured) wing: slightly delayed coil & slightly less effortless snap
-      const rSpread = smooth((u - 0.26) / 0.44);
-      applyWing(wingR,
-        [-4 * rSpread + 8 * down * airborne, -8 * rSpread, -12 * crouch + rSpread * (31 + 29 * down)],
-        [2 * rSpread, 10 * rSpread, -12 * crouch + rSpread * (10 + 22 * elbowLag)],
-        [0, 6 * rSpread, -14 * crouch + rSpread * (6 + 22 * wristLag)],
-        0.55
-      );
-
-      // Tail braces low on crouch, then whips downward trailing the upward launch
+      // Flowing counterbalance tail wave
       for (let i = 0; i < tail.length; i++) {
         const w = (i + 1) / tail.length;
-        const lagPitch = 14 * crouch + (10 + 16 * w) * airborne * clamp(verticalVel * 0.45, -0.5, 1.3);
-        addDeg(tail[i], lagPitch, 4.5 * w * Math.sin(flapPhase - i * 0.45), 0);
+        addDeg(tail[i], 2.5 * w * Math.sin(2 * theta - i * 0.55) * walkW, (9.5 + 8.0 * w) * Math.sin(theta - 0.4 - i * 0.65) * walkW, 0);
+      }
+    }
+
+    // Mass-aware body banking & head lead during turns
+    if (Math.abs(smoothTurn) > 0.02 && !isAirborne && phase !== 'sleep') {
+      const t = smoothTurn;
+      addDeg(torso, 0, 7.5 * t, -4.5 * t);
+      addDeg(chest, 0, 8.5 * t, -3.5 * t);
+      addDeg(neckLow, 0, 10.0 * t, 0);
+      addDeg(neckHigh, 0, 11.0 * t, 0);
+      addDeg(head, 0, 14.0 * t, 5.0 * t);
+      for (let i = 0; i < tail.length; i++) {
+        const w = (i + 1) / tail.length;
+        addDeg(tail[i], 0, -13.0 * t * w, 0);
+      }
+    }
+
+    // =========================================================================
+    // 2. MAJESTIC FLUID FLIGHT: takeoff -> fly -> fall -> recover
+    // =========================================================================
+    if (phase === 'takeoff') {
+      const crouch = windowBell(u, 0.0, 0.25, 0.35, 0.56);
+      const launch = smooth((u - 0.34) / 0.32);
+      const airborne = smooth((u - 0.42) / 0.40);
+      const pushBurst = windowBell(u, 0.30, 0.44, 0.52, 0.72);
+
+      if (u < 0.36) {
+        flapPhase = lerp(-1.25, -1.55, u / 0.36); // Raised high ready to strike downward!
+      } else {
+        flapPhase = -1.55 + ((u - 0.36) / 0.64) * Math.PI * 1.65;
+      }
+
+      tgtRootOff[1] += -0.075 * crouch + 0.028 * pushBurst + 0.032 * airborne;
+      tgtRootOff[2] += -0.024 * crouch + 0.030 * launch;
+
+      applyLegSquash(crouch, 0, 36 * pushBurst);
+      applyFlightLegs(airborne, 0, Math.sin(flapPhase));
+
+      // Deep coil crouch -> proud soaring stretch
+      addDeg(spineLow, 12 * crouch - 9 * airborne, 0, 0);
+      addDeg(torso, 14 * crouch - 12 * airborne, 0, 0);
+      addDeg(chest, 8 * crouch - 9 * airborne, 0, 0);
+      addDeg(neckLow, 12 * crouch - 14 * airborne, 0, 0);
+      addDeg(neckHigh, -10 * crouch - 8 * airborne, 0, 0);
+      addDeg(head, -18 * crouch + 6 * airborne, 0, 0);
+
+      // Massive multi-joint wing unfurl & first thunderous downstroke!
+      // Remember: negative Z spreads wing OUT & DOWN; sin(flapPhase) goes from -1 (high up) to +1 (power down)!
+      const spread = smooth((u - 0.18) / 0.42);
+      const down = Math.sin(flapPhase) + 0.22 * Math.sin(2 * flapPhase); // -1 = upstroke, +1 = downstroke
+      const eLag = Math.sin(flapPhase - 0.55);
+      const wLag = Math.sin(flapPhase - 1.08);
+
+      applyWing(wingL,
+        [10 * down * airborne, 14 * spread - 8 * down * airborne, 14 * crouch - spread * (48 + 36 * down)],
+        [4 * spread, 10 * spread, 22 * crouch + spread * (-8 + 24 * eLag)],
+        [0, 6 * spread, 20 * crouch + spread * (-10 + 30 * wLag)],
+        0.82
+      );
+      const rSp = smooth((u - 0.24) / 0.44);
+      applyWing(wingR,
+        [8 * down * airborne, 10 * rSp - 6 * down * airborne, 10 * crouch - rSp * (42 + 31 * down)],
+        [3 * rSp, 8 * rSp, 18 * crouch + rSp * (-6 + 20 * eLag)],
+        [0, 4 * rSp, 16 * crouch + rSp * (-8 + 24 * wLag)],
+        0.68
+      );
+
+      for (let i = 0; i < tail.length; i++) {
+        const w = (i + 1) / tail.length;
+        addDeg(tail[i], -14 * crouch - (10 + 18 * w) * airborne * clamp(verticalVel * 0.4, -0.5, 1.3), 6.0 * w * Math.sin(flapPhase - i * 0.5), 0);
       }
     }
 
     if (phase === 'fly') {
-      // Continuous wingbeat cadence; accelerates slightly in panic as bad wing falters
-      const flapRate = 4.95 + 1.65 * wingSlip;
+      const flapRate = 5.15 + 1.85 * wingSlip;
       flapPhase += dt * flapRate;
 
-      const sL = Math.sin(flapPhase) + 0.22 * Math.sin(2 * flapPhase);
+      const sL = Math.sin(flapPhase) + 0.24 * Math.sin(2 * flapPhase); // -1 upstroke, +1 power downstroke
       const eL = Math.sin(flapPhase - 0.58);
-      const wL = Math.sin(flapPhase - 1.12);
+      const wL = Math.sin(flapPhase - 1.15);
 
-      // Body bobs counter-phase to power downstroke (rises on downstroke)
       const bodyBob = Math.sin(flapPhase - 0.35);
-      tgtRootOff[1] += 0.032 + 0.020 * bodyBob;
+      tgtRootOff[1] += 0.036 + 0.028 * bodyBob;
 
-      // Legs cleanly tucked back under heavy body
       applyFlightLegs(1.0, 0, bodyBob);
 
-      // Neck stretched proudly forward, undulating gently with wingbeats; strains left as right wing fails
       const strain = wingSlip;
-      addDeg(spineLow, -5 + 3.5 * bodyBob, 0, -4 * strain);
-      addDeg(torso, -7 - 4.5 * bodyBob, 5 * strain, -6 * strain);
-      addDeg(chest, -4 - 3.0 * bodyBob, 6 * strain, -4 * strain);
-      addDeg(neckLow, 9 - 4.5 * bodyBob - 5 * strain, 8 * strain, 0);
-      addDeg(neckHigh, -7 + 3.5 * bodyBob, 7 * strain, -4 * strain);
-      addDeg(head, -5 + 2.5 * bodyBob - 4 * strain, 6 * strain, -5 * strain);
+      addDeg(spineLow, -6 + 4.5 * bodyBob, 0, -6 * strain);
+      addDeg(torso, -8 - 5.5 * bodyBob, 7 * strain, -8 * strain);
+      addDeg(chest, -5 - 4.0 * bodyBob, 8 * strain, -6 * strain);
+      addDeg(neckLow, 8 - 5.0 * bodyBob - 5 * strain, 10 * strain, 0);
+      addDeg(neckHigh, -7 + 3.5 * bodyBob, 8 * strain, -5 * strain);
+      addDeg(head, -6 + 3.0 * bodyBob - 4 * strain, 12 * strain, -6 * strain);
 
-      // Left (healthy) wing: deep, sweeping multi-joint bat/dragon wingbeat; beats harder during slip
-      const panicBoost = 1 + 0.24 * strain;
+      // Healthy Left Wing: HUGE sweeping bat-dragon beats (-16 deg high fold -> -88 deg deep downstroke!)
+      const panic = 1 + 0.22 * strain;
       applyWing(wingL,
-        [-7 + 12 * sL, -11 + 6 * sL, (38 + 36 * sL * panicBoost)],
-        [4, 14, 10 + 28 * eL * panicBoost],
-        [0, 10, 6 + 32 * wL * panicBoost],
+        [12 * sL, 12 - 10 * sL, -(52 + 36 * sL * panic)],
+        [5, 10, -8 + 28 * eL * panic],
+        [0, 6, -12 + 34 * wL * panic],
+        0.85
+      );
+
+      // Injured Right Wing: flies cleanly at start, then cramps/spasms & collapses as wingSlip rises!
+      const spasm = strain * Math.sin(clock * 24.0) * 18;
+      const rAmp = 1 - 0.68 * strain;
+      applyWing(wingR,
+        [10 * sL * rAmp + 10 * strain, 10 * rAmp - 22 * strain, -(50 - 22 * strain + 33 * sL * rAmp) + spasm],
+        [4 * rAmp, 8 * rAmp - 16 * strain, (-8 + 25 * eL * rAmp) + 28 * strain + spasm * 0.8],
+        [0, 5 * rAmp - 14 * strain, (-10 + 30 * wL * rAmp) + 34 * strain + spasm],
         0.72
       );
 
-      // Right (injured) wing: starts straining, then cramps/folds & shudders as wingSlip -> 1!
-      const spasm = strain * Math.sin(clock * 23.0) * 11.0;
-      const rStrength = 1 - 0.78 * strain;
-      const sR = Math.sin(flapPhase - 0.28 * strain);
-      const eR = Math.sin(flapPhase - 0.78);
-      const wR = Math.sin(flapPhase - 1.35);
-      applyWing(wingR,
-        [-4 + 9 * sR * rStrength + 14 * strain, -9 + 22 * strain, (32 + 30 * sR) * rStrength - 18 * strain + spasm * 0.5],
-        [3 + 10 * strain, 12 + 24 * strain, (8 + 23 * eR) * rStrength - 28 * strain + spasm * 0.8],
-        [0, 14 + 34 * strain, (5 + 24 * wR) * rStrength - 32 * strain + spasm],
-        0.65
-      );
-
-      // Tail trails smoothly behind, lagging vertical velocity & swaying against body roll
-      const dragPitch = clamp(verticalVel * 7.5, -18, 22);
       for (let i = 0; i < tail.length; i++) {
         const w = (i + 1) / tail.length;
-        addDeg(
-          tail[i],
-          (2.5 + 5.0 * w) * Math.sin(flapPhase - 0.9 - i * 0.45) + dragPitch * 0.35 * w,
-          (4.5 * w * Math.sin(flapPhase * 0.5 - i * 0.5)) - 10 * strain * w,
-          0
-        );
+        const pWave = -6 * w * Math.sin(flapPhase - 0.8 - i * 0.55) - clamp(verticalVel * 4.5, -14, 14) * w;
+        const yWave = (7.5 + 7.5 * w) * Math.sin(clock * 2.6 - i * 0.65) - 10 * strain * w;
+        addDeg(tail[i], pWave, yWave, 0);
       }
     }
 
     if (phase === 'fall') {
-      // Bad right wing collapses tightly against flank; healthy left wing flares desperately;
-      // legs reach DOWNWARD in second half (u > 0.45) to brace for heavy landing!
-      flapPhase += dt * 7.2;
-      const reach = smooth((u - 0.42) / 0.52);
-      const spasm = Math.sin(clock * 26.0) * 9.0;
+      flapPhase += dt * 7.8;
+      const frantic = Math.sin(flapPhase);
+      const reach = smooth((u - 0.22) / 0.72);
 
-      tgtRootOff[1] += 0.025 * (1 - u);
-      applyFlightLegs(1.0, reach, Math.sin(flapPhase) * 0.5);
+      tgtRootOff[1] += 0.02 * (1 - u);
+      applyFlightLegs(1.0, reach, frantic);
 
-      // Healthy left wing flares high/wide trying to catch air & brake
+      addDeg(spineLow, 10 * u, -8, -10);
+      addDeg(torso, 12 * u, -10, -12);
+      addDeg(chest, 6 * u, -8, -8);
+      addDeg(neckLow, -10, -10, 6);
+      addDeg(neckHigh, -8, -10, 6);
+      addDeg(head, -6 + 10 * reach, -12, 8);
+
+      // Healthy left wing flails desperately trying to arrest the fall; injured right wing folds tight in pain
       applyWing(wingL,
-        [-12 + 8 * Math.sin(flapPhase), -14, 18 + 24 * Math.sin(flapPhase)],
-        [6, 16, 22 + 16 * Math.sin(flapPhase - 0.4)],
-        [0, 12, 24 + 14 * Math.sin(flapPhase - 0.8)],
-        0.7
+        [14 * frantic, 14, -(56 + 34 * frantic)],
+        [6, 12, -6 + 30 * Math.sin(flapPhase - 0.5)],
+        [0, 8, -10 + 34 * Math.sin(flapPhase - 1.0)],
+        0.85
       );
-      // Bad right wing locked & folded awkwardly inward
       applyWing(wingR,
-        [18, 26, -24 + spasm * 0.4],
-        [16, 30, -34 + spasm * 0.7],
-        [6, 40, -36 + spasm],
-        0.6
+        [14, -24, -18 + 14 * Math.sin(clock * 28)],
+        [10, -22, 34 + 12 * Math.sin(clock * 28)],
+        [6, -18, 38],
+        0.65
       );
 
-      // Neck braces back before impact; tail whips upward behind falling body!
-      addDeg(torso, -8 + 14 * reach, 8, -10);
-      addDeg(neckLow, -12 + 16 * reach, 10, 0);
-      addDeg(neckHigh, -14 + 10 * reach, 8, 0);
-      addDeg(head, -10 + 12 * reach, 6, -6);
       for (let i = 0; i < tail.length; i++) {
         const w = (i + 1) / tail.length;
-        addDeg(tail[i], -14 * w - 6 * Math.sin(u * Math.PI), -12 * w, 0);
+        addDeg(tail[i], 22 * w, 14 * w * Math.sin(clock * 11 - i * 0.7), 0);
       }
     }
 
     if (phase === 'recover') {
-      // 0.00..0.28: Heavy impact compression squash
-      // 0.28..0.72: Pushes heavy stone body back up, sighs
-      // 0.52..0.88: Irritated head shake while guarding injured right wing
-      const squash = Math.exp(-Math.pow((u - 0.09) / 0.17, 2)) * (1 - smooth((u - 0.48) / 0.35));
-      const guard = 1 - smooth((u - 0.55) / 0.45);
-      const shake = windowBell(u, 0.52, 0.62, 0.78, 0.90) * Math.sin(age * 21.0);
-      const shudder = guard * Math.sin(clock * 18.0) * 4.5;
+      const impact = windowBell(u, 0.0, 0.14, 0.22, 0.64);
+      const settle = 1 - smooth((u - 0.55) / 0.45);
+      tgtRootOff[1] += -0.095 * impact;
+      applyLegSquash(0.95 * impact + 0.18 * settle);
 
-      tgtRootOff[1] += -0.072 * squash;
-      applyLegSquash(squash * 1.12);
+      addDeg(spineLow, 10 * impact, 0, -5 * settle);
+      addDeg(torso, 14 * impact, 0, -6 * settle);
+      addDeg(chest, 12 * impact, 0, -4 * settle);
+      addDeg(neckLow, 16 * impact - 6 * settle, 8 * settle, 0);
+      addDeg(neckHigh, 10 * impact - 5 * settle, 10 * settle, 0);
+      addDeg(head, -14 * impact + 4 * settle, 12 * settle, 4 * settle);
 
-      // Heavy impact head whip downward then slow weary lift + shake
-      const headWhip = Math.exp(-Math.pow((u - 0.14) / 0.16, 2));
-      addDeg(spineLow, 11 * squash, 0, -4 * guard);
-      addDeg(torso, 15 * squash, 0, -5 * guard);
-      addDeg(chest, 8 * squash, 0, -3 * guard);
-      addDeg(neckLow, 22 * headWhip - 4 * guard, 10 * shake, 0);
-      addDeg(neckHigh, 16 * headWhip, 14 * shake, 4 * shake);
-      addDeg(head, 12 * headWhip - 6 * (1 - headWhip) * guard, 18 * shake, 7 * shake);
+      // Left wing settles from wide brace; right wing stays tucked gingerly & shudders
+      applyWing(wingL, [4 * impact, -8, -46 * impact - 10], [0, 0, 14 * (1 - impact)], [0, 0, 14 * (1 - impact)], 0.7);
+      applyWing(wingR, [10, -22, -16 - 5 * Math.sin(clock * 18) * settle], [8, -18, 28], [6, -14, 30], 0.6);
 
-      // Left wing flares out to brake on impact then folds back cleanly
-      const flare = Math.exp(-Math.pow((u - 0.12) / 0.22, 2));
-      applyWing(wingL, [-4 * flare, -8 * flare, 34 * flare], [2 * flare, 10 * flare, 20 * flare], [0, 8 * flare, 16 * flare], 0.6);
-      // Right (injured) wing stays drooped, tucked protectively, trembling slightly
-      applyWing(wingR,
-        [10 * guard, 16 * guard, -16 * guard + shudder * 0.4],
-        [10 * guard, 22 * guard, -22 * guard + shudder * 0.7],
-        [4 * guard, 28 * guard, -20 * guard + shudder],
-        0.55
-      );
-
-      // Tail slaps down on impact and settles
-      const tailBounce = Math.exp(-u * 4.2) * Math.sin(u * 14.0);
       for (let i = 0; i < tail.length; i++) {
         const w = (i + 1) / tail.length;
-        addDeg(tail[i], 14 * w * tailBounce, -6 * w * guard, 0);
+        addDeg(tail[i], -16 * w * impact, 8 * w * Math.sin(clock * 3.8 - i * 0.55) * settle, 0);
       }
     }
 
     // =========================================================================
-    // 3. DIG, SLEEP, WAKE, EAT, PURR, GRUMBLE, ANGRY
+    // 3. EXPRESSIVE DIGGING, SLEEPING UNDERGROUND, WAKING, ROARING, EATING & FIRE
     // =========================================================================
     if (phase === 'dig') {
-      const digCycle = age * 7.5;
-      const digEnv = Math.sin(Math.PI * u);
-      tgtRootOff[1] -= 0.036 * digEnv;
-      addDeg(torso, 12 * digEnv, 4 * Math.sin(digCycle) * digEnv, 0);
-      addDeg(neckLow, 16 * digEnv, 0, 0);
-      addDeg(neckHigh, 10 * digEnv, 0, 0);
-      addDeg(head, 8 * digEnv, 6 * Math.sin(digCycle) * digEnv, 0);
-      // Alternating front-paw scraping strokes
-      for (const leg of [frontL, frontR]) {
-        const ph = digCycle + (leg.sg > 0 ? 0 : Math.PI);
-        const s = Math.sin(ph);
-        addDeg(leg.upper, (24 * s - 6) * digEnv, 0, leg.sg * 8 * digEnv);
-        addDeg(leg.mid, (-26 * Math.max(0, s) - 10) * digEnv, 0, 0);
-        addDeg(leg.foot, 18 * s * digEnv, 0, 0);
+      // Energetic alternating front-paw scrabbling into the mossy earth!
+      const digWave = Math.sin(clock * 11.5);
+      const digWaveOpp = Math.sin(clock * 11.5 + Math.PI);
+      const sink = smooth(u);
+
+      tgtRootOff[1] += -0.055 * (0.4 + 0.6 * sink) + 0.012 * Math.abs(digWave);
+      addDeg(spineLow, 14 + 6 * sink, 6 * digWave, 4 * digWave);
+      addDeg(torso, 18 + 6 * sink, -7 * digWave, -5 * digWave);
+      addDeg(chest, 14, -5 * digWave, 0);
+      addDeg(neckLow, 20 * (1 - 0.35 * sink), 6 * digWave, 0);
+      addDeg(neckHigh, 14 * (1 - 0.35 * sink), 5 * digWave, 0);
+      addDeg(head, 12 + 6 * Math.sin(clock * 11.5), 8 * digWave, 0);
+
+      // Alternating powerful front-leg digging scoops!
+      for (const [leg, w] of [[frontL, digWave], [frontR, digWaveOpp]]) {
+        const reach = clamp(-w, 0, 1);
+        const scoop = clamp(w, 0, 1);
+        addDeg(leg.upper, -38 * reach + 34 * scoop, 0, leg.sg * (12 + 8 * reach));
+        addDeg(leg.mid, 24 * reach + 56 * scoop, 0, 0);
+        addDeg(leg.foot, 28 * scoop - 12 * reach, 0, 0);
       }
-      applyWing(wingL, [0, 0, -14 * digEnv], [0, 0, -12 * digEnv], [0, 0, -10 * digEnv]);
-      applyWing(wingR, [4 * digEnv, 8 * digEnv, -16 * digEnv], [4 * digEnv, 10 * digEnv, -14 * digEnv], [0, 8 * digEnv, -10 * digEnv]);
+      // Hind legs brace wide and push earth backward
+      applyLegSquash(0.55);
+
+      // Keep wings tucked neatly in bind-space profile so the burial shader pulls them 100% beneath the mossy soil!
+      applyWing(wingL, [4 * (1 - sink), -8 * (1 - sink), -10 * (1 - sink)], [2 * (1 - sink), 0, 12 * (1 - sink)], [0, 0, 10 * (1 - sink)], 0.5);
+      applyWing(wingR, [4 * (1 - sink), -8 * (1 - sink), -10 * (1 - sink)], [2 * (1 - sink), 0, 12 * (1 - sink)], [0, 0, 10 * (1 - sink)], 0.5);
+
+      for (let i = 0; i < tail.length; i++) {
+        const w = (i + 1) / tail.length;
+        addDeg(tail[i], -12 * w, 12 * w * Math.sin(clock * 6.5 - i * 0.5), 0);
+      }
     }
 
     if (phase === 'sleep') {
-      addDeg(neckLow, 15, 4, 0);
-      addDeg(neckHigh, 12, 6, 0);
-      addDeg(head, 10 + 1.5 * breath, 5, 4);
-      applyLegSquash(0.42);
-    }
-
-    if (phase === 'wake') {
-      const climb = 1 - smooth(u);
-      const shake = windowBell(u, 0.45, 0.56, 0.80, 0.94) * Math.sin(age * 24.0);
-      tgtRootOff[1] -= 0.025 * climb;
-      applyLegSquash(0.35 * climb);
-      addDeg(neckLow, 12 * climb - 6 * (1 - climb), 9 * shake, 0);
-      addDeg(neckHigh, 8 * climb, 15 * shake, 6 * shake);
-      addDeg(head, 6 * climb, 22 * shake, 9 * shake);
-      // Healthy wing gives a little wake-up stretch; bad wing stays cautious
-      const stretch = windowBell(u, 0.35, 0.55, 0.72, 0.96);
-      applyWing(wingL, [-4 * stretch, -6 * stretch, 16 * stretch], [0, 6 * stretch, 12 * stretch], [0, 4 * stretch, 10 * stretch]);
-      applyWing(wingR, [2 * stretch, 4 * stretch, 4 * stretch], [2 * stretch, 8 * stretch, -6 * stretch], [0, 6 * stretch, -6 * stretch]);
-    }
-
-    if (phase === 'eat') {
-      const dip = windowBell(u, 0.0, 0.22, 0.78, 1.0);
-      const chew = Math.sin(age * 11.5);
-      addDeg(torso, 6 * dip, 0, 0);
-      addDeg(neckLow, 22 * dip + 2.5 * chew * dip, 0, 0);
-      addDeg(neckHigh, 14 * dip + 3.0 * chew * dip, 2.5 * Math.cos(age * 5.7) * dip, 0);
-      addDeg(head, 8 * dip + 3.5 * chew * dip, 3.0 * Math.cos(age * 5.7) * dip, 0);
-      // Tail wags happily while munching berries
+      // Cozy curled deep sleep underground: only mossy stone dorsal crest peeks out & heaves gently!
+      tgtRootOff[1] += -0.04 + 0.014 * breath;
+      addDeg(spineLow, 4 + 2.5 * breath, 0, 0);
+      addDeg(torso, 5 - 3.5 * breath, 0, 0);
+      addDeg(chest, 5 + 3.5 * breath, 0, 0);
+      addDeg(neckLow, 8, 4, 0);
+      addDeg(neckHigh, 6, 4, 0);
+      addDeg(head, 6 + 2.5 * breath, 5, 3);
+      // Wings stay neutral so burial vertex shader hides them completely underground
+      applyWing(wingL, [0, 0, 4 * breath], [0, 0, 0], [0, 0, 0], 0.3);
+      applyWing(wingR, [0, 0, 4 * breath], [0, 0, 0], [0, 0, 0], 0.3);
       for (let i = 0; i < tail.length; i++) {
         const w = (i + 1) / tail.length;
-        addDeg(tail[i], -2 * w, 10 * w * Math.sin(age * 4.8 - i * 0.45), 0);
+        addDeg(tail[i], -6 * w, 6 * w, 0);
       }
     }
 
-    if (phase === 'purr') {
-      const env = windowBell(u, 0.0, 0.18, 0.80, 1.0);
-      const hum = Math.sin(age * 14.0);
-      addDeg(neckLow, -3 * env + 1.5 * Math.sin(age * 2.4) * env, 4 * Math.sin(age * 1.4) * env, 0);
-      addDeg(neckHigh, 5 * env, 5 * Math.sin(age * 1.4) * env, 0);
-      addDeg(head, 4 * env + 0.8 * hum * env, 4 * Math.sin(age * 1.4) * env, 4 * Math.sin(age * 1.4) * env);
-      // Warm contented tail wag
+    if (phase === 'wake') {
+      // Powerful eruption out of the soil + vigorous dry-dog shake to shed dust!
+      const rise = smooth(u);
+      const shake = windowBell(u, 0.38, 0.52, 0.78, 0.96) * Math.sin(clock * 24.0);
+      tgtRootOff[1] += -0.05 * (1 - rise) + 0.02 * Math.sin(Math.PI * u);
+      applyLegSquash(0.65 * (1 - rise));
+      addDeg(torso, -10 * Math.sin(Math.PI * u), 8 * shake, 10 * shake);
+      addDeg(chest, -8 * Math.sin(Math.PI * u), 10 * shake, 12 * shake);
+      addDeg(neckLow, -12 * rise, 12 * shake, 8 * shake);
+      addDeg(neckHigh, -8 * rise, 14 * shake, 10 * shake);
+      addDeg(head, -10 * Math.sin(Math.PI * u), 18 * shake, 14 * shake);
+      applyWing(wingL, [4, -10 + 14 * rise, -34 * (1 - rise) - 14 * Math.abs(shake)], [0, 0, 18 * (1 - rise)], [0, 0, 18 * (1 - rise)], 0.7);
+      applyWing(wingR, [8, -16 + 8 * rise, -34 * (1 - rise) - 18], [4, -10, 22], [4, -10, 22], 0.6);
+    }
+
+    if (phase === 'angry') {
+      // Dramatic dragon roar: inhale recoil -> rear chest up, spread healthy wing, roar wide!
+      const inhale = windowBell(u, 0.0, 0.16, 0.20, 0.30);
+      const roarEnv = windowBell(u, 0.18, 0.28, 0.76, 0.96);
+      const shudder = Math.sin(clock * 26) * roarEnv;
+      tgtRootOff[1] += -0.022 * inhale + 0.022 * roarEnv;
+      applyLegSquash(0.24 * inhale);
+      addDeg(spineLow, 4 * inhale - 6 * roarEnv, 0, 0);
+      addDeg(torso, 7 * inhale - 12 * roarEnv, 0, 2.5 * shudder);
+      addDeg(chest, 6 * inhale - 11 * roarEnv, 0, 0);
+      addDeg(neckLow, 8 * inhale - 16 * roarEnv, 0, 0);
+      addDeg(neckHigh, -6 * inhale - 12 * roarEnv, 0, 0);
+      addDeg(head, -12 * inhale - 10 * roarEnv + 3.0 * shudder, 4.0 * Math.sin(clock * 10) * roarEnv, 0);
+      applyWing(wingL, [-4 * roarEnv, 14 * roarEnv, -38 * roarEnv], [0, 10 * roarEnv, -12 * roarEnv], [0, 8 * roarEnv, -14 * roarEnv], 0.75);
+      applyWing(wingR, [6 * roarEnv, -8 * roarEnv, -16 * roarEnv], [4 * roarEnv, -8 * roarEnv, 14 * roarEnv], [0, -6 * roarEnv, 14 * roarEnv], 0.55);
       for (let i = 0; i < tail.length; i++) {
         const w = (i + 1) / tail.length;
-        addDeg(tail[i], -3 * w * env, 11 * w * Math.sin(age * 3.8 - i * 0.45) * env, 0);
+        addDeg(tail[i], 8 * w * roarEnv, 12 * w * Math.sin(clock * 7.5 - i * 0.6) * roarEnv, 0);
       }
     }
 
     if (phase === 'grumble') {
-      const env = windowBell(u, 0.05, 0.22, 0.78, 0.96);
-      const lvl = voiceSignal?.key === 'grumble' ? voiceSignal.level : 0.45 * env;
-      addDeg(neckLow, 5 * env - 3 * lvl, 4 * Math.sin(age * 3.2) * env, 0);
-      addDeg(neckHigh, 4 * env, 6 * Math.sin(age * 3.2) * env, 0);
-      addDeg(head, -2 * lvl, 7 * Math.sin(age * 4.5) * env, 3 * Math.sin(age * 4.5) * env);
+      const env = windowBell(u, 0.05, 0.18, 0.80, 0.96);
+      const huff = Math.sin(age * 9.5) * env;
+      addDeg(chest, 4 * env, 0, 0);
+      addDeg(neckLow, 6 * env, 9 * Math.sin(age * 3.8) * env, 0);
+      addDeg(head, 5 * env + 3.5 * huff, 14 * Math.sin(age * 4.2) * env, 4 * huff);
     }
 
-    if (phase === 'angry') {
-      const env = windowBell(u, 0.05, 0.24, 0.72, 0.95);
-      const lvl = voiceSignal?.key === 'roar' ? voiceSignal.level : env * 0.8;
-      const roarLift = clamp(env * 0.55 + lvl * 0.55, 0, 1);
-      tgtRootOff[1] += 0.015 * roarLift;
-      addDeg(torso, -7 * roarLift, 0, 0);
-      addDeg(chest, -6 * roarLift, 0, 0);
-      addDeg(neckLow, -14 * roarLift, 0, 0);
-      addDeg(neckHigh, -12 * roarLift, 2.5 * Math.sin(age * 16) * lvl, 0);
-      addDeg(head, -10 * roarLift, 3.0 * Math.sin(age * 18) * lvl, 0);
-      // Healthy left wing flares dramatically in warning; injured right wing tries to flare then winces!
-      applyWing(wingL, [-4 * roarLift, -10 * roarLift, 24 * roarLift], [2 * roarLift, 8 * roarLift, 16 * roarLift], [0, 6 * roarLift, 12 * roarLift], 0.6);
-      applyWing(wingR, [2 * roarLift, 4 * roarLift, 7 * roarLift - 6 * Math.sin(age * 11) * lvl], [4 * roarLift, 12 * roarLift, -10 * roarLift], [0, 14 * roarLift, -10 * roarLift], 0.5);
+    if (phase === 'eat') {
+      const dip = windowBell(u, 0.04, 0.18, 0.78, 0.96);
+      const chomp = Math.sin(age * 12.5) * dip;
+      tgtRootOff[1] += -0.025 * dip;
+      applyLegSquash(0.22 * dip);
+      addDeg(torso, 10 * dip, 0, 0);
+      addDeg(chest, 12 * dip, 0, 0);
+      addDeg(neckLow, 20 * dip, 0, 0);
+      addDeg(neckHigh, 16 * dip + 4 * chomp, 0, 0);
+      addDeg(head, 14 * dip + 6 * chomp, 5 * Math.sin(age * 6) * dip, 0);
       for (let i = 0; i < tail.length; i++) {
         const w = (i + 1) / tail.length;
-        addDeg(tail[i], -6 * w * roarLift, 9 * w * Math.sin(age * 5.2 - i * 0.5) * env, 0);
+        addDeg(tail[i], -4 * w * dip, 10 * w * Math.sin(clock * 5.2 - i * 0.55) * dip, 0);
       }
     }
 
-    // =========================================================================
-    // 4. MINIGAME POSE OVERLAYS (Berry Catch & Fire Target Practice)
-    // =========================================================================
-    if (gamePose) {
-      // Head & neck smoothly track aimYaw / aimPitch
-      const aYawDeg = clamp(aimYaw / DEG, -48, 48);
-      const aPitchDeg = clamp(aimPitch / DEG, -26, 28);
-      addDeg(torso, -aPitchDeg * 0.12, aYawDeg * 0.14, -aYawDeg * 0.06);
-      addDeg(chest, -aPitchDeg * 0.16, aYawDeg * 0.18, 0);
-      addDeg(neckLow, -aPitchDeg * 0.28, aYawDeg * 0.28, 0);
-      addDeg(neckHigh, -aPitchDeg * 0.30, aYawDeg * 0.32, 0);
-      addDeg(head, -aPitchDeg * 0.30, aYawDeg * 0.26, aYawDeg * 0.06);
-
-      if (gamePose.mode === 'berry') {
-        const open = clamp(gamePose.openAmt || 0, 0, 1);
-        const chew = clamp(gamePose.chewAmt || 0, 0, 1);
-        const proud = clamp(gamePose.proud || 0, 0, 1);
-        const miss = clamp(gamePose.miss || 0, 0, 1);
-        // Lean head up invitingly when opening mouth for the tossed berry
-        addDeg(neckLow, -12 * open + 8 * miss, 0, 0);
-        addDeg(neckHigh, -10 * open + 5 * chew * Math.sin(clock * 14), 10 * miss * Math.sin(clock * 18), 0);
-        addDeg(head, -8 * open + 6 * chew * Math.sin(clock * 14), 12 * miss * Math.sin(clock * 18), 0);
-        tgtRootOff[1] += 0.014 * open - 0.015 * miss;
-        // Proud catch: healthy left wing gives an excited happy flap, lame right wing half-lifts and tucks!
-        if (proud > 0.01) {
-          const fl = Math.sin(clock * 11.0);
-          applyWing(wingL, [-4 * proud, -8 * proud, (26 + 18 * fl) * proud], [2 * proud, 8 * proud, (18 + 14 * fl) * proud], [0, 6 * proud, 16 * proud], 0.65);
-          applyWing(wingR, [3 * proud, 8 * proud, 5 * proud - 4 * Math.abs(fl) * proud], [4 * proud, 12 * proud, -12 * proud], [0, 16 * proud, -12 * proud], 0.5);
-        }
-        // Happy anticipating tail sway
-        for (let i = 0; i < tail.length; i++) {
-          const w = (i + 1) / tail.length;
-          addDeg(tail[i], -3 * w, (8 + 8 * proud) * w * Math.sin(clock * (3.2 + 2.6 * proud) - i * 0.5), 0);
-        }
-      }
-
-      if (gamePose.mode === 'fire') {
-        const fu = gamePose.fireU ?? -1; // 0..1 during fire shot animation
-        const hitProud = clamp(gamePose.proud || 0, 0, 1);
-        // Grounded braced stance: planted firmly because bad wing prevents flying after targets!
-        applyLegSquash(0.18);
-        if (fu >= 0 && fu <= 1) {
-          const inhale = windowBell(fu, 0.0, 0.24, 0.28, 0.42);
-          const blast = windowBell(fu, 0.26, 0.36, 0.68, 0.94);
-          const recoil = windowBell(fu, 0.30, 0.39, 0.42, 0.68);
-          tgtRootOff[2] -= 0.026 * recoil + 0.015 * inhale;
-          tgtRootOff[1] += 0.014 * inhale - 0.016 * recoil;
-          addDeg(torso, -8 * inhale + 5 * recoil, 0, 0);
-          addDeg(neckLow, -14 * inhale + 12 * recoil, 0, 0);
-          addDeg(neckHigh, -10 * inhale + 8 * recoil, 0, 0);
-          addDeg(head, -8 * inhale - 7 * blast + 6 * recoil, 0, 0);
-          // Good left wing braces wide during fire blast; bad right wing stays guarded & twinges slightly
-          applyWing(wingL, [-6 * blast, -12 * blast, 28 * blast + 10 * inhale], [3 * blast, 10 * blast, 20 * blast], [0, 8 * blast, 16 * blast], 0.65);
-          applyWing(wingR, [6 * blast, 10 * blast, -8 * blast + 4 * Math.sin(clock * 20) * recoil], [6 * blast, 16 * blast, -18 * blast], [0, 18 * blast, -16 * blast], 0.5);
-        } else {
-          // Alert grounded hunter pose: healthy wing half-poised, bad wing tucked protectively
-          applyWing(wingL, [-2, -4, 9 + 14 * hitProud], [0, 4, 6 + 10 * hitProud], [0, 3, 5 + 8 * hitProud], 0.55);
-          applyWing(wingR, [4, 10, -10], [4, 14, -14], [0, 16, -12], 0.5);
-        }
-        for (let i = 0; i < tail.length; i++) {
-          const w = (i + 1) / tail.length;
-          addDeg(tail[i], -4 * w, (6 + 7 * hitProud) * w * Math.sin(clock * 2.8 - i * 0.5) - aYawDeg * 0.22 * w, 0);
-        }
+    if (phase === 'purr') {
+      const env = windowBell(u, 0.05, 0.20, 0.80, 0.98);
+      const happy = Math.sin(clock * 4.6) * env;
+      addDeg(torso, -4 * env, 4 * happy, 0);
+      addDeg(neckLow, -6 * env, 6 * happy, 0);
+      addDeg(head, -6 * env + 3 * Math.sin(clock * 7.5) * env, 8 * happy, 5 * happy);
+      // Proud little happy bounce of healthy left wing!
+      applyWing(wingL, [0, 6 * env, -(14 + 12 * Math.sin(clock * 8.5)) * env], [0, 4 * env, -8 * env], [0, 0, -8 * env], 0.65);
+      for (let i = 0; i < tail.length; i++) {
+        const w = (i + 1) / tail.length;
+        addDeg(tail[i], -4 * w * env, 14 * w * Math.sin(clock * 5.0 - i * 0.55) * env, 0);
       }
     }
 
+    if (phase === 'fire') {
+      const inhale = windowBell(u, 0.0, 0.20, 0.24, 0.36);
+      const blast = windowBell(u, 0.22, 0.32, 0.72, 0.96);
+      const recoil = windowBell(u, 0.26, 0.36, 0.42, 0.68);
+      tgtRootOff[2] -= 0.028 * recoil + 0.015 * inhale;
+      tgtRootOff[1] += 0.018 * inhale - 0.016 * recoil;
+      applyLegSquash(0.22 * blast + 0.16 * inhale);
+      addDeg(torso, -10 * inhale + 6 * recoil, 0, 0);
+      addDeg(chest, -8 * inhale + 6 * recoil, 0, 0);
+      addDeg(neckLow, -16 * inhale + 12 * recoil - 8 * blast, 0, 0);
+      addDeg(neckHigh, -12 * inhale + 8 * recoil - 8 * blast, 0, 0);
+      addDeg(head, -10 * inhale - 12 * blast + 6 * recoil, 0, 0);
+      applyWing(wingL, [-6 * blast, 16 * blast, -(36 * blast + 14 * inhale)], [0, 10 * blast, -14 * blast], [0, 6 * blast, -14 * blast], 0.75);
+      applyWing(wingR, [6 * blast, -10 * blast, -12 * blast], [4 * blast, -8 * blast, 18 * blast], [0, -6 * blast, 18 * blast], 0.55);
+      for (let i = 0; i < tail.length; i++) {
+        const w = (i + 1) / tail.length;
+        addDeg(tail[i], 8 * w * blast, 10 * w * Math.sin(clock * 8.5 - i * 0.55) * blast, 0);
+      }
+    }
+
+    // Optional head/neck aim offset (for mini-games / looking at targets)
+    if (Math.abs(aimYaw) > 0.005 || Math.abs(aimPitch) > 0.005) {
+      const aY = clamp(aimYaw / DEG, -45, 45);
+      const aP = clamp(aimPitch / DEG, -25, 25);
+      addDeg(chest, -aP * 0.15, aY * 0.16, 0);
+      addDeg(neckLow, -aP * 0.22, aY * 0.24, 0);
+      addDeg(neckHigh, -aP * 0.25, aY * 0.26, 0);
+      addDeg(head, -aP * 0.38, aY * 0.34, aY * 0.06);
+    }
+
     // =========================================================================
-    // 5. JAW ARTICULATION AROUND Jaw_Kochkar (SYNCED TO 3 ELEVENLABS VOICES + EAT + FIRE)
+    // 4. CRITICAL SCAPULA COUNTER-STABILIZATION
+    // Because bone_16 (frontL) & bone_12 (frontR) are children of tripo::Head_1,
+    // subtract neckLow + neckHigh rotations from both scapulas so turning or
+    // lifting the head NEVER swings or lifts Kochkar's front legs!
+    // =========================================================================
+    const nLo = neckLow ? records.get(neckLow).tgt : [0, 0, 0];
+    const nHi = neckHigh ? records.get(neckHigh).tgt : [0, 0, 0];
+    const compX = -(nLo[0] + nHi[0]);
+    const compY = -(nLo[1] + nHi[1]);
+    const compZ = -(nLo[2] + nHi[2]);
+    addDeg(frontL.scapula, compX, compY, compZ);
+    addDeg(frontR.scapula, compX, compY, compZ);
+
+    // =========================================================================
+    // 5. JAW ARTICULATION (SYNCED TO ELEVENLABS VOICES + EAT + FIRE + SNORE)
     // =========================================================================
     let jawDeg = 0;
     const vActive = voiceSignal && voiceSignal.active;
     const vKey = vActive ? voiceSignal.key : null;
     const vLevel = vActive ? voiceSignal.level : 0;
 
-    if (gamePose?.mode === 'berry') {
-      const open = clamp(gamePose.openAmt || 0, 0, 1);
-      const chew = clamp(gamePose.chewAmt || 0, 0, 1);
-      jawDeg = Math.max(jawDeg, 41 * open + chew * (7 + 16 * (.5 + .5 * Math.sin(clock * 14.5))));
-    }
-    if (gamePose?.mode === 'fire' && gamePose.fireU >= 0 && gamePose.fireU <= 1) {
-      const fu = gamePose.fireU;
-      const inhale = windowBell(fu, 0.0, 0.22, 0.28, 0.42);
-      const blast = windowBell(fu, 0.25, 0.35, 0.72, 0.96);
-      jawDeg = Math.max(jawDeg, 14 * inhale + 40 * blast + 3 * blast * Math.sin(clock * 26));
-    }
-
-    // Distinct amplitude & modulation synced to the three ElevenLabs voices:
     if (vKey === 'roar' || phase === 'angry') {
-      const env = phase === 'angry' ? windowBell(u, 0.04, 0.20, 0.74, 0.96) : 1;
-      const drive = vKey === 'roar' ? (0.28 + 0.72 * vLevel) : (0.55 + 0.35 * Math.sin(age * 9.5)) * env;
-      jawDeg = Math.max(jawDeg, (12 + 27 * drive + 2.5 * Math.sin(clock * 24) * drive) * env);
+      const env = phase === 'angry' ? windowBell(u, 0.06, 0.22, 0.74, 0.96) : 1;
+      const drive = vKey === 'roar' ? (0.30 + 0.70 * vLevel) : (0.55 + 0.35 * Math.sin(age * 10)) * env;
+      jawDeg = Math.max(jawDeg, (14 + 26 * drive + 2.5 * Math.sin(clock * 24) * drive) * env);
     }
     if (vKey === 'grumble' || phase === 'grumble') {
       const env = phase === 'grumble' ? windowBell(u, 0.05, 0.18, 0.80, 0.96) : 1;
-      const drive = vKey === 'grumble' ? vLevel : (.5 + .5 * Math.sin(age * 11));
-      // Noticeably smaller, tighter low-amplitude jaw motion than roar!
-      jawDeg = Math.max(jawDeg, (3.2 + 10.5 * drive) * env);
+      const drive = vKey === 'grumble' ? vLevel : (0.5 + 0.5 * Math.sin(age * 11));
+      jawDeg = Math.max(jawDeg, (3.5 + 10.5 * drive) * env);
     }
     if (vKey === 'purr' || phase === 'purr') {
       const env = phase === 'purr' ? windowBell(u, 0.05, 0.20, 0.82, 0.98) : 1;
-      const drive = vKey === 'purr' ? vLevel : (.5 + .5 * Math.sin(age * 16));
-      // Soft contented micro-parting synced to purr rumble
-      jawDeg = Math.max(jawDeg, (1.2 + 3.6 * drive) * env);
+      const drive = vKey === 'purr' ? vLevel : (0.5 + 0.5 * Math.sin(age * 15));
+      jawDeg = Math.max(jawDeg, (1.5 + 3.8 * drive) * env);
     }
     if (phase === 'eat') {
       const env = windowBell(u, 0.04, 0.16, 0.82, 0.98);
-      // Distinct chewing rhythm: medium-wide bites followed by gentle swallows
-      const chewWave = Math.pow(0.5 + 0.5 * Math.sin(age * 11.5), 1.35);
-      jawDeg = Math.max(jawDeg, (4.5 + 19.5 * chewWave) * env);
+      const chewWave = Math.pow(0.5 + 0.5 * Math.sin(age * 12.5), 1.3);
+      jawDeg = Math.max(jawDeg, (5 + 20 * chewWave) * env);
+    }
+    if (phase === 'fire' || fireIntensity > 0.05) {
+      const fEnv = phase === 'fire' ? windowBell(u, 0.18, 0.30, 0.74, 0.95) : fireIntensity;
+      jawDeg = Math.max(jawDeg, 40 * fEnv + 3 * fEnv * Math.sin(clock * 26));
     }
     if (phase === 'sleep') {
-      // Slight relaxed exhale parting during deep snore
-      jawDeg = Math.max(jawDeg, 2.2 + 2.4 * Math.max(0, breath));
+      jawDeg = Math.max(jawDeg, 2.5 + 3.2 * Math.max(0, breath));
     }
     if (phase === 'fall') {
-      // Startled gasp as bad wing fails
-      jawDeg = Math.max(jawDeg, 16 * Math.sin(Math.PI * u));
+      jawDeg = Math.max(jawDeg, 18 * Math.sin(Math.PI * u));
     }
     if (phase === 'recover') {
-      // Heavy panting/sigh after landing impact
-      const pant = windowBell(u, 0.12, 0.28, 0.65, 0.90);
-      jawDeg = Math.max(jawDeg, pant * (7 + 5 * (.5 + .5 * Math.sin(clock * 6.0))));
+      const pant = windowBell(u, 0.10, 0.26, 0.66, 0.92);
+      jawDeg = Math.max(jawDeg, pant * (8 + 5 * (0.5 + 0.5 * Math.sin(clock * 6.5))));
     }
 
     jawDeg = clamp(jawDeg, 0, 44);
@@ -888,9 +907,9 @@ export function createDragonMotion(dragonScene) {
     addDeg(jaw, jawDeg, 0, 0);
 
     // =========================================================================
-    // 6. SMOOTH BLEND & APPLY TO ALL BONES IN BIND-WORLD BASIS
+    // 6. SMOOTH BLEND & APPLY TO ALL 64 BONES IN BIND-WORLD BASIS
     // =========================================================================
-    const blendRate = (phase === 'recover' || phase === 'fall' || (gamePose && gamePose.snappy)) ? 18.0 : 11.5;
+    const blendRate = (phase === 'recover' || phase === 'fall' || phase === 'dig' || phase === 'fire') ? 16.5 : 11.0;
     const alpha = dt > 0 ? 1 - Math.exp(-dt * blendRate) : 1;
     const jawAlpha = dt > 0 ? 1 - Math.exp(-dt * 22.0) : 1;
 
@@ -902,7 +921,6 @@ export function createDragonMotion(dragonScene) {
 
       tmpEuler.set(r.cur[0] * DEG, r.cur[1] * DEG, r.cur[2] * DEG, 'ZYX');
       tmpQ.setFromEuler(tmpEuler);
-      // restQuat * worldQuatInv * rotWorld * worldQuat
       tmpQ2.copy(r.restQuat).multiply(r.worldQuatInv).multiply(tmpQ).multiply(r.worldQuat);
       r.node.quaternion.copy(tmpQ2);
     }
@@ -915,12 +933,7 @@ export function createDragonMotion(dragonScene) {
       rootRec.node.position.copy(rootRec.restPos).add(tmpVec);
     }
 
-    return {
-      jawDeg: lastJawDeg,
-      wingSlip: lastWingSlip,
-      gaitPhase,
-      flapPhase
-    };
+    return { jawDeg: lastJawDeg, wingSlip: lastWingSlip, gaitPhase, flapPhase };
   }
 
   function getMouthWorld(posOut = new T.Vector3(), dirOut = new T.Vector3()) {
@@ -929,7 +942,6 @@ export function createDragonMotion(dragonScene) {
       anchor.updateWorldMatrix(true, false);
       anchor.getWorldPosition(posOut);
       anchor.getWorldDirection(dirOut);
-      // In Kochkar's model, forward is +Z of head/socket
       dirOut.normalize();
     }
     return { pos: posOut, dir: dirOut };
@@ -939,6 +951,6 @@ export function createDragonMotion(dragonScene) {
     update,
     getMouthWorld,
     getJawDeg: () => lastJawDeg,
-    nodes: { root, torso, chest, neckLow, neckHigh, head, jaw, muzzle, palate, wingL, wingR, frontL, frontR, hindL, hindR, tail }
+    nodes: { root, spineLow, torso, chest, neckLow, neckHigh, head, jaw, muzzle, palate, wingL, wingR, frontL, frontR, hindL, hindR, tail }
   };
 }

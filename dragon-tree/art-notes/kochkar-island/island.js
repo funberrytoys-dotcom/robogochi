@@ -6,58 +6,103 @@ import {makeVoice} from './voice.js';
 import {dressIsland} from './habitat.js';
 import {heartwood} from './heart.js';
 import {islandNavigation} from './navigation.js';
+import {createMiniGames} from './minigames.js';
 import {createDragonMotion} from './dragon-motion.js';
 import {enhanceDragonLook} from './dragon-look.js';
-import {createMinigames} from './minigames.js';
 
 const canvas=document.querySelector('canvas'),loading=document.querySelector('#loading');
 const mood=document.querySelector('#mood'),hint=document.querySelector('#hint'),feed=document.querySelector('#feed');
-const playBerryBtn=document.querySelector('#play-berry'),playFireBtn=document.querySelector('#play-fire');
+const fireBtn=document.querySelector('#fire-btn'),sleepBtn=document.querySelector('#sleep-btn'),camBtn=document.querySelector('#cam-view');
 const data=JSON.parse(document.querySelector('#assets').textContent);document.querySelector('#assets').remove();
 const smooth=x=>{x=T.MathUtils.clamp(x,0,1);return x*x*(3-2*x)};
-const windowBell=(t,a,b,c,d)=>smooth((t-a)/Math.max(1e-5,b-a))*(1-smooth((t-c)/Math.max(1e-5,d-c)));
-const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 const voice=makeVoice(data);
 const names={
   idle:'Дремлет на ветру',
   walk:'Обходит свои владения',
   grumble:'Ворчит себе под нос',
-  takeoff:'Готовится к взлёту',
+  takeoff:'Расправляет крылья',
   fly:'Держится в воздухе',
   fall:'Больное крыло подвело',
   recover:'Переводит дух',
   dig:'Зарывается в землю',
-  sleep:'Спит под каменным гребнем',
+  sleep:'Спит в земле · Zzz…',
   wake:'Выбирается из земли',
   eat:'Жуёт ягоды',
   purr:'Довольно урчит',
   seek:'Унюхал ягоды',
-  angry:'Предупреждающе рычит'
+  angry:'Предупреждающе рычит',
+  fire:'Выдыхает золотое пламя'
 };
+
+function makeDustCloudTex(){
+  const c=document.createElement('canvas');c.width=c.height=128;
+  const x=c.getContext('2d');
+  // Soft multi-lobe volumetric earth dust puff
+  const lobes=[[64,64,54],[46,58,36],[82,60,34],[60,46,32],[70,78,34]];
+  for(const [cx,cy,r] of lobes){
+    const g=x.createRadialGradient(cx,cy,4,cx,cy,r);
+    g.addColorStop(0,'rgba(176,150,118,.52)');
+    g.addColorStop(.52,'rgba(138,116,92,.26)');
+    g.addColorStop(1,'rgba(110,92,74,0)');
+    x.fillStyle=g;x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.fill();
+  }
+  return new T.CanvasTexture(c);
+}
+
+function makeZzzTex(ch='Z'){
+  const c=document.createElement('canvas');c.width=c.height=128;
+  const x=c.getContext('2d');
+  x.clearRect(0,0,128,128);
+  const g=x.createRadialGradient(64,64,8,64,64,58);
+  g.addColorStop(0,'rgba(110,242,190,.36)');
+  g.addColorStop(.55,'rgba(255,212,120,.14)');
+  g.addColorStop(1,'rgba(255,212,120,0)');
+  x.fillStyle=g;x.fillRect(0,0,128,128);
+  x.font='700 76px Georgia,"Times New Roman",serif';
+  x.textAlign='center';x.textBaseline='middle';
+  x.lineWidth=8;x.strokeStyle='rgba(26,38,32,.82)';
+  x.strokeText(ch,64,68);
+  const tg=x.createLinearGradient(0,26,0,104);
+  tg.addColorStop(0,'#fff8dc');tg.addColorStop(.55,'#ffd87a');tg.addColorStop(1,'#84f0bd');
+  x.fillStyle=tg;x.fillText(ch,64,68);
+  return new T.CanvasTexture(c);
+}
 
 async function main(){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));renderer.outputColorSpace=T.SRGBColorSpace;
-  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));
+  renderer.outputColorSpace=T.SRGBColorSpace;
+  renderer.toneMapping=T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.06;
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=T.PCFSoftShadowMap;
+
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(38,1,.07,180),controls=new OrbitControls(camera,canvas);
   const gltf=new GLTFLoader(),read=k=>gltf.parseAsync(Uint8Array.from(atob(data[k]),c=>c.charCodeAt(0)).buffer,'');
   const [dragon,land,treeModel,rockModel,sky,ridge,fork,...plants]=await Promise.all([
-    read('dragon'),read('plateau'),read('elderTree'),read('rock'),
-    makeWeather(scene,data),read('ridge'),read('fork'),
-    read('grass'),read('fern'),read('flower'),read('bush')
+    read('dragon'),read('plateau'),read('elderTree'),read('rock'),makeWeather(scene,data),
+    read('ridge'),read('fork'),read('grass'),read('fern'),read('flower'),read('bush')
   ]);
+
   function sized(node,size,axis,ground){
-    const group=new T.Group();group.add(node);const box=new T.Box3().setFromObject(node),extent=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3());
-    node.position.sub(new T.Vector3(center.x,ground?box.min.y:box.max.y,center.z));group.scale.setScalar(size/extent[axis]);return group;
+    const group=new T.Group();group.add(node);
+    const box=new T.Box3().setFromObject(node),extent=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3());
+    node.position.sub(new T.Vector3(center.x,ground?box.min.y:box.max.y,center.z));
+    group.scale.setScalar(size/extent[axis]);
+    return group;
   }
+
   const plateau=sized(land.scene,10,'x',false);scene.add(plateau);scene.updateMatrixWorld(true);
   const groundRay=new T.Raycaster(),down=new T.Vector3(0,-1,0);
   function surface(x,z){groundRay.set(new T.Vector3(x,6,z),down);return groundRay.intersectObject(plateau,true)[0]?.point.y??-8}
+
   const tree=sized(treeModel.scene,3.65,'y',true);
-  const treePos=new T.Vector2(-2.55,.10);tree.position.set(treePos.x,surface(treePos.x,treePos.y)-.04,treePos.y);
+  const treePos=new T.Vector2(-2.55,.10);
+  tree.position.set(treePos.x,surface(treePos.x,treePos.y)-.04,treePos.y);
   tree.rotation.y=.91;
   const pulseHeart=heartwood(tree,treeModel.scene);
   scene.add(tree);
+
   const moveMotes=await dressIsland(scene,plateau,plants,treePos,surface,data,[sized(ridge.scene,10,'x',false),sized(fork.scene,10,'x',false)]);
   const rock=sized(rockModel.scene,1.15,'x',true);
   const obstacles=[{object:tree,radius:.58}];
@@ -66,13 +111,13 @@ async function main(){
   }
   const nav=islandNavigation(surface,obstacles);
 
-  // Capture procedural bone rig & bind-pose basis before mounting under scaled carrier
-  const burial={value:0};
-  const motion=createDragonMotion(dragon.scene);
-  const look=enhanceDragonLook(dragon.scene,burial,motion.nodes);
-
   const carrier=new T.Group(),pose=new T.Group();scene.add(carrier);carrier.add(pose);pose.add(dragon.scene);
   const scale=3.55;pose.scale.setScalar(scale);
+  const burial={value:0};
+
+  // Verified 64-bone procedural rig animator + material look-dev (stone/moss/wings/eyes/mouth)
+  const rig=createDragonMotion(dragon.scene);
+  const look=enhanceDragonLook(dragon.scene,burial,rig.nodes);
 
   const skin=dragon.scene.getObjectByProperty('isSkinnedMesh',true),feet=new Map(),contactPoint=new T.Vector3();let clearance=0;
   const points=skin.geometry.getAttribute('position');
@@ -83,8 +128,22 @@ async function main(){
     if(!feet.has(cell)||y<points.getY(feet.get(cell)))feet.set(cell,i);
   }
 
-  const skeleton=new T.SkeletonHelper(dragon.scene);skeleton.material.depthTest=false;skeleton.material.depthWrite=false;skeleton.material.transparent=true;skeleton.material.opacity=.87;skeleton.renderOrder=50;skeleton.visible=false;scene.add(skeleton);
-  const bones=document.createElement('label'),toggle=document.createElement('input');toggle.type='checkbox';toggle.id='bones';bones.style.cssText='display:flex;align-items:center;gap:8px;cursor:pointer';bones.append(toggle,'Показать кости');document.querySelector('details>div').append(bones);toggle.onchange=()=>skeleton.visible=toggle.checked;
+  const skeleton=new T.SkeletonHelper(dragon.scene);
+  skeleton.material.depthTest=false;skeleton.material.depthWrite=false;skeleton.material.transparent=true;skeleton.material.opacity=.87;skeleton.renderOrder=50;skeleton.visible=false;scene.add(skeleton);
+  const bones=document.createElement('label'),toggle=document.createElement('input');
+  toggle.type='checkbox';toggle.id='bones';bones.style.cssText='display:flex;align-items:center;gap:8px;cursor:pointer';
+  bones.append(toggle,'Показать кости');document.querySelector('details>div').append(bones);
+  toggle.onchange=()=>skeleton.visible=toggle.checked;
+
+  // Quick Sky Preset Chips inside the single Sky <details>
+  const hourSel=document.querySelector('#hour'),weatherSel=document.querySelector('#weather');
+  document.querySelectorAll('[data-sky]').forEach(chip=>{
+    chip.onclick=()=>{
+      const [h,w]=chip.getAttribute('data-sky').split(',');
+      if(hourSel){hourSel.value=h;hourSel.dispatchEvent(new Event('change'))}
+      if(weatherSel){weatherSel.value=w;weatherSel.dispatchEvent(new Event('change'))}
+    };
+  });
 
   const shadowTex=document.createElement('canvas');shadowTex.width=shadowTex.height=128;
   const ctx=shadowTex.getContext('2d'),gradient=ctx.createRadialGradient(64,64,4,64,64,64);
@@ -93,305 +152,401 @@ async function main(){
   const shadow=new T.Mesh(new T.PlaneGeometry(2.65,3.55),new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowTex),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
   shadow.rotation.x=-Math.PI/2;scene.add(shadow);
 
-  // Earth and grit thrown at heavy paw plants, digging, takeoff push-off, and landing impact.
-  const MAX_GRIT=40;
-  const grit=new T.InstancedMesh(new T.IcosahedronGeometry(.052,0),new T.MeshStandardMaterial({color:0x84644b,roughness:1}),MAX_GRIT);
-  grit.frustumCulled=false;scene.add(grit);
-  const dust=[];const dummy=new T.Object3D();grit.count=0;
-  function puff(power,origin=null){
-    const ox=origin?origin.x:carrier.position.x;
-    const oz=origin?origin.z:carrier.position.z;
-    const oy=origin?Math.max(groundY+.02,origin.y):groundY+.04;
-    const spread=origin?.16:.70;
-    const count=origin?Math.max(3,Math.floor(4+power*4)):Math.floor(12+power*10);
-    for(let i=0;i<count;i++){
-      if(dust.length>=MAX_GRIT)dust.shift();
-      const a=Math.random()*Math.PI*2,r=Math.random()*spread;
-      dust.push({
-        x:ox+Math.cos(a)*r,y:oy,z:oz+Math.sin(a)*r,
-        dx:Math.cos(a)*power*(.35+Math.random()*.85),
-        dz:Math.sin(a)*power*(.35+Math.random()*.85),
-        dy:power*(.48+Math.random()*.85),
-        size:(.25+Math.random()*.75)*(origin?.68:1),
-        age:0,life:origin?.68:1.1
+  // =========================================================================
+  // VOLUMETRIC DUST CLOUDS + FLYING EARTH CLODS + FLOATING SLEEPING Zzz
+  // =========================================================================
+  const grit=new T.InstancedMesh(new T.IcosahedronGeometry(.058,0),new T.MeshStandardMaterial({color:0x7e5f47,roughness:1}),48);
+  grit.frustumCulled=false;scene.add(grit);const clods=[];const dummy=new T.Object3D();grit.count=0;
+
+  const dustTex=makeDustCloudTex();
+  const zBigTex=makeZzzTex('Z'),zSmallTex=makeZzzTex('z');
+  const dustClouds=[];
+  const zSprites=[];
+  let zTimer=0;
+
+  function puff(power=1,originX=carrier.position.x,originY=groundY+.05,originZ=carrier.position.z){
+    // 1. Flying earth clods & mossy pebbles
+    const clodCount=Math.min(26,Math.floor(10+power*11));
+    for(let i=0;i<clodCount;i++){
+      if(clods.length>=48)clods.shift();
+      const a=Math.random()*Math.PI*2,r=.15+Math.random()*.75;
+      clods.push({
+        x:originX+Math.cos(a)*r,y:originY,z:originZ+Math.sin(a)*r,
+        dx:Math.cos(a)*power*(.55+Math.random()*1.1),
+        dz:Math.sin(a)*power*(.55+Math.random()*1.1),
+        dy:power*(.85+Math.random()*1.45),
+        size:.35+Math.random()*.85,t:0,max:1.05+Math.random()*.35
+      });
+    }
+    // 2. Billowing swirling dust clouds ("чтоб пыль стояла!")
+    const cloudCount=Math.min(14,Math.floor(4+power*6));
+    for(let i=0;i<cloudCount;i++){
+      const a=Math.random()*Math.PI*2,r=.18+Math.random()*.72;
+      const mat=new T.SpriteMaterial({map:dustTex,transparent:true,depthWrite:false,opacity:.72});
+      const sp=new T.Sprite(mat);
+      sp.position.set(originX+Math.cos(a)*r,originY+.12+Math.random()*.18,originZ+Math.sin(a)*r);
+      const s0=.55+Math.random()*.45*power;
+      sp.scale.setScalar(s0);
+      scene.add(sp);
+      dustClouds.push({
+        sp,mat,
+        vx:Math.cos(a)*power*(.45+Math.random()*.65),
+        vy:.42+power*(.32+Math.random()*.45),
+        vz:Math.sin(a)*power*(.45+Math.random()*.65),
+        s0,s1:s0*(2.4+Math.random()*1.1),
+        t:0,max:1.15+Math.random()*.75
       });
     }
   }
 
+  function spawnZzz(){
+    const big=zSprites.length%2===0;
+    const mat=new T.SpriteMaterial({map:big?zBigTex:zSmallTex,transparent:true,depthWrite:false,opacity:0});
+    mat.rotation=(Math.random()-.5)*.28;
+    const sp=new T.Sprite(mat);
+    const dir=fromYaw();
+    const sx=pos.x+dir.x*.32+(Math.random()-.5)*.18;
+    const sz=pos.y+dir.y*.32+(Math.random()-.5)*.18;
+    const sy=groundY+.44;
+    sp.position.set(sx,sy,sz);
+    sp.scale.setScalar(.24);
+    scene.add(sp);
+    zSprites.push({
+      sp,mat,baseX:sx,baseZ:sz,
+      phase:Math.random()*6.28,
+      driftX:(Math.random()-.5)*.16,
+      driftZ:(Math.random()-.5)*.16,
+      maxScale:big?.68:.50,
+      t:0,max:3.25
+    });
+  }
+
   const berries=new T.Group();scene.add(berries);berries.visible=false;
-  const berryMat=new T.MeshStandardMaterial({color:0xd52e4f,roughness:.42});
+  const berryMat=new T.MeshStandardMaterial({color:0xd52e4f,roughness:.38,emissive:0x420a18,emissiveIntensity:.35});
   for(let i=0;i<7;i++){const b=new T.Mesh(new T.SphereGeometry(.09,12,8),berryMat);b.position.set(Math.cos(i*2.4)*.135,.07+i%2*.09,Math.sin(i*2.4)*.14);berries.add(b)}
   const leaf=new T.Mesh(new T.SphereGeometry(.1,9,6),new T.MeshStandardMaterial({color:0x589744}));leaf.scale.set(.6,.25,1.5);leaf.position.set(0,.23,0);berries.add(leaf);
 
   const stops=[[0,.12],[1.05,-.48],[-.77,-.50],[.38,.58],[-.85,.41]].filter(([x,z])=>surface(x,z)>-1.65);
   if(stops.length<2)throw new Error('Не найдена тропа на плато');
-  const pos=nav.nearest(new T.Vector2(...stops[0])),prevPos=pos.clone(),dest=pos.clone(),mealStand=pos.clone();
-  let route=[],lengths=[],walkLength=0,walkProgress=0;
-  let groundY=surface(pos.x,pos.y),facing=-.43,yawVel=0,phase='idle',age=0,limit=3,clock=0,nextStep=0,walkTurn=0,visits=0,flightWait=10,sleepWait=31,pending=false,queuedWake=false,wingSlip=0,skyState;
-  let takeoffLaunched=false,recoverSighed=false,lastMotionInfo={jawDeg:0,wingSlip:0,gaitPhase:0,flapPhase:0};
+  const pos=nav.nearest(new T.Vector2(...stops[0])),prevPos=pos.clone(),from=pos.clone(),dest=pos.clone(),mealStand=pos.clone();
+  let route=[],lengths=[],walkLength=0;
+  let groundY=surface(pos.x,pos.y),facing=-.43,prevFacing=-.43,desiredFacing=null;
+  let phase='idle',age=0,limit=3,clock=0,nextStep=0,walkTurn=0,visits=0,flightWait=11,sleepWait=32,pending=false,queuedWake=false,wingSlip=0;
+  let fireIntensity=0,aimYaw=0,aimPitch=0;
+  let skyState={wind:.6,weather:0,hour:13.8,flash:0,wet:0};
   const fromYaw=()=>new T.Vector2(Math.sin(facing),Math.cos(facing));
   const flightOrigin=new T.Vector2(),flightGoal=new T.Vector2();
 
-  // Initialize the two on-island minigames
-  const minigames=createMinigames({
-    scene,camera,canvas,controls,nav,surface,voice,motion,
-    onPuff:p=>puff(p)
+  function getMuzzlePos(){
+    carrier.updateMatrixWorld(true);
+    const {pos:mp}=rig.getMouthWorld(new T.Vector3(),new T.Vector3());
+    if(mp.lengthSq()>.001)return mp;
+    const dir=fromYaw();
+    return new T.Vector3(pos.x+dir.x*.9,groundY+.92,pos.y+dir.y*.9);
+  }
+
+  let camGoal=null,camPresetIdx=0;
+  const camLabels=['Остров','Портрет','Древо'];
+  function setCameraGoal(camPos,targetPos){camGoal={pos:camPos.clone(),target:targetPos.clone()}}
+  controls.addEventListener('start',()=>{camGoal=null});
+
+  const games=createMiniGames({
+    scene,camera,canvas,surface,carrier,pulseHeart,voice,getMuzzlePos,
+    onAimAndFire(targetPos){
+      desiredFacing=Math.atan2(targetPos.x-pos.x,targetPos.z-pos.y);
+      const horiz=Math.hypot(targetPos.x-pos.x,targetPos.z-pos.y);
+      aimPitch=T.MathUtils.clamp(Math.atan2(targetPos.y-(groundY+.95),Math.max(.5,horiz)),-.35,.55);
+      phase='fire';age=0;limit=1.05;mood.textContent=names.fire;
+      fireIntensity=1.0;
+      const mp=getMuzzlePos();
+      games.burst(mp,0xffb648,12,1.8,.8);
+    },
+    onEatBerry(fromPos){
+      desiredFacing=Math.atan2(fromPos.x-pos.x,fromPos.z-pos.y);
+      voice.play('berry');
+      phase='purr';age=0;limit=1.2;mood.textContent=names.purr;
+    },
+    onCelebrate(){
+      voice.play('purr');
+      const hp=carrier.position.clone().add(new T.Vector3(0,1.0,0));
+      games.burst(hp,0xffd67a,18,2.4,1);
+    },
+    onStateChange(gameType){
+      document.body.classList.toggle('in-game',Boolean(gameType));
+      desiredFacing=null;aimYaw=0;aimPitch=0;
+      if(gameType){
+        pending=false;berries.visible=false;feed.disabled=false;feed.textContent='Дать ягоды';
+        burial.value=0;phase='idle';age=0;limit=99;
+        const narrow=innerWidth/innerHeight<.85;
+        if(gameType==='echo'){
+          const d=narrow?13.8:10.6;
+          setCameraGoal(new T.Vector3(.18*d,.30*d+.25,.92*d),new T.Vector3(-.22,narrow?.15:.55,.45));
+        }else{
+          const d=narrow?14.4:12.4;
+          setCameraGoal(new T.Vector3(.58*d,.22*d+.25,.78*d),new T.Vector3(0,narrow?-.15:.45,0));
+        }
+      }else{
+        start('idle',2.4);
+      }
+    }
   });
 
   function start(state,seconds){
     phase=state;age=0;limit=seconds;mood.textContent=names[state]||names.idle;nextStep=.12;
-    takeoffLaunched=false;recoverSighed=false;
     if(state==='grumble')voice.play('grumble');
     if(state==='angry')voice.play('roar');
-    if(state==='purr')voice.play('purr');
-    if(state==='recover'){voice.play('land',1.2);puff(2.1)}
+    if(state==='purr'){
+      voice.play('purr');
+      games.burst(carrier.position.clone().add(new T.Vector3(0,.95,0)),0xffd07a,12,1.8,.85);
+    }
+    if(state==='recover'){voice.play('land');puff(2.1)}
     if(state==='takeoff'){
-      voice.play('crouch',.9);
-      flightOrigin.copy(pos);flightGoal.copy(pos).addScaledVector(fromYaw(),1.12);
+      voice.play('wing');flightOrigin.copy(pos);flightGoal.copy(pos).addScaledVector(fromYaw(),1.05);
       while(!nav.clear(flightOrigin,flightGoal)&&flightGoal.distanceToSquared(pos)>.0001)flightGoal.lerp(pos,.5);
       if(!nav.clear(flightOrigin,flightGoal))flightGoal.copy(pos);
     }
-    if(state==='fall')voice.play('sigh',.95);
-    if(state==='sleep')voice.play('snore');
-    if(state==='dig'||state==='wake'){voice.play('dig');puff(.98)}
+    if(state==='fall')voice.play('sigh');
+    if(state==='sleep'){voice.play('snore');zTimer=.15;spawnZzz();}
+    if(state==='dig'){voice.play('dig');puff(1.55);nextStep=.42;}
+    if(state==='wake'){voice.play('dig');puff(1.85);nextStep=.45;}
     if(state==='eat')voice.play('berry');
+    if(state==='fire')fireIntensity=1.0;
     if(state==='walk'||state==='seek'){
+      from.copy(pos);
       if(state==='walk'){walkTurn=(walkTurn+1)%stops.length;dest.set(...stops[walkTurn])}
       else dest.copy(mealStand);
-      route=nav.path(pos,dest);lengths=[0];walkLength=0;walkProgress=0;
+      route=nav.path(pos,dest);lengths=[0];walkLength=0;
       for(let i=1;i<route.length;i++){walkLength+=route[i-1].distanceTo(route[i]);lengths.push(walkLength)}
-      limit=Math.max(1.2,walkLength/.34+2.4);
+      limit=Math.max(.75,walkLength/.48);
     }
   }
+
   function decide(){
+    if(games.isActive()){start('idle',4);return}
     if(pending){if(phase==='sleep'||phase==='dig'){queuedWake=true;start('wake',1.55)}else start('seek',1);return}
     if(clock>=sleepWait){sleepWait=clock+52+Math.random()*9;start('dig',2.25);return}
-    if(clock>=flightWait){flightWait=clock+39+Math.random()*9;start('takeoff',1.65);return}
+    if(clock>=flightWait){flightWait=clock+39+Math.random()*9;start('takeoff',1.15);return}
     visits++;if(visits%3===0)start('grumble',2.15);else start('walk',2);
   }
+
   function advance(){
+    if(games.isActive()){start('idle',4);return}
     switch(phase){
-      case 'takeoff':start('fly',3.45);break;
-      case 'fly':start('fall',.78);break;
-      case 'fall':start('recover',2.35);break;
-      case 'recover':start('angry',2.95);break;
+      case 'takeoff':start('fly',3.35);break;
+      case 'fly':start('fall',.70);break;
+      case 'fall':start('recover',2.2);break;
+      case 'recover':start('angry',3.15);break;
       case 'dig':start('sleep',10);break;
       case 'sleep':start('wake',1.55);break;
       case 'wake':if(queuedWake||pending){queuedWake=false;start('seek',1)}else start('idle',2);break;
       case 'seek':start('eat',2.35);break;
-      case 'eat':berries.visible=false;start('purr',2.6);break;
+      case 'eat':berries.visible=false;games.award(5,8);pulseHeart.boost(.55);start('purr',2.6);break;
       case 'purr':pending=false;feed.disabled=false;feed.textContent='Дать ягоды';start('idle',2);break;
-      case 'walk':case 'grumble':case 'angry':start('idle',1.8+Math.random()*1.2);break;
+      case 'walk':case 'grumble':case 'angry':case 'fire':start('idle',2+Math.random()*1.4);break;
       default:decide();
     }
   }
 
-  function enterMinigame(mode){
-    berries.visible=false;pending=false;queuedWake=false;
-    feed.disabled=false;feed.textContent='Дать ягоды';
-    minigames.start(mode,pos,facing,()=>{
-      // Clean return to autonomous island AI
-      yawVel=0;wingSlip=0;
-      flightWait=Math.max(flightWait,clock+14);
-      sleepWait=Math.max(sleepWait,clock+28);
-      start('idle',2.6);
-      hint.textContent='Потяни, чтобы осмотреть остров';
-    });
-  }
-  if(playBerryBtn)playBerryBtn.onclick=()=>enterMinigame('berry');
-  if(playFireBtn)playFireBtn.onclick=()=>enterMinigame('fire');
-
   feed.onclick=()=>{
-    if(pending||minigames.isActive())return;
+    if(pending||games.isActive())return;
     voice.start();pending=true;feed.disabled=true;feed.textContent='Ягоды на острове';
     const direction=fromYaw();mealStand.copy(nav.nearest(pos.clone().addScaledVector(direction,.64)));
     const spot=nav.berry(mealStand,facing);
     berries.position.set(spot.x,surface(spot.x,spot.y),spot.y);berries.scale.setScalar(1);berries.visible=true;
+    games.burst(berries.position.clone().add(new T.Vector3(0,.18,0)),0xff7ea8,10,1.5,.75);
     if(['idle','walk','grumble','sleep'].includes(phase))decide();
   };
 
-  const aim=new T.Vector3(0,.18,0);controls.target.copy(aim);controls.enableDamping=true;controls.enablePan=false;controls.minDistance=4.2;controls.maxDistance=24;
-  controls.minPolarAngle=.40;controls.maxPolarAngle=1.60;controls.rotateSpeed=.65;
-  function resize(first=false){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=w/h<.8?48:36;
-    if(first){let d=w/h<.8?12.8:12.7;camera.position.set(.62*d,.17*d+.24,.76*d);controls.update()}camera.updateProjectionMatrix()}
-  resize(true);window.addEventListener('resize',()=>resize());
-
-  const petRay=new T.Raycaster();let tap=null;
-  canvas.addEventListener('pointerdown',e=>{
-    voice.start();
-    if(minigames.handlePointerDown(e))return;
-    tap=e.isPrimary?{x:e.clientX,y:e.clientY}:null;
-  });
-  canvas.addEventListener('pointermove',e=>{
-    if(minigames.handlePointerMove(e))return;
-  });
-  canvas.addEventListener('pointerup',e=>{
-    if(minigames.handlePointerUp(e))return;
-    if(!tap||Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>6||!['walk','idle','grumble'].includes(phase)){tap=null;return}
-    tap=null;petRay.setFromCamera(new T.Vector2(e.clientX/canvas.clientWidth*2-1,1-e.clientY/canvas.clientHeight*2),camera);
-    if(petRay.intersectObject(skin,false).length)start('angry',2.95);
-  });
-  canvas.addEventListener('keydown',e=>{
-    if(minigames.isActive())return;
-    if(e.key==='Enter'||e.key===' '){e.preventDefault();feed.click()}
-  });
-
-  function steerMassYaw(targetYaw,dt,maxRate=1.35,accel=4.2){
-    const diff=angleDiff(targetYaw,facing);
-    const wantVel=T.MathUtils.clamp(diff*2.15,-maxRate,maxRate);
-    yawVel+=(wantVel-yawVel)*(1-Math.exp(-dt*accel));
-    facing+=yawVel*dt;
-    return diff;
+  if(fireBtn){
+    fireBtn.onclick=()=>{
+      if(games.isActive())return;
+      voice.start();
+      if(['sleep','dig','wake','takeoff','fly','fall','recover'].includes(phase)){
+        hint.textContent=phase==='sleep'?'Разбуди его ягодами или кнопкой Сон':'Дождись, пока Кочкарь приземлится';
+        return;
+      }
+      start('fire',1.75);
+      voice.play('fireball');
+      const fromP=getMuzzlePos();
+      const dir=fromYaw();
+      const toP=new T.Vector3(pos.x+dir.x*3.4,groundY+2.25,pos.y+dir.y*3.4);
+      games.burst(fromP,0xffb84a,12,1.8,.8);
+      games.launchFireball(fromP,toP,()=>{
+        games.triggerFlash(toP,0xff9a36,4.2);
+        games.burst(toP,0xffc858,24,3.2,1.15);
+        games.shockwave(toP,0xffc864,6.5,false);
+      });
+      pulseHeart.boost(.45);
+      games.award(3,4);
+    };
   }
 
-  function tick(dt){
-    voice.advance(dt);
-    moveMotes(clock+dt);pulseHeart(clock+dt);
-    prevPos.copy(pos);
-
-    let height=0,roll=0,tilt=0,bury=0,fireIntensity=0;
-    let activePhase=phase,u=0,aimYaw=0,aimPitch=0,gamePose=null;
-
-    if(minigames.isActive()){
-      // Pause autonomous AI while minigame runs cleanly on the island
-      const gm=minigames.update(dt,pos,facing,groundY);
-      if(gm){
-        activePhase=gm.phase;
-        pos.lerp(gm.anchor,1-Math.exp(-dt*4.5));
-        steerMassYaw(gm.desiredYaw,dt,2.05,5.5);
-        aimYaw=gm.aimYaw;
-        aimPitch=gm.aimPitch;
-        fireIntensity=gm.fireIntensity;
-        gamePose=gm.gamePose;
+  if(sleepBtn){
+    sleepBtn.onclick=()=>{
+      if(games.isActive())return;
+      voice.start();
+      if(phase==='sleep'||phase==='dig'){
+        start('wake',1.55);
+      }else if(['idle','walk','grumble','angry','purr'].includes(phase)){
+        sleepWait=clock+52;
+        start('dig',2.25);
       }
-      wingSlip=0;
-    }else{
-      clock+=dt;age+=dt;if(age>=limit)advance();
-      u=Math.min(1,age/Math.max(1e-4,limit));
-      activePhase=phase;
+    };
+  }
 
-      if(phase==='walk'||phase==='seek'){
-        // Distance-synchronized walk with mass-aware turn slowdown
-        let j=1;
-        while(j<route.length-1&&lengths[j]<walkProgress)j++;
-        const segX=route[j]?route[j].x-route[j-1].x:0;
-        const segZ=route[j]?route[j].y-route[j-1].y:0;
-        const eating=phase==='seek'&&walkLength>0&&walkProgress/walkLength>.62;
-        const dx=eating?berries.position.x-pos.x:segX;
-        const dz=eating?berries.position.z-pos.y:segZ;
-        let turnSlow=1;
-        if(Math.hypot(dx,dz)>.015){
-          const diff=steerMassYaw(Math.atan2(dx,dz),dt,1.38,4.0);
-          turnSlow=T.MathUtils.clamp(1-(Math.abs(diff)-.48)*.58,.32,1);
-        }else{
-          yawVel*=Math.exp(-dt*6);
-        }
-        const remain=Math.max(0,walkLength-walkProgress);
-        const startRamp=smooth(age/.38);
-        const stopRamp=smooth(remain/.42);
-        const speed=.50*turnSlow*Math.max(.18,startRamp)*Math.max(.12,stopRamp);
-        walkProgress=Math.min(walkLength,walkProgress+speed*dt);
-
-        let k=1;
-        while(k<route.length-1&&lengths[k]<walkProgress)k++;
-        if(route.length>=2){
-          const segLen=Math.max(1e-5,lengths[k]-lengths[k-1]);
-          pos.lerpVectors(route[k-1],route[k],T.MathUtils.clamp((walkProgress-lengths[k-1])/segLen,0,1));
-        }
-        if(walkLength>.01&&walkProgress>=walkLength-.015&&age>.5){
-          // Arrived cleanly at destination
-          age=limit;
-        }
+  if(camBtn){
+    camBtn.onclick=()=>{
+      camPresetIdx=(camPresetIdx+1)%camLabels.length;
+      camBtn.textContent=camLabels[camPresetIdx];
+      const narrow=innerWidth/innerHeight<.85;
+      if(camPresetIdx===0){
+        const d=narrow?14.2:12.7;
+        setCameraGoal(new T.Vector3(.62*d,.16*d+.20,.76*d),new T.Vector3(0,narrow?-.32:.14,0));
+      }else if(camPresetIdx===1){
+        const dir=fromYaw();
+        const t=new T.Vector3(pos.x,groundY+(narrow?.76:.92),pos.y);
+        const dist=narrow?6.2:5.2;
+        setCameraGoal(new T.Vector3(pos.x+dir.x*dist+dir.y*2.2,groundY+2.05,pos.y+dir.y*dist-dir.x*2.2),t);
       }else{
-        yawVel*=Math.exp(-dt*5.5);
+        const hp=pulseHeart.worldPos(new T.Vector3());
+        const m=narrow?1.18:1;
+        setCameraGoal(new T.Vector3(treePos.x+5.4*m,hp.y+1.25,treePos.y+5.2*m),new T.Vector3(treePos.x*.55,hp.y*(narrow?.50:.65),treePos.y*.5));
       }
+    };
+  }
 
-      // Continuous flight arc: crouch -> hind push-off -> first wingbeat -> flight -> bad wing stall -> fall -> heavy landing
-      if(phase==='takeoff'){
-        if(!takeoffLaunched&&u>=.36){
-          takeoffLaunched=true;
-          mood.textContent='Расправляет крылья';
-          voice.play('wing',1.18);
-          puff(1.3);
-        }
-        const crouchTilt=.09*windowBell(u,0,.22,.32,.46);
-        const launchU=T.MathUtils.clamp((u-.36)/.64,0,1);
-        height=.62*smooth(launchU);
-        tilt=crouchTilt-.13*Math.sin(Math.PI*launchU);
-        pos.lerpVectors(flightOrigin,flightGoal,.22*smooth(launchU));
-        wingSlip=0;
-      }
-      if(phase==='fly'){
-        pos.lerpVectors(flightOrigin,flightGoal,.22+.78*smooth(u));
-        wingSlip=smooth((u-.50)/.48);
-        const climb=.62+.68*smooth(u/.38);
-        const sag=.28*wingSlip*wingSlip;
-        const bob=.085*Math.sin(lastMotionInfo.flapPhase-.35)*(1-.45*wingSlip);
-        height=Math.max(.55,climb-sag+bob);
-        roll=.24*wingSlip+.035*Math.sin(clock*15)*wingSlip;
-        tilt=-.07*(1-wingSlip)+.10*wingSlip;
-        if(age>=nextStep){voice.play('wing',1.02-.22*wingSlip);nextStep+=1.08-.18*wingSlip;}
-      }
-      if(phase==='fall'){
-        // Continuous from fly end height (~1.02) right down to ground (0)
-        const startH=1.02;
-        height=Math.max(0,startH*(1-u*u));
-        roll=.24+.16*Math.sin(Math.PI*u);
-        tilt=.10+.13*Math.sin(Math.PI*u)-.11*smooth((u-.62)/.38);
-        wingSlip=1;
-      }
-      if(phase==='recover'){
-        height=0;
-        roll=.24*(1-smooth(u/.58));
-        tilt=.085*Math.exp(-Math.pow((u-.10)/.16,2));
-        wingSlip=1-smooth(u/.72);
-        if(!recoverSighed&&age>=.75){recoverSighed=true;voice.play('sigh',.92)}
-      }
-      if(phase==='dig'){bury=smooth(u);if(age>nextStep){puff(1.1);nextStep+=.58}}
-      if(phase==='sleep'){bury=1;if(age>=nextStep){voice.play('snore');nextStep+=3.9}}
-      if(phase==='wake')bury=1-smooth(u);
-      if(phase==='eat'){tilt=.11*Math.sin(Math.PI*u);berries.scale.setScalar(1-smooth((u-.28)/.65));}
-      if(!['takeoff','fly','fall','recover'].includes(phase))wingSlip=0;
+  const aim=new T.Vector3(0,.14,0);
+  controls.enableDamping=true;controls.enablePan=false;controls.minDistance=4.2;controls.maxDistance=24;
+  controls.minPolarAngle=.40;controls.maxPolarAngle=1.60;controls.rotateSpeed=.65;
 
-      // Gentle camera lift tracking during flight
+  function resize(first=false){
+    const w=innerWidth,h=innerHeight,narrow=w/h<.85;
+    renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=narrow?46:36;
+    aim.set(0,narrow?-.32:.14,0);
+    if(first){
+      controls.target.copy(aim);
+      const d=narrow?14.2:12.7;
+      camera.position.set(.62*d,.16*d+.20,.76*d);
+      controls.update();
+    }
+    camera.updateProjectionMatrix();
+  }
+  resize(true);window.addEventListener('resize',()=>resize());
+
+  canvas.addEventListener('pointerdown',()=>voice.start());
+  canvas.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();feed.click()}});
+  const petRay=new T.Raycaster();let tap=null,treeChime=0;
+  canvas.addEventListener('pointerdown',e=>{tap=e.isPrimary?{x:e.clientX,y:e.clientY}:null});
+  canvas.addEventListener('pointerup',e=>{
+    if(!tap||Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>14){tap=null;return}
+    tap=null;
+    if(games.isActive()){
+      games.handleTap(e.clientX,e.clientY);
+      return;
+    }
+    const nx=e.clientX/canvas.clientWidth*2-1,ny=1-e.clientY/canvas.clientHeight*2;
+    petRay.setFromCamera(new T.Vector2(nx,ny),camera);
+    if(['walk','idle','grumble'].includes(phase)&&petRay.intersectObject(skin,false).length){
+      start('angry',3.15);
+      return;
+    }
+    if(petRay.intersectObject(tree,true).length){
+      pulseHeart.boost(1.2);
+      voice.play('chime',treeChime++);
+      const hp=pulseHeart.worldPos(new T.Vector3());
+      games.burst(hp,0xffca66,14,2.1,.95);
+      games.shockwave(hp,0xffd070,5.2,false);
+      games.award(1,2);
+    }
+  });
+
+  function tick(dt){
+    clock+=dt;
+    skyState=sky(dt,camera,voice);
+    moveMotes(clock,skyState);
+    pulseHeart(clock,dt);
+    tree.rotation.z=(Math.sin(clock*1.8)*.011+Math.sin(clock*3.1)*.006)*skyState.wind;
+
+    age+=dt;if(age>=limit)advance();
+    const u=Math.min(1,age/limit);let height=0,roll=0,tilt=0,bury=0;
+    prevPos.copy(pos);prevFacing=facing;
+
+    if(desiredFacing!==null){
+      const diff=Math.atan2(Math.sin(desiredFacing-facing),Math.cos(desiredFacing-facing));
+      facing+=diff*(1-Math.exp(-dt*9.5));
+      if(Math.abs(diff)<.02)desiredFacing=null;
+    }
+
+    if(phase==='walk'||phase==='seek'){
+      const along=smooth(u)*walkLength;let j=1;
+      while(j<route.length-1&&lengths[j]<along)j++;
+      pos.lerpVectors(route[j-1],route[j],(along-lengths[j-1])/Math.max(.00001,lengths[j]-lengths[j-1]));
+      const eating=phase==='seek'&&u>.62;
+      const dx=eating?berries.position.x-pos.x:route[j].x-route[j-1].x,dz=eating?berries.position.z-pos.y:route[j].y-route[j-1].y;
+      if(Math.hypot(dx,dz)>.01){const diff=Math.atan2(Math.sin(Math.atan2(dx,dz)-facing),Math.cos(Math.atan2(dx,dz)-facing));facing+=diff*(1-Math.exp(-dt*4.5));}
+    }
+    if(phase==='takeoff')height=.46*smooth((u-.32)/.68);
+    if(phase==='fly'){
+      pos.lerpVectors(flightOrigin,flightGoal,smooth(u));
+      height=.46+.82*smooth(u/.36)+.09*Math.sin(u*6.28);
+      wingSlip=smooth((u-.58)/.42);
+      roll=.18*wingSlip;
+      if(age>nextStep){voice.play('wing');nextStep+=1.15;}
+    }else wingSlip=0;
+    if(phase==='fall'){height=1.28*(1-u*u)-.96*u*u;roll=.18+.24*Math.sin(Math.PI*u);tilt=.14*Math.sin(Math.PI*u);}
+    if(phase==='recover'){height=-.96*(1-smooth(age/1.05));roll=.18*(1-smooth(u/.6));if(age>=.65&&nextStep<.6){voice.play('sigh');nextStep=3}}
+    if(phase==='dig'){
+      bury=smooth(u);
+      if(age>nextStep){voice.play('dig');puff(1.45);nextStep+=.46;}
+    }
+    if(phase==='sleep'){
+      bury=1;
+      if(age>=nextStep){voice.play('snore');nextStep+=3.6;}
+      zTimer-=dt;
+      if(zTimer<=0){spawnZzz();zTimer=.52;}
+    }
+    if(phase==='wake'){
+      bury=1-smooth(u);
+      if(age>nextStep){puff(1.3);nextStep+=.48;}
+    }
+    if(phase==='eat'){tilt=.12*Math.sin(Math.PI*u);berries.scale.setScalar(1-smooth((u-.28)/.65));}
+
+    fireIntensity=phase==='fire'?Math.max(0,Math.sin(Math.PI*clamp((u-.15)/.75,0,1))):fireIntensity*Math.exp(-dt*7);
+    aimPitch*=Math.exp(-dt*3.5);
+    aimYaw*=Math.exp(-dt*3.5);
+
+    if(camGoal){
+      const k=1-Math.exp(-dt*4.8);
+      camera.position.lerp(camGoal.pos,k);
+      controls.target.lerp(camGoal.target,k);
+      if(camera.position.distanceTo(camGoal.pos)<.05&&controls.target.distanceTo(camGoal.target)<.04)camGoal=null;
+    }else if(!games.isActive()){
       const close=1-smooth((camera.position.distanceTo(controls.target)-4.3)/6);
-      const lift=phase==='fly'||phase==='fall'||phase==='takeoff'?Math.max(0,height+.65):0;
+      const lift=phase==='fly'||phase==='fall'||phase==='takeoff'?Math.max(0,height+.8):0;
       const cameraLift=(aim.y+lift*(.44+.56*close)-controls.target.y)*(1-Math.exp(-dt*3));
       controls.target.y+=cameraLift;camera.position.y+=cameraLift;
     }
 
-    const stepDist=pos.distanceTo(prevPos);
     groundY=surface(pos.x,pos.y);burial.value=bury;
-    carrier.position.set(pos.x,groundY+height-scale*.325*bury+.023*Math.sin(clock*1.5)*bury,pos.y);
-    carrier.rotation.y=facing;
+    carrier.position.set(pos.x,groundY+height-scale*.325*bury+.026*Math.sin(clock*1.4)*bury,pos.y);carrier.rotation.y=facing;
     dragon.scene.traverse(n=>{if(n.isSkinnedMesh)n.castShadow=bury<.55});
-    pose.rotation.set(tilt,0,roll);
-    shadow.position.set(pos.x,groundY+.028,pos.y);shadow.rotation.z=-facing;
-    shadow.material.opacity=(1-.68*Math.max(0,height)/1.35)*(1-.70*bury);
+    pose.rotation.set(tilt,0,roll);shadow.position.set(pos.x,groundY+.028,pos.y);shadow.rotation.z=-facing;
+    shadow.material.opacity=(1-.68*Math.max(0,height)/1.3)*(1-.70*bury);
 
-    // Update procedural 64-bone rig (walk, mass-aware turns, flight arc, idle, jaw-voice sync, minigames)
-    const voiceSig=voice.jawSignal();
-    lastMotionInfo=motion.update(dt,{
-      phase:activePhase,
-      age,
-      limit,
-      u,
-      stepDist,
-      turnRate:yawVel,
-      height,
-      wingSlip,
-      voiceSignal:voiceSig,
-      aimYaw,
-      aimPitch,
-      gamePose,
-      onFootstep:(pawId,isFront,worldPos)=>{
-        voice.play('step',isFront?1.08:.82);
-        puff(isFront?.52:.38,worldPos);
+    const stepDist=pos.distanceTo(prevPos);
+    const turnRate=dt>1e-4?Math.atan2(Math.sin(facing-prevFacing),Math.cos(facing-prevFacing))/dt:0;
+    const animState=rig.update(dt,{
+      phase,age,limit,u,stepDist,turnRate,height,wingSlip,
+      voiceSignal:voice.jawSignal(),
+      aimYaw,aimPitch,fireIntensity,
+      onFootstep:(pawId,isFront,wp)=>{
+        voice.play('step');
+        puff(.35,wp.x,groundY+.03,wp.z);
       }
     });
+    look.update({jawDeg:animState.jawDeg,phase,fireIntensity,skyState});
 
-    // Exact animated-paw ground clearance guard: zero ground penetration during walk, squash, landing, or games
-    if(!['sleep','dig','wake'].includes(activePhase)){
+    if(!['sleep','dig','wake'].includes(phase)){
       carrier.updateMatrixWorld(true);let adjustment=0;clearance=Infinity;
       for(const i of feet.values()){
         skin.getVertexPosition(i,contactPoint).applyMatrix4(skin.matrixWorld);
@@ -401,49 +556,68 @@ async function main(){
       carrier.position.y+=adjustment;clearance+=adjustment;
     }
 
-    // Update grit/earth particles
-    for(let i=dust.length-1;i>=0;i--){
-      dust[i].age+=dt;
-      if(dust[i].age>=dust[i].life)dust.splice(i,1);
-    }
-    grit.count=dust.length;
-    for(let i=0;i<dust.length;i++){
-      const d=dust[i],t=d.age;
-      dummy.position.set(d.x+d.dx*t,d.y+d.dy*t-2.8*t*t,d.z+d.dz*t);
-      dummy.scale.setScalar(d.size*(1-t/d.life));
-      dummy.rotation.set(t*2.4,i,t*1.6);
+    // Update flying earth clods
+    for(let i=clods.length-1;i>=0;i--){
+      const d=clods[i];d.t+=dt;
+      if(d.t>=d.max){clods.splice(i,1);continue}
+      const p=d.t/d.max;
+      dummy.position.set(d.x+d.dx*d.t,d.y+d.dy*d.t-3.1*d.t*d.t,d.z+d.dz*d.t);
+      dummy.scale.setScalar(d.size*(1-p));
+      dummy.rotation.set(d.t*4.5,i,d.t*3);
       dummy.updateMatrix();grit.setMatrixAt(i,dummy.matrix);
     }
+    grit.count=clods.length;
     if(grit.count)grit.instanceMatrix.needsUpdate=true;
 
-    skyState=sky(dt,camera,voice);
-    look.update({jawDeg:lastMotionInfo.jawDeg,phase:activePhase,fireIntensity,skyState});
-    tree.rotation.z=(Math.sin(clock*1.8)*.011+Math.sin(clock*3.1)*.006)*skyState.wind;
-    if(!minigames.isActive()&&clock>10){
-      hint.textContent=phase==='sleep'?'Ягоды могут его разбудить':phase==='recover'?'Он бережёт больное крыло':'';
+    // Update billowing volumetric dust clouds
+    for(let i=dustClouds.length-1;i>=0;i--){
+      const c=dustClouds[i];c.t+=dt;
+      if(c.t>=c.max){scene.remove(c.sp);c.mat.dispose();dustClouds.splice(i,1);continue}
+      const p=c.t/c.max,ease=1-Math.pow(1-p,2);
+      c.sp.position.x+=c.vx*dt*(1-.65*p);
+      c.sp.position.y+=c.vy*dt*(1-.5*p);
+      c.sp.position.z+=c.vz*dt*(1-.65*p);
+      c.sp.scale.setScalar(c.s0+(c.s1-c.s0)*ease);
+      c.mat.opacity=(p<.18?p/.18:1-(p-.18)/.82)*.62;
+    }
+
+    // Update floating sleeping Zzz sprites
+    for(let i=zSprites.length-1;i>=0;i--){
+      const z=zSprites[i];z.t+=dt;
+      if(z.t>=z.max){scene.remove(z.sp);z.mat.dispose();zSprites.splice(i,1);continue}
+      const p=z.t/z.max;
+      z.sp.position.x=z.baseX+z.driftX*z.t+Math.sin(z.t*2.4+z.phase)*.18;
+      z.sp.position.y+=.52*dt;
+      z.sp.position.z=z.baseZ+z.driftZ*z.t+Math.cos(z.t*2.0+z.phase)*.14;
+      const sc=z.maxScale*(.42+.78*smooth(p/.55));
+      z.sp.scale.setScalar(sc);
+      z.mat.opacity=p<.16?p/.16:Math.max(0,1-(p-.45)/.55);
+    }
+
+    games.update(dt,clock);
+
+    if(clock>10&&!games.isActive()){
+      hint.textContent=phase==='sleep'?'Храпит под мхом · Разбуди ягодами':phase==='recover'?'Он бережёт больное крыло':'Нажми на Древо или открой ✦ Игры';
     }
   }
 
-  start('idle',2.8);loading.hidden=true;let last=performance.now(),manual=false;
+  function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
+
+  start('idle',3.2);loading.hidden=true;let last=performance.now(),manual=false;
   function frame(t){
     const dt=Math.min(.12,(t-last)/1000);last=t;
-    if(!document.hidden&&!manual){
-      tick(dt);
-      if(!minigames.isActive()){controls.update();nav.guardCamera(camera,controls.target);}
-      renderer.render(scene,camera);
-    }
+    if(!document.hidden&&!manual){tick(dt);controls.update();nav.guardCamera(camera,controls.target);renderer.render(scene,camera)}
     requestAnimationFrame(frame);
   }
 
   if(location.search.includes('qa=1'))window.koa={
     bounds(){carrier.updateMatrixWorld(true);skin.computeBoundingBox();const box=skin.boundingBox.clone().applyMatrix4(skin.matrixWorld);return {ground:groundY,root:carrier.position.y,low:box.min.y,high:box.max.y,local:pose.position.toArray(),bind:skin.bindMode};},
-    step(s,render=true){manual=true;for(let left=s;left>1e-8;left-=1/30)tick(Math.min(left,1/30));if(!minigames.isActive())controls.update();if(render)renderer.render(scene,camera);return this.status()},
-    status(){return {phase:minigames.isActive()?minigames.qaState().active:phase,age,pos:pos.toArray(),safe:nav.valid(pos.x,pos.y),clearance,bones:skeleton.visible,groundY,burial:burial.value,camera:camera.position.toArray(),sky:skyState,triangles:renderer.info.render.triangles,treeY:tree.position.y,jawDeg:lastMotionInfo.jawDeg,gaitPhase:lastMotionInfo.gaitPhase,game:minigames.qaState()}},
-    startGame(mode){enterMinigame(mode);return minigames.qaState()},
-    gameAction(cmd){return minigames.qaAction(cmd)},
-    exitGame(){minigames.exit();return this.status()},
+    step(s,render=true){manual=true;for(let left=s;left>1e-8;left-=1/30)tick(Math.min(left,1/30));controls.update();if(render)renderer.render(scene,camera);return this.status()},
+    status(){return {phase,age,pos:pos.toArray(),safe:nav.valid(pos.x,pos.y),clearance,bones:skeleton.visible,groundY,burial:burial.value,camera:camera.position.toArray(),sky:skyState,triangles:renderer.info.render.triangles,treeY:tree.position.y,game:games.type(),jawDeg:rig.getJawDeg(),zzz:zSprites.length,dust:dustClouds.length,progress:games.progress()}},
+    games,
     resume(){manual=false}
   };
+
   document.addEventListener('visibilitychange',()=>{last=performance.now();if(document.hidden)voice.quiet();else voice.resume()});
   requestAnimationFrame(frame);
 }

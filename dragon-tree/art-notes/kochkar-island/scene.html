@@ -1,86 +1,586 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#313748"><title>Кочкарь · Древо драконов</title><style>
-*{box-sizing:border-box}html,body,canvas{margin:0;width:100%;height:100%;overflow:hidden}body{background:#514d64;color:#fff4df;font:500 15px system-ui,sans-serif}canvas{position:absolute;inset:0;touch-action:none}
-header,footer{position:absolute;left:0;width:100%;display:flex;align-items:center;justify-content:space-between;pointer-events:none;padding:20px clamp(17px,4vw,60px);gap:12px}
-header{top:0;align-items:flex-start;padding-top:max(20px,env(safe-area-inset-top));background:linear-gradient(#20263460,transparent);z-index:10}
-footer{bottom:0;padding-bottom:max(23px,env(safe-area-inset-bottom));background:linear-gradient(transparent,#171a2577);align-items:flex-end;z-index:10}
-footer[hidden]{display:none}
-button,summary,select,a{pointer-events:auto;color:#fff4df;font:inherit}
-button,summary,select{background:#29353bed;border:1px solid #e9d9bb70;border-radius:18px;padding:9px 15px;cursor:pointer;transition:transform .12s ease,background .15s ease}
-button:active:not(:disabled){transform:scale(.97)}
-button:disabled{opacity:.64;cursor:default}
-button:focus-visible,summary:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid #ffd290}
-a{text-decoration:none;text-shadow:0 1px 4px #131c28}
-h1{font:normal clamp(30px,4.8vw,64px)/1.1 Georgia,serif;letter-spacing:-.025em;margin:5px 0;text-shadow:0 2px 13px #2a2236aa}
-header a{font-size:13px}
-#tools{display:flex;align-items:flex-start;gap:8px;position:relative}
-details{pointer-events:auto}summary{list-style:none}
-details>div{position:absolute;right:0;margin-top:7px;padding:14px;border-radius:12px;background:#233039f5;display:grid;gap:8px;min-width:200px;z-index:30}
-label{font-size:13px;display:grid;gap:4px}select{width:100%;padding:5px}
-#actions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px}
-#feed{font-weight:700;background:#f4ce98;color:#382e29;border-color:#f9ddb4;min-height:44px}
-.mini-btn{background:#25323be8;border-color:#f4ce9890;color:#fff2d8;font-size:13.5px;min-height:40px;padding:8px 13px;white-space:nowrap}
-.mini-btn:hover{background:#32434ff2}
-#mood{font:normal clamp(19px,2.5vw,28px) Georgia,serif;text-shadow:0 2px 5px #172331}
-#hint{font-size:12px;color:#fff1d7;text-shadow:0 1px 4px #172331;margin:4px 0 0}
-#loading{position:fixed;inset:0;background:#28333e;display:grid;place-items:center;padding:22px;text-align:center;z-index:50}
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#14231d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Кочкарь · Остров Сердца Древа</title>
+<style>
+:root{
+  --bark-dark:#17120e;
+  --bark-mid:#281d15;
+  --emerald-deep:#102920;
+  --emerald-mid:#1a4132;
+  --gold-bright:#ffe49e;
+  --gold-mid:#d6a754;
+  --gold-dim:#8b6830;
+  --crystal:#6cf5c2;
+  --amber:#ffae47;
+  --cream:#fff5dc;
+  --serif:Georgia,"Palatino Linotype","Book Antiqua",serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;height:100dvh;overflow:hidden;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+body{background:#16221e;color:var(--cream);font:500 14px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent;user-select:none}
+#vignette{
+  position:fixed;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 44%,transparent 48%,rgba(10,18,15,.52) 100%);
+}
+
+/* Shared layout */
+header,footer{
+  position:fixed;left:0;width:100%;display:flex;align-items:center;justify-content:space-between;
+  pointer-events:none;padding:16px clamp(14px,3.4vw,44px);gap:12px;z-index:10;
+  transition:opacity .22s ease;
+}
+header{
+  top:0;align-items:flex-start;
+  padding-top:max(14px,env(safe-area-inset-top));
+  background:linear-gradient(180deg,rgba(12,22,18,.68) 0%,rgba(12,22,18,.18) 72%,transparent 100%);
+}
+footer{
+  bottom:0;align-items:flex-end;
+  padding-bottom:max(16px,env(safe-area-inset-bottom));
+  background:linear-gradient(0deg,rgba(11,19,15,.82) 0%,rgba(11,19,15,.26) 66%,transparent 100%);
+}
+
+/* WoW Druid Carved Wood & Gold Filigree Buttons */
+button,summary,select,a{pointer-events:auto;color:var(--cream);font:inherit;touch-action:manipulation}
+button,summary,select{
+  background:linear-gradient(180deg,rgba(42,33,24,.90) 0%,rgba(20,38,31,.92) 55%,rgba(19,17,14,.94) 100%);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1.5px solid rgba(214,167,84,.62);
+  border-radius:14px;
+  padding:8px 14px;
+  cursor:pointer;
+  box-shadow:
+    0 6px 18px rgba(5,10,8,.48),
+    inset 0 1px 0 rgba(255,232,174,.32),
+    inset 0 -2px 6px rgba(10,24,18,.65);
+  transition:transform .16s ease,border-color .18s ease,box-shadow .18s ease,filter .18s ease;
+}
+button:hover:not(:disabled),summary:hover{
+  border-color:var(--gold-bright);
+  box-shadow:0 8px 22px rgba(5,12,9,.56),0 0 14px rgba(108,245,194,.22),inset 0 1px 0 rgba(255,244,204,.46);
+  transform:translateY(-1px);
+  filter:brightness(1.08);
+}
+button:active:not(:disabled),summary:active{transform:translateY(0) scale(.96)}
+button:disabled{opacity:.58;cursor:default;transform:none;filter:none}
+button:focus-visible,summary:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(--gold-bright);outline-offset:2px}
+
+/* Top-Left Druid Crest & Nameplate */
+.brand{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
+header a{
+  font-size:12px;text-decoration:none;color:#ecd49a;letter-spacing:.04em;font-weight:600;
+  text-shadow:0 1px 6px rgba(7,14,11,.95);opacity:.94;
+}
+header a:hover{color:var(--gold-bright)}
+.title-row{display:flex;align-items:center;gap:8px}
+.crest-gem{width:24px;height:28px;flex-shrink:0;filter:drop-shadow(0 0 8px rgba(108,245,194,.55))}
+h1{
+  font:700 clamp(27px,4vw,48px)/1.02 var(--serif);letter-spacing:.01em;margin:0;
+  background:linear-gradient(180deg,#fff9e6 15%,#f3cb77 65%,#c88f38 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 3px 10px rgba(8,14,11,.92));
+}
+.vine-underline{width:clamp(110px,18vw,170px);height:10px;display:block;margin:-1px 0 3px;opacity:.92}
+
+#bond-pill{
+  pointer-events:auto;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;
+  padding:4px 12px 4px 9px;border-radius:999px;font-size:11.5px;
+  background:linear-gradient(90deg,rgba(36,26,18,.88),rgba(16,42,32,.88));
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1.5px solid rgba(214,167,84,.58);
+  box-shadow:0 4px 16px rgba(6,12,9,.45),inset 0 1px 0 rgba(255,232,174,.25);
+  transition:transform .22s ease,border-color .22s ease;
+}
+#bond-pill.pop{transform:scale(1.07);border-color:var(--crystal);box-shadow:0 0 18px rgba(108,245,194,.45)}
+.bp-lvl{color:#f2e2be;font-weight:600}
+.bp-sparks{color:#ffd878;font-weight:800;letter-spacing:.02em;white-space:nowrap;text-shadow:0 0 8px rgba(255,186,72,.55)}
+
+/* Top-Right Druid Runic Tools */
+#tools{display:flex;align-items:flex-start;gap:7px;position:relative;flex-wrap:wrap;justify-content:flex-end}
+#sound,#cam-view,summary{border-radius:999px;padding:7px 13px;font-size:13px;font-weight:600}
+#sound::before{content:"♪ ";color:var(--gold-bright);font-weight:700}
+#cam-view::before{content:"◈ ";color:var(--crystal)}
+details{pointer-events:auto;position:relative}
+summary{list-style:none;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"✦";color:var(--gold-bright);font-size:13px}
+details[open]>summary{border-color:var(--gold-bright);box-shadow:0 0 16px rgba(255,212,120,.32)}
+details>div{
+  position:absolute;right:0;margin-top:9px;padding:15px;border-radius:18px;
+  background:linear-gradient(165deg,rgba(32,24,18,.96),rgba(14,34,27,.97));
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  border:1.5px solid rgba(214,167,84,.62);
+  box-shadow:0 18px 44px rgba(4,9,7,.68),inset 0 1px 0 rgba(255,234,180,.22);
+  display:grid;gap:10px;min-width:242px;max-width:calc(100vw - 24px);z-index:30;
+}
+.sky-chips{display:flex;flex-wrap:wrap;gap:6px}
+.sky-chip{
+  padding:5px 10px;font-size:12px;border-radius:999px;
+  background:rgba(214,167,84,.12);border:1px solid rgba(214,167,84,.42);box-shadow:none;
+}
+.sky-chip:hover{background:rgba(108,245,194,.18);border-color:var(--crystal)}
+label{font-size:12.5px;color:#ead9b4;display:grid;gap:5px;font-weight:600}
+select{width:100%;padding:8px 11px;border-radius:11px;background:rgba(13,24,19,.96)}
+
+/* Bottom Status + WoW Druid Living-Vine Action Dock */
+.status-box{display:flex;flex-direction:column;gap:2px;max-width:42vw}
+#mood{
+  font:700 clamp(18px,2.2vw,25px)/1.15 var(--serif);color:#fff6dc;
+  text-shadow:0 2px 10px rgba(7,14,11,.96),0 0 14px rgba(108,245,194,.18);
+}
+#hint{font-size:12px;color:#e7dbb9;opacity:.90;text-shadow:0 1px 6px rgba(7,14,11,.98);margin:0}
+
+.dock-wrap{
+  position:relative;pointer-events:auto;
+  display:flex;flex-direction:column;align-items:center;
+}
+.dock-vines{
+  position:absolute;top:-15px;left:50%;transform:translateX(-50%);
+  width:min(360px,92%);height:22px;pointer-events:none;z-index:3;
+  filter:drop-shadow(0 2px 5px rgba(5,12,8,.85));
+}
+#dock{
+  position:relative;display:flex;align-items:center;gap:7px;padding:8px 9px;
+  border-radius:20px;
+  background:linear-gradient(180deg,rgba(42,31,22,.92) 0%,rgba(16,38,29,.94) 52%,rgba(22,17,13,.96) 100%);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border:2px solid rgba(214,167,84,.72);
+  box-shadow:
+    0 12px 34px rgba(4,9,7,.64),
+    inset 0 1px 0 rgba(255,238,186,.35),
+    inset 0 0 18px rgba(108,245,194,.10);
+}
+#dock button{
+  min-height:46px;border-radius:13px;padding:8px 13px;font-weight:700;white-space:nowrap;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+}
+#games-btn{
+  background:linear-gradient(180deg,#1e5a46 0%,#12372c 62%,#0e2620 100%);
+  border-color:rgba(108,245,194,.68);color:#e9fff6;
+  box-shadow:inset 0 1px 0 rgba(180,255,228,.35),0 4px 14px rgba(12,60,44,.42);
+}
+#fire-btn{
+  background:linear-gradient(180deg,#8d3719 0%,#581f11 62%,#3b140b 100%);
+  border-color:rgba(255,176,94,.72);color:#fff0d9;
+  box-shadow:inset 0 1px 0 rgba(255,216,162,.35),0 4px 14px rgba(120,38,14,.42);
+}
+#sleep-btn{
+  background:linear-gradient(180deg,#3d305c 0%,#241d3c 62%,#19142a 100%);
+  border-color:rgba(192,162,255,.62);color:#f3eaff;
+  box-shadow:inset 0 1px 0 rgba(226,208,255,.30),0 4px 14px rgba(32,20,62,.42);
+}
+#feed{
+  padding:8px 16px;
+  background:linear-gradient(180deg,#ffe6a4 0%,#e3ad56 58%,#b97c2c 100%);
+  color:#2b1b0f;border-color:#fff0be;
+  box-shadow:0 6px 20px rgba(226,162,64,.42),inset 0 1px 0 rgba(255,255,235,.75);
+  text-shadow:0 1px 0 rgba(255,244,210,.55);
+}
+#feed:hover:not(:disabled){
+  background:linear-gradient(180deg,#ffefbe 0%,#f0bc64 58%,#c98834 100%);
+  box-shadow:0 8px 24px rgba(246,184,78,.56),inset 0 1px 0 #fff;
+}
+
+/* Druid Sanctuary Mini-Games Sheet (Modal on desktop, Bottom-Sheet on phone) */
+#games-sheet{
+  position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:20px;
+  background:rgba(7,14,11,.64);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+}
+#games-sheet[hidden],#game-hud[hidden],#rune-bar[hidden],#game-result[hidden]{display:none}
+.sheet-panel{
+  position:relative;width:min(760px,100%);max-height:88dvh;overflow:auto;
+  background:linear-gradient(165deg,rgba(36,27,20,.97) 0%,rgba(14,35,28,.98) 55%,rgba(16,14,12,.99) 100%);
+  border:2px solid rgba(214,167,84,.72);border-radius:24px;
+  padding:22px;
+  box-shadow:0 26px 68px rgba(3,8,6,.76),inset 0 1px 0 rgba(255,234,178,.28),inset 0 0 36px rgba(108,245,194,.08);
+}
+.sheet-handle{display:none;width:44px;height:4px;border-radius:99px;background:rgba(230,190,115,.45);margin:0 auto 10px}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.sheet-head h2{
+  margin:0;font:700 clamp(22px,3vw,30px)/1.15 var(--serif);
+  color:#ffe7aa;text-shadow:0 2px 10px rgba(6,12,9,.9);
+}
+.sheet-sub{margin:0 0 16px;color:#dfd2b4;font-size:13.5px}
+.game-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:12px}
+.game-card{
+  display:flex;flex-direction:column;justify-content:space-between;gap:12px;
+  padding:15px;border-radius:18px;
+  background:linear-gradient(165deg,rgba(24,48,38,.66),rgba(28,22,16,.78));
+  border:1.5px solid rgba(214,167,84,.42);
+  box-shadow:inset 0 1px 0 rgba(255,236,184,.16);
+  transition:border-color .18s ease,transform .18s ease,box-shadow .18s ease;
+}
+.game-card:hover{border-color:var(--crystal);box-shadow:0 8px 24px rgba(6,18,13,.45),0 0 16px rgba(108,245,194,.18);transform:translateY(-2px)}
+.gc-top{display:flex;flex-direction:column;gap:4px}
+.gc-icon{font-size:26px;line-height:1;margin-bottom:2px}
+.gc-title{font:700 16px/1.25 var(--serif);color:#ffefc2;margin:0 0 4px}
+.gc-desc{font-size:12.5px;color:#d6ccb4;margin:0;line-height:1.42}
+.gc-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:8px;border-top:1px solid rgba(214,167,84,.22)}
+.gc-best{font-size:11.5px;color:#7ef5c6;font-weight:700}
+.gc-play{
+  padding:7px 16px;font-size:12.5px;font-weight:800;border-radius:11px;
+  background:linear-gradient(180deg,#ffe4a0,#db9f48);color:#2b1b0f;border-color:#ffefc0;
+}
+
+/* Active Mini-Game HUD */
+#game-hud{
+  position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+  z-index:35;pointer-events:none;width:min(460px,calc(100% - 24px));
+  display:flex;flex-direction:column;align-items:center;gap:6px;
+}
+.gh-bar{
+  pointer-events:auto;width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:9px 14px;border-radius:18px;
+  background:linear-gradient(180deg,rgba(36,27,19,.93),rgba(14,34,27,.95));
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border:1.5px solid rgba(214,167,84,.68);
+  box-shadow:0 12px 32px rgba(4,9,7,.56),inset 0 1px 0 rgba(255,234,178,.24);
+}
+.gh-info{display:flex;flex-direction:column;gap:2px}
+#gh-title{font:700 14.5px/1.1 var(--serif);color:#ffe29b}
+#gh-stat{font-size:13px;font-weight:700;color:#fff7e8}
+.gh-right{display:flex;align-items:center;gap:8px}
+#gh-timer{
+  font-size:14px;font-weight:800;color:#ffe6a2;padding:4px 10px;border-radius:999px;
+  background:rgba(214,167,84,.18);border:1px solid rgba(214,167,84,.48);min-width:54px;text-align:center;
+}
+#gh-exit{padding:6px 12px;font-size:12.5px;border-radius:999px}
+#gh-sub{
+  padding:5px 12px;border-radius:999px;font-size:12px;color:#fff4dc;text-align:center;
+  background:rgba(14,28,22,.84);backdrop-filter:blur(10px);border:1px solid rgba(214,167,84,.36);
+}
+
+/* Druid Runic Crystal Pads for Echo game */
+#rune-bar{
+  position:fixed;bottom:max(20px,calc(env(safe-area-inset-bottom) + 12px));left:50%;transform:translateX(-50%);
+  z-index:35;display:grid;grid-template-columns:repeat(4,1fr);gap:10px;
+  width:min(480px,calc(100% - 24px));pointer-events:none;
+}
+.rune-pad{
+  pointer-events:auto;min-height:48px;padding:10px 12px;border-radius:16px;font-weight:800;font-size:13.5px;
+  background:linear-gradient(180deg,rgba(26,34,30,.92),rgba(14,22,19,.95));
+  border:2px solid var(--rc);color:#fff8ec;
+  box-shadow:0 8px 20px rgba(0,0,0,.42),inset 0 0 16px color-mix(in srgb,var(--rc) 28%,transparent);
+}
+.rune-pad.lit,.rune-pad:active{
+  background:color-mix(in srgb,var(--rc) 45%,rgba(28,36,32,.95));
+  box-shadow:0 0 26px var(--rc),inset 0 0 20px rgba(255,255,255,.42);
+  transform:scale(1.04);
+}
+
+/* Results Card */
+#game-result{
+  position:fixed;inset:0;z-index:45;display:grid;place-items:center;padding:20px;
+  background:rgba(7,14,11,.62);backdrop-filter:blur(6px);
+}
+.res-card{
+  width:min(380px,100%);text-align:center;padding:24px 22px;border-radius:24px;
+  background:linear-gradient(165deg,rgba(36,27,20,.97),rgba(14,35,28,.98));
+  border:2px solid rgba(214,167,84,.72);
+  box-shadow:0 24px 60px rgba(3,8,6,.72),inset 0 1px 0 rgba(255,234,178,.3);
+  display:grid;gap:10px;
+}
+#gr-title{margin:0;font:700 24px/1.2 var(--serif);color:#ffe49e}
+#gr-score{font-size:16px;font-weight:700;color:#fff7e8}
+#gr-reward{font-size:13.5px;color:#7ef5c6;font-weight:700;margin-bottom:6px}
+.res-actions{display:flex;gap:10px;justify-content:center}
+#gr-again{background:linear-gradient(180deg,#ffe4a0,#db9f48);color:#2b1b0f;border-color:#ffefc0;font-weight:800}
+
+/* Loading Screen */
+#loading{
+  position:fixed;inset:0;z-index:60;
+  background:radial-gradient(circle at 50% 42%,#1f3b31 0%,#12231d 64%,#0b1411 100%);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;
+}
 #loading[hidden]{display:none}
-/* Minigame overlays */
-#game-hud{position:absolute;top:max(20px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:8px 14px;border-radius:20px;background:#1e2932e8;border:1px solid #f4ce9866;box-shadow:0 6px 24px #10151d66;z-index:20;pointer-events:auto;max-width:calc(100% - 24px)}
-#game-hud[hidden]{display:none}
-#game-title{font:700 14px Georgia,serif;color:#ffdca3;white-space:nowrap}
-#game-stats{font-size:13px;color:#fff4df;white-space:nowrap}
-#game-exit{padding:6px 12px;font-size:12.5px;border-radius:14px;background:#3a2b2ee8;border-color:#f2b5a877}
-#game-card{position:absolute;left:50%;bottom:max(26px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(420px,calc(100% - 28px));padding:18px 20px;border-radius:20px;background:#1d2831f2;border:1px solid #f4ce9878;box-shadow:0 12px 32px #0f141c99;z-index:25;text-align:center;pointer-events:auto}
-#game-card[hidden]{display:none}
-#game-card-title{font:normal 24px/1.15 Georgia,serif;margin:0 0 8px;color:#ffe2b2}
-#game-card-score{font:700 16px system-ui,sans-serif;color:#ffd166;margin:0 0 8px}
-#game-card-score[hidden]{display:none}
-#game-card-desc{font-size:14px;line-height:1.45;color:#f5ead6;margin:0 0 15px}
-.game-btns{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
-.game-btns button{min-height:42px}
-#game-start,#game-replay{font-weight:700;background:#f4ce98;color:#382e29;border-color:#f9ddb4}
-#game-switch{background:#344754f0;border-color:#ffdca380}
-#game-close{background:#29353bed}
-#game-controls{position:absolute;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:9px;width:min(360px,calc(100% - 28px));z-index:20;pointer-events:none}
-#game-controls[hidden]{display:none}
-#game-meter{width:100%;height:10px;border-radius:99px;background:#1b242cd8;border:1px solid #f4ce9860;overflow:hidden}
-#game-meter[hidden]{display:none}
-#game-meter-fill{width:100%;height:100%;transform-origin:left center;transform:scaleX(.05);background:linear-gradient(90deg,#d89d60,#f4ce98);transition:background .12s ease}
-#game-meter-fill[data-hot="1"]{background:linear-gradient(90deg,#ff9f3c,#ffe066)}
-#game-toss{pointer-events:auto;font-weight:700;font-size:16px;padding:11px 24px;min-height:48px;background:#f4ce98;color:#382e29;border-color:#fff0d1;box-shadow:0 6px 20px #14192366}
-#game-toss[hidden]{display:none}
-#game-control-hint{margin:0;font-size:12.5px;text-align:center;color:#fff3dc;text-shadow:0 1px 5px #101721;background:#1b242c99;padding:5px 11px;border-radius:12px}
-#game-toast{position:absolute;left:50%;bottom:calc(max(22px,env(safe-area-inset-bottom)) + 104px);transform:translateX(-50%);padding:7px 15px;border-radius:16px;font:700 14px system-ui,sans-serif;background:#23313cf0;border:1px solid #ffdca390;color:#ffe6b5;text-shadow:0 1px 4px #101721;z-index:24;pointer-events:none;white-space:nowrap}
-#game-toast[data-tone="good"]{background:#294132f0;border-color:#98e2a599;color:#e7ffdf}
-#game-toast[data-tone="miss"]{background:#45262cf0;border-color:#f29e9499;color:#ffdeda}
-#game-toast[hidden]{display:none}
-@media(max-width:540px){
-  header,footer{padding-left:14px;padding-right:14px}
-  button,summary{font-size:13px;padding:8px 10px}
-  #tools{gap:4px}
-  #hint{max-width:175px}
-  footer{gap:8px;align-items:flex-end}
-  h1{font-size:35px}
-  #mood{font-size:18px}
-  #actions{flex-direction:column;align-items:flex-end;gap:6px}
-  #actions-mini{display:flex;gap:6px}
-  .mini-btn{font-size:12.5px;padding:7px 10px;min-height:36px}
-  #feed{min-height:42px;padding:9px 14px}
-  #game-hud{top:max(78px,calc(env(safe-area-inset-top) + 64px));gap:8px;padding:7px 11px}
-  #game-title{font-size:13px}
-  #game-stats{font-size:12px}
-  #game-card{padding:15px 16px}
-  #game-card-title{font-size:21px}
-  #game-card-desc{font-size:13px}
+.load-orb{
+  width:56px;height:56px;border-radius:50%;
+  background:radial-gradient(circle at 38% 35%,#fff0b8,#f09834 55%,#7c2d12 100%);
+  box-shadow:0 0 38px rgba(255,168,68,.7),0 0 18px rgba(108,245,194,.4);
+  animation:pulse 1.5s ease-in-out infinite;
 }
-@media(min-width:541px){
-  #actions-mini{display:flex;gap:8px}
+@keyframes pulse{0%,100%{transform:scale(.92);opacity:.82}50%{transform:scale(1.08);opacity:1}}
+
+/* Cleanly hide main island chrome while a mini-game is active */
+body.in-game header,body.in-game footer{opacity:0;visibility:hidden;pointer-events:none}
+body.in-game header *,body.in-game footer *{pointer-events:none}
+
+/* =========================================================================
+   VERTICAL PHONE / MOBILE-FIRST DRUID ERGONOMICS (portrait <= 680px)
+   ========================================================================= */
+@media(max-width:680px){
+  header{
+    padding:max(11px,env(safe-area-inset-top)) 12px 12px;
+    gap:6px;
+  }
+  .brand{gap:2px}
+  header a{font-size:11.5px}
+  .crest-gem{width:20px;height:23px}
+  h1{font-size:27px}
+  .vine-underline{width:112px;height:8px}
+  #bond-pill{font-size:11px;padding:3px 9px;gap:6px}
+
+  #tools{gap:5px;max-width:56vw}
+  #tools button,#tools summary{font-size:11.5px;padding:6px 10px}
+  #cam-view{order:3}
+  details>div{padding:14px;min-width:250px}
+  select{font-size:16px}
+
+  /* Native Vertical Mobile Druid Bottom Dock */
+  footer{
+    flex-direction:column;align-items:stretch;gap:12px;
+    padding:12px 10px max(12px,env(safe-area-inset-bottom));
+  }
+  .status-box{max-width:100%;align-items:center;text-align:center;gap:2px}
+  #mood{font-size:19px;line-height:1.15}
+  #hint{font-size:11.5px;opacity:.88}
+
+  .dock-wrap{width:100%}
+  .dock-vines{top:-14px;width:90%;height:20px}
+  #dock{
+    display:grid;grid-template-columns:1fr 1fr .86fr 1.38fr;gap:6px;width:100%;
+    padding:7px 6px;border-radius:20px;
+  }
+  #dock button{
+    min-height:48px;border-radius:13px;padding:6px 4px;font-size:12px;gap:3px;
+  }
+  #feed{font-size:12.5px;padding:6px 6px}
+
+  /* Mobile Bottom-Sheet for Mini-Games Picker */
+  #games-sheet{align-items:end;padding:0}
+  .sheet-panel{
+    width:100%;max-height:84dvh;
+    border-radius:26px 26px 0 0;border-bottom:0;
+    padding:12px 14px max(20px,env(safe-area-inset-bottom));
+  }
+  .sheet-handle{display:block}
+  .sheet-head{margin-bottom:6px}
+  .sheet-head h2{font-size:21px}
+  .sheet-sub{font-size:12.5px;margin-bottom:12px}
+  .game-grid{grid-template-columns:1fr;gap:9px}
+  .game-card{padding:12px 13px;gap:8px;border-radius:16px}
+  .gc-top{flex-direction:row;align-items:flex-start;gap:10px}
+  .gc-icon{font-size:24px;margin:2px 0 0;flex-shrink:0}
+  .gc-title{font-size:15px;margin:0 0 2px}
+  .gc-desc{font-size:12px;line-height:1.35}
+  .gc-foot{padding-top:7px}
+  .gc-play{padding:7px 16px;min-height:36px}
+
+  /* Mobile 2x2 Thumb-Friendly Rune Pads */
+  #rune-bar{
+    grid-template-columns:1fr 1fr;gap:8px;
+    bottom:max(16px,env(safe-area-inset-bottom));
+    width:calc(100% - 24px);
+  }
+  .rune-pad{min-height:54px;font-size:14px;border-radius:16px}
 }
-</style></head><body><canvas aria-label="Трёхмерный остров Кочкаря" tabindex="0"></canvas>
-<header><div><h1>Кочкарь</h1></div><div id="tools"><button id="sound" aria-pressed="false">Включить звук</button><details><summary>Небо</summary><div><label>Время суток<select id="hour"><option value="auto">Суточный цикл</option><option value="5.6">Рассвет</option><option value="10.6">Утро</option><option value="13.8">День</option><option value="18.7">Закат</option><option value="20.5">Сумерки</option><option value="23.4">Лунная ночь</option></select></label><label>Погода<select id="weather"><option value="-1">Меняется сама</option><option value="0">Ясно</option><option value="1">Облачно</option><option value="2">Ветер</option><option value="3">Дождь</option><option value="4">Гроза</option></select></label></div></details></div></header>
-<div id="game-hud" hidden><span id="game-title"></span><span id="game-stats"></span><button id="game-exit" type="button">Выход</button></div>
-<div id="game-toast" hidden aria-live="polite"></div>
-<div id="game-card" hidden role="dialog" aria-live="polite"><h2 id="game-card-title"></h2><p id="game-card-score" hidden></p><p id="game-card-desc"></p><div class="game-btns"><button id="game-start" type="button">Начать</button><button id="game-replay" type="button" hidden>Повторить</button><button id="game-switch" type="button" hidden>Другая игра</button><button id="game-close" type="button">На остров</button></div></div>
-<div id="game-controls" hidden><div id="game-meter"><div id="game-meter-fill"></div></div><button id="game-toss" type="button">Бросить ягоду</button><p id="game-control-hint"></p></div>
-<footer><div><div id="mood" aria-live="polite">Прислушивается</div><p id="hint">Потяни, чтобы осмотреть остров</p></div><div id="actions"><div id="actions-mini"><button id="play-berry" class="mini-btn" type="button">Ягода в пасть</button><button id="play-fire" class="mini-btn" type="button">Огненный тир</button></div><button id="feed" type="button">Дать ягоды</button></div></footer>
-<div id="loading" role="status">Остров появляется из облаков…</div><script type="application/json" id="assets">/*ASSETS*/</script><script>/*BUNDLE*/</script></body></html>
+</style>
+</head>
+<body>
+<canvas aria-label="Трёхмерный остров Кочкаря" tabindex="0"></canvas>
+<div id="vignette" aria-hidden="true"></div>
+
+<header>
+  <div class="brand">
+    <a href="../index.html">‹ К Древу драконов</a>
+    <div class="title-row">
+      <svg class="crest-gem" viewBox="0 0 28 32" aria-hidden="true">
+        <defs>
+          <linearGradient id="cg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#c6ffe8"/>
+            <stop offset="48%" stop-color="#4de8ae"/>
+            <stop offset="100%" stop-color="#136a4e"/>
+          </linearGradient>
+        </defs>
+        <path d="M14 2 L24 12 L19 29 L14 31 L9 29 L4 12 Z" fill="url(#cg)" stroke="#f6d27a" stroke-width="1.8"/>
+        <path d="M14 2 L14 31 M4 12 L24 12 M14 2 L19 12 L14 29 L9 12 Z" fill="none" stroke="rgba(255,250,224,.55)" stroke-width="1"/>
+      </svg>
+      <h1>Кочкарь</h1>
+    </div>
+    <svg class="vine-underline" viewBox="0 0 180 12" aria-hidden="true">
+      <path d="M2 7 Q42 1 88 6 T176 5" fill="none" stroke="#d6a754" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M22 4 C28 0 36 1 38 5 C32 7 25 7 22 4 Z" fill="#46c98e" stroke="#f0cd79" stroke-width=".7"/>
+      <path d="M96 6 C103 2 112 2 116 6 C109 9 101 9 96 6 Z" fill="#46c98e" stroke="#f0cd79" stroke-width=".7"/>
+      <circle cx="88" cy="6" r="2.6" fill="#ffcf6b"/>
+    </svg>
+    <div id="bond-pill" aria-live="polite"><span class="bp-lvl">Ур. 1 · Присматривается</span><span class="bp-sparks">✦ 0</span></div>
+  </div>
+  <div id="tools">
+    <button id="cam-view" type="button" title="Сменить ракурс камеры">Остров</button>
+    <button id="sound" type="button" aria-pressed="false">Включить звук</button>
+    <details>
+      <summary>Небо</summary>
+      <div>
+        <div class="sky-chips" role="group" aria-label="Быстрые пресеты неба">
+          <button class="sky-chip" type="button" data-sky="5.6,0">Рассвет</button>
+          <button class="sky-chip" type="button" data-sky="13.8,0">День</button>
+          <button class="sky-chip" type="button" data-sky="18.7,1">Закат</button>
+          <button class="sky-chip" type="button" data-sky="23.4,0">Ночь</button>
+          <button class="sky-chip" type="button" data-sky="23.4,4">Гроза</button>
+        </div>
+        <label>Время суток
+          <select id="hour">
+            <option value="auto">Суточный цикл</option>
+            <option value="5.6">Рассвет</option>
+            <option value="10.6">Утро</option>
+            <option value="13.8">День</option>
+            <option value="18.7">Закат</option>
+            <option value="20.5">Сумерки</option>
+            <option value="23.4">Лунная ночь</option>
+          </select>
+        </label>
+        <label>Погода
+          <select id="weather">
+            <option value="-1">Меняется сама</option>
+            <option value="0">Ясно</option>
+            <option value="1">Облачно</option>
+            <option value="2">Ветер</option>
+            <option value="3">Дождь</option>
+            <option value="4">Гроза</option>
+          </select>
+        </label>
+      </div>
+    </details>
+  </div>
+</header>
+
+<footer>
+  <div class="status-box">
+    <div id="mood" aria-live="polite">Прислушивается</div>
+    <p id="hint">Потяни, чтобы осмотреть остров</p>
+  </div>
+  <div class="dock-wrap">
+    <!-- WoW Druid Living Vine & Emerald Crystal Crest crowning the action bar -->
+    <svg class="dock-vines" viewBox="0 0 360 24" aria-hidden="true">
+      <defs>
+        <linearGradient id="dvg" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#8b6830"/>
+          <stop offset="50%" stop-color="#f6d27a"/>
+          <stop offset="100%" stop-color="#8b6830"/>
+        </linearGradient>
+        <linearGradient id="dcr" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#d4ffef"/>
+          <stop offset="52%" stop-color="#4de8ae"/>
+          <stop offset="100%" stop-color="#116649"/>
+        </linearGradient>
+      </defs>
+      <!-- Left & right curling vines -->
+      <path d="M168 15 C132 15 112 7 78 13 C52 18 32 10 14 17" fill="none" stroke="url(#dvg)" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M192 15 C228 15 248 7 282 13 C308 18 328 10 346 17" fill="none" stroke="url(#dvg)" stroke-width="2.4" stroke-linecap="round"/>
+      <!-- Leaves along vines -->
+      <path d="M142 12 C134 4 122 5 118 11 C127 14 136 14 142 12 Z" fill="#39b87e" stroke="#f0cd79" stroke-width=".9"/>
+      <path d="M218 12 C226 4 238 5 242 11 C233 14 224 14 218 12 Z" fill="#39b87e" stroke="#f0cd79" stroke-width=".9"/>
+      <path d="M74 13 C66 5 54 6 50 12 C59 15 68 15 74 13 Z" fill="#2d9e6b" stroke="#e4bc68" stroke-width=".8"/>
+      <path d="M286 13 C294 5 306 6 310 12 C301 15 292 15 286 13 Z" fill="#2d9e6b" stroke="#e4bc68" stroke-width=".8"/>
+      <!-- Glowing spores -->
+      <circle cx="98" cy="11" r="2.2" fill="#ffd97a"/>
+      <circle cx="262" cy="11" r="2.2" fill="#ffd97a"/>
+      <!-- Central Druidic Emerald Crystal -->
+      <polygon points="180,1 190,11 180,22 170,11" fill="url(#dcr)" stroke="#ffe5a0" stroke-width="1.6"/>
+      <polyline points="180,1 180,22" stroke="rgba(255,255,235,.65)" stroke-width="1"/>
+    </svg>
+    <div id="dock">
+      <button id="games-btn" type="button">✦ Игры</button>
+      <button id="fire-btn" type="button">🔥 Огонь</button>
+      <button id="sleep-btn" type="button" title="Зарыться в землю и поспать">💤 Сон</button>
+      <button id="feed" type="button">Дать ягоды</button>
+    </div>
+  </div>
+</footer>
+
+<div id="games-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+  <div class="sheet-panel">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2 id="sheet-title">Святилище игр Древа</h2>
+      <button id="close-games" type="button" aria-label="Закрыть">✕</button>
+    </div>
+    <p class="sheet-sub">Играй с Кочкарём на парящем острове — собирай Искры Сердца и укрепляй дружбу.</p>
+    <div class="game-grid">
+      <article class="game-card">
+        <div class="gc-top">
+          <div class="gc-icon">🔥</div>
+          <div>
+            <h3 class="gc-title">Огненные мишени</h3>
+            <p class="gc-desc">В небе парят кристальные фонари. Нажимай на них — Кочкарь собьёт их огненным шаром!</p>
+          </div>
+        </div>
+        <div class="gc-foot">
+          <span class="gc-best" data-best="fire">Новый вызов</span>
+          <button class="gc-play" type="button" data-game="fire">Играть</button>
+        </div>
+      </article>
+      <article class="game-card">
+        <div class="gc-top">
+          <div class="gc-icon">🫐</div>
+          <div>
+            <h3 class="gc-title">Сбор лесных ягод</h3>
+            <p class="gc-desc">Вращай остров, ищи сияющие кусты ягод среди скал и отправляй угощение прямо дракону.</p>
+          </div>
+        </div>
+        <div class="gc-foot">
+          <span class="gc-best" data-best="forage">Новый вызов</span>
+          <button class="gc-play" type="button" data-game="forage">Играть</button>
+        </div>
+      </article>
+      <article class="game-card">
+        <div class="gc-top">
+          <div class="gc-icon">💎</div>
+          <div>
+            <h3 class="gc-title">Эхо Сердца</h3>
+            <p class="gc-desc">Древо поёт древнюю мелодию на четырёх кристаллах-рунах. Запомни порядок и повтори аккорд!</p>
+          </div>
+        </div>
+        <div class="gc-foot">
+          <span class="gc-best" data-best="echo">Новый вызов</span>
+          <button class="gc-play" type="button" data-game="echo">Играть</button>
+        </div>
+      </article>
+    </div>
+  </div>
+</div>
+
+<div id="game-hud" hidden>
+  <div class="gh-bar">
+    <div class="gh-info">
+      <div id="gh-title">Мини-игра</div>
+      <div id="gh-stat">Счёт: 0</div>
+    </div>
+    <div class="gh-right">
+      <div id="gh-timer">35 с</div>
+      <button id="gh-exit" type="button">Выйти</button>
+    </div>
+  </div>
+  <div id="gh-sub"></div>
+</div>
+
+<div id="rune-bar" hidden aria-label="Руны Эха Сердца"></div>
+
+<div id="game-result" hidden role="dialog" aria-modal="true">
+  <div class="res-card">
+    <h3 id="gr-title">Отлично!</h3>
+    <div id="gr-score">Счёт: 0</div>
+    <div id="gr-reward">+10 ✦ Искр</div>
+    <div class="res-actions">
+      <button id="gr-again" type="button">Ещё раз</button>
+      <button id="gr-done" type="button">На остров</button>
+    </div>
+  </div>
+</div>
+
+<div id="loading" role="status">
+  <div class="load-orb" aria-hidden="true"></div>
+  <div>Остров Кочкаря пробуждается среди облаков…</div>
+</div>
+
+<script type="application/json" id="assets">/*ASSETS*/</script>
+<script>/*BUNDLE*/</script>
+</body>
+</html>
