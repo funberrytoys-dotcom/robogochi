@@ -9,6 +9,7 @@ import {islandNavigation} from './navigation.js';
 import {createMiniGames} from './minigames.js';
 import {createDragonMotion} from './dragon-motion.js';
 import {enhanceDragonLook} from './dragon-look.js';
+import {createUpgrades} from './upgrades.js';
 
 const canvas=document.querySelector('canvas'),loading=document.querySelector('#loading');
 const mood=document.querySelector('#mood'),hint=document.querySelector('#hint'),feed=document.querySelector('#feed');
@@ -105,7 +106,8 @@ async function main(){
   const pulseHeart=heartwood(tree,treeModel.scene);
   scene.add(tree);
 
-  const moveMotes=await dressIsland(scene,plateau,plants,treePos,surface,data,[sized(ridge.scene,10,'x',false),sized(fork.scene,10,'x',false)],isMobile);
+  const islandProto=sized(ridge.scene,10,'x',false);
+  const moveMotes=await dressIsland(scene,plateau,plants,treePos,surface,data,[islandProto,sized(fork.scene,10,'x',false)],isMobile);
   const rock=sized(rockModel.scene,1.15,'x',true);
   const obstacles=[{object:tree,radius:.58}];
   for(const [x,z,scale,angle] of [[-2.1,-1.25,1.2,.5],[-2.65,-.6,.62,2.2],[2.36,-.96,.95,1],[2.66,-.64,.45,4],[-1.85,1.25,.41,2],[1.75,1.15,.48,1.9]]){
@@ -321,7 +323,7 @@ async function main(){
   }
 
   let camGoal=null,camPresetIdx=0;
-  const camLabels=['Остров','Портрет','Древо'];
+  const camLabels=['Вид','Портрет','Древо'];
   function setCameraGoal(camPos,targetPos){camGoal={pos:camPos.clone(),target:targetPos.clone()}}
   controls.addEventListener('start',()=>{camGoal=null});
 
@@ -364,6 +366,10 @@ async function main(){
         start('idle',2.4);
       }
     }
+  });
+
+  const upgrades=createUpgrades({
+    scene,plateau,tree,treePos,surface,rockProto:rock,islandProto,pulseHeart,voice,games,tweakStats
   });
 
   function start(state,seconds){
@@ -415,7 +421,11 @@ async function main(){
       case 'sleep':start('wake',1.55);break;
       case 'wake':if(queuedWake||pending){queuedWake=false;start('seek',1)}else start('idle',2);break;
       case 'seek':start('eat',2.35);break;
-      case 'eat':berries.visible=false;games.award(5,8);tweakStats({satiety:24,health:6,mood:12,flame:8});pulseHeart.boost(.55);start('purr',2.6);break;
+      case 'eat':{
+        berries.visible=false;const b=upgrades.bonuses();
+        games.award(5,8);tweakStats({satiety:24*b.feedBonus,health:6*b.feedBonus,mood:12,flame:8});
+        pulseHeart.boost(.55);start('purr',2.6);break;
+      }
       case 'purr':pending=false;feed.disabled=false;feed.textContent='Дать ягоды';start('idle',2);break;
       case 'walk':case 'grumble':case 'angry':case 'fire':start('idle',2+Math.random()*1.4);break;
       default:decide();
@@ -630,13 +640,14 @@ async function main(){
     });
     look.update({jawDeg:animState.jawDeg,phase,fireIntensity,skyState});
 
-    // Live gentle stat ticking
+    // Live gentle stat ticking (boosted by upgraded Nest & Heart Tree!)
+    const upgB=upgrades.bonuses();
     stats.satiety=clamp(stats.satiety-dt*.08,8,100);
-    stats.flame=clamp(stats.flame+dt*.45,10,100);
+    stats.flame=clamp(stats.flame+dt*.45*upgB.flameBonus,10,100);
     if(phase==='sleep'){
-      stats.energy=clamp(stats.energy+dt*4.5,10,100);
-      stats.health=clamp(stats.health+dt*1.8,10,100);
-      stats.mood=clamp(stats.mood+dt*.8,10,100);
+      stats.energy=clamp(stats.energy+dt*4.5*upgB.sleepBonus,10,100);
+      stats.health=clamp(stats.health+dt*1.8*upgB.sleepBonus,10,100);
+      stats.mood=clamp(stats.mood+dt*.8*upgB.sleepBonus,10,100);
     }else if(phase==='fly'||phase==='takeoff'){
       stats.energy=clamp(stats.energy-dt*1.4,10,100);
     }else if(phase==='walk'){
@@ -701,6 +712,7 @@ async function main(){
     }
 
     games.update(dt,clock);
+    upgrades.update(dt,clock);
 
     if(clock>10&&!games.isActive()){
       hint.textContent=phase==='sleep'?'Храпит под мхом · Разбуди ягодами':phase==='recover'?'Он бережёт больное крыло':'Нажми на Древо или открой ✦ Игры';
@@ -728,6 +740,7 @@ async function main(){
     step(s,render=true){manual=true;for(let left=s;left>1e-8;left-=1/30)tick(Math.min(left,1/30));controls.update();if(isMobile)renderer.shadowMap.needsUpdate=true;if(render)renderer.render(scene,camera);return this.status()},
     status(){return {phase,age,pos:pos.toArray(),safe:nav.valid(pos.x,pos.y),clearance,bones:skeleton.visible,groundY,burial:burial.value,camera:camera.position.toArray(),sky:skyState,triangles:renderer.info.render.triangles,treeY:tree.position.y,game:games.type(),jawDeg:rig.getJawDeg(),zzz:zSprites.length,dust:dustClouds.length,stats:{...stats},progress:games.progress()}},
     games,
+    upgrades,
     resume(){manual=false}
   };
 
