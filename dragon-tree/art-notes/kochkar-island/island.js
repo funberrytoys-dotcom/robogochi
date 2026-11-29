@@ -674,8 +674,18 @@ async function main(){
   resize(true);window.addEventListener('resize',()=>resize());
   if(scale<2&&camBtn)camBtn.onclick();   // start close to the little one
 
-  canvas.addEventListener('pointerdown',()=>{voice.start();interactionUntil=performance.now()+2200});
-  canvas.addEventListener('pointermove',()=>{if(isMobile)interactionUntil=performance.now()+1200});
+  const lookRay=new T.Raycaster(),pointerTarget=new T.Vector3();let pointerLookUntil=-1;
+  function updatePointerLook(e){
+    const rect=canvas.getBoundingClientRect();
+    if(!rect.width||!rect.height)return;
+    const nx=((e.clientX-rect.left)/rect.width)*2-1,ny=1-((e.clientY-rect.top)/rect.height)*2;
+    lookRay.setFromCamera(new T.Vector2(nx,ny),camera);
+    const dist=camera.position.distanceTo(carrier.position);
+    lookRay.ray.at(Math.max(2.5,dist*.88),pointerTarget);
+    pointerLookUntil=clock+3.8;
+  }
+  canvas.addEventListener('pointerdown',e=>{voice.start();interactionUntil=performance.now()+2200;updatePointerLook(e)});
+  canvas.addEventListener('pointermove',e=>{if(isMobile)interactionUntil=performance.now()+1200;if(e.buttons>0||e.pointerType==='mouse')updatePointerLook(e)});
   canvas.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();feed.click()}});
   const petRay=new T.Raycaster();let tap=null,treeChime=0;
   canvas.addEventListener('pointerdown',e=>{tap=e.isPrimary?{x:e.clientX,y:e.clientY}:null});
@@ -810,14 +820,32 @@ async function main(){
 
     const stepDist=pos.distanceTo(prevPos);
     const turnRate=dt>1e-4?Math.atan2(Math.sin(facing-prevFacing),Math.cos(facing-prevFacing))/dt:0;
+    // Live player finger / camera Look-At vector in the dragon's head frame!
+    const headBaseY=groundY+1.05*(scale/3.55);
+    const usePointer=clock<pointerLookUntil;
+    const lx=(usePointer?pointerTarget.x:camera.position.x)-pos.x;
+    const lz=(usePointer?pointerTarget.z:camera.position.z)-pos.y;
+    const ly=(usePointer?pointerTarget.y:camera.position.y)-headBaseY;
+    const worldAngle=Math.atan2(lx,lz);
+    const relYaw=Math.atan2(Math.sin(worldAngle-facing),Math.cos(worldAngle-facing));
+    const inFront=Math.abs(relYaw)<1.35;
+    const lookYaw=inFront?relYaw:0;
+    const lookPitch=inFront?clamp(Math.atan2(ly,Math.max(1.2,Math.hypot(lx,lz))),-.32,.38):0;
+    const lookWeight=inFront?(usePointer?.92:.52):0;
+
     const animState=rig.update(dt,{
       phase,age,limit,u,stepDist,turnRate,height,wingSlip,
       voiceSignal:voice.jawSignal(),
-      aimYaw,aimPitch,fireIntensity,bank,
+      aimYaw,aimPitch,lookYaw,lookPitch,lookWeight,fireIntensity,bank,
       onFootstep:(pawId,isFront,wp)=>{
         if(scale<2)return;   // only the big dragon thuds and raises dust
         voice.play('step');
         puff(.28,wp.x,groundY+.03,wp.z);
+      },
+      onShakeDust:()=>{
+        if(scale<2)return;
+        voice.play('dig');
+        puff(.62,carrier.position.x,groundY+.45,carrier.position.z);
       }
     });
     look.update({jawDeg:animState.jawDeg,phase,fireIntensity,skyState});
