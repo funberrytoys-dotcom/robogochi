@@ -469,7 +469,7 @@ export function createUpgrades(ctx){
   function appendCards(container,onAfterBuy){
     const sparks=games.progress().sparks;
     for(const def of UPGRADE_DEFS){
-      if(def.id==='island')continue;
+      if(def.id==='island'||def.id==='tree')continue;
       const lv=levels[def.id];
       const next=lv<3?def.levels[lv]:null;
       const canBuy=Boolean(next&&sparks>=next.cost);

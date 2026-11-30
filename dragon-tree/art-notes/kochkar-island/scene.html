@@ -247,7 +247,7 @@ select{width:100%;padding:8px 11px;border-radius:11px;background:rgba(13,24,19,.
   position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:20px;
   background:rgba(7,14,11,.66);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
 }
-#games-sheet[hidden],#stats-sheet[hidden],#upgrade-sheet[hidden],#game-hud[hidden],#rune-bar[hidden],#game-result[hidden]{display:none}
+#games-sheet[hidden],#stats-sheet[hidden],#upgrade-sheet[hidden],#game-hud[hidden],#rune-bar[hidden],#game-action-bar[hidden],#game-result[hidden]{display:none}
 .upg-panel{width:min(680px,100%)}
 .upg-meta{
   display:flex;justify-content:space-between;align-items:center;gap:10px;
@@ -360,6 +360,28 @@ select{width:100%;padding:8px 11px;border-radius:11px;background:rgba(13,24,19,.
 .gc-play{
   padding:7px 16px;font-size:12.5px;font-weight:800;border-radius:11px;
   background:linear-gradient(180deg,#ffe4a0,#db9f48);color:#2b1b0f;border-color:#ffefc0;
+}
+.gc-play.locked{
+  background:linear-gradient(180deg,#2a5444,#163228);color:#ffe4a0;border-color:rgba(214,167,84,.65);
+}
+.gc-play:disabled{opacity:.48;cursor:not-allowed}
+#game-action-bar{
+  position:fixed;bottom:max(22px,calc(env(safe-area-inset-bottom) + 14px));left:50%;transform:translateX(-50%);
+  z-index:36;pointer-events:auto;
+}
+#game-action-btn{
+  min-width:240px;min-height:54px;padding:12px 24px;border-radius:999px;
+  font-size:15.5px;font-weight:800;letter-spacing:.2px;
+  background:linear-gradient(180deg,rgba(26,56,46,.94),rgba(14,32,26,.96));
+  border:2px solid rgba(214,167,84,.72);color:#fff6dc;
+  box-shadow:0 12px 32px rgba(4,9,7,.65);
+  transition:transform .16s ease,box-shadow .16s ease;
+}
+#game-action-btn.bite-now{
+  background:linear-gradient(180deg,#ffefaa 0%,#f0a83c 60%,#c66a18 100%);
+  color:#261408;border-color:#fff6d0;
+  box-shadow:0 0 32px rgba(255,204,90,.75),0 10px 28px rgba(0,0,0,.55);
+  animation:pulse 0.8s ease-in-out infinite;
 }
 
 /* Active Mini-Game HUD */
@@ -653,9 +675,12 @@ body.film-clean>*:not(canvas):not(#vignette){visibility:hidden!important}
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
       <h2 id="sheet-title">Святилище игр Древа</h2>
-      <button id="close-games" type="button" aria-label="Закрыть">✕</button>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span id="games-sparks" style="color:#ffd878;font-weight:800;font-size:14px">✦ 0</span>
+        <button id="close-games" type="button" aria-label="Закрыть">✕</button>
+      </div>
     </div>
-    <p class="sheet-sub">Играй с Кочкарём на парящем острове — собирай Искры Сердца и укрепляй дружбу.</p>
+    <p class="sheet-sub">Играй с драконом на парящем острове — собирай Искры Сердца, открывай новые игры и укрепляй дружбу!</p>
     <div class="game-grid">
       <article class="game-card">
         <div class="gc-top">
@@ -694,6 +719,45 @@ body.film-clean>*:not(canvas):not(#vignette){visibility:hidden!important}
         <div class="gc-foot">
           <span class="gc-best" data-best="echo">Новый вызов</span>
           <button class="gc-play" type="button" data-game="echo">Играть</button>
+        </div>
+      </article>
+      <article class="game-card">
+        <div class="gc-top">
+          <div class="gc-icon">🎈</div>
+          <div>
+            <h3 class="gc-title">Облачные светлячки</h3>
+            <p class="gc-desc">Вокруг Древа всплывают сияющие пузыри-светлячки. Лопай их в ритме — золотые дают ×3! (4+)</p>
+          </div>
+        </div>
+        <div class="gc-foot">
+          <span class="gc-best" data-best="fireflies">Закрыто · ✦ 20</span>
+          <button class="gc-play locked" type="button" data-game="fireflies">Открыть · ✦ 20</button>
+        </div>
+      </article>
+      <article class="game-card">
+        <div class="gc-top">
+          <div class="gc-icon">🎣</div>
+          <div>
+            <h3 class="gc-title">Небесная рыбалка</h3>
+            <p class="gc-desc">Закинь удочку с Небесного пирса в облака! Поймай момент поклёвки и вытяни Облачного карпа!</p>
+          </div>
+        </div>
+        <div class="gc-foot">
+          <span class="gc-best" data-best="fishing">Закрыто · ✦ 30</span>
+          <button class="gc-play locked" type="button" data-game="fishing">Открыть · ✦ 30</button>
+        </div>
+      </article>
+      <article class="game-card">
+        <div class="gc-top">
+          <div class="gc-icon">🪁</div>
+          <div>
+            <h3 class="gc-title">Кольца Ветра</h3>
+            <p class="gc-desc">Пролетай сквозь сияющие небесные кольца на время! С трюком «Бочка» очки умножаются на ×1.5!</p>
+          </div>
+        </div>
+        <div class="gc-foot">
+          <span class="gc-best" data-best="rings">Закрыто · ✦ 35</span>
+          <button class="gc-play locked" type="button" data-game="rings">Открыть · ✦ 35</button>
         </div>
       </article>
     </div>
@@ -756,7 +820,8 @@ body.film-clean>*:not(canvas):not(#vignette){visibility:hidden!important}
     <div id="upg-tabs" role="tablist">
       <button type="button" data-tab="plots" class="active">🏝️ Участки</button>
       <button type="button" data-tab="decor">🏮 Украшения</button>
-      <button type="button" data-tab="garlands">✨ Гирлянды и Древо</button>
+      <button type="button" data-tab="garlands">🌳 Древо и Гирлянды</button>
+      <button type="button" data-tab="tricks">🎭 Трюки</button>
     </div>
     <div id="upg-list"></div>
   </div>
@@ -782,6 +847,9 @@ body.film-clean>*:not(canvas):not(#vignette){visibility:hidden!important}
 </div>
 
 <div id="rune-bar" hidden aria-label="Руны Эха Сердца"></div>
+<div id="game-action-bar" hidden>
+  <button id="game-action-btn" type="button">🎣 Тяни!</button>
+</div>
 
 <div id="game-result" hidden role="dialog" aria-modal="true">
   <div class="res-card">

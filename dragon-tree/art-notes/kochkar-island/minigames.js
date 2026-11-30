@@ -24,19 +24,36 @@ function makeGlowTex(inner,mid,outer){
   return new T.CanvasTexture(c);
 }
 
+const GAME_COSTS={fire:0,forage:0,echo:0,fireflies:20,fishing:30,rings:35};
+
 function loadProgress(){
   try{
     const raw=JSON.parse(localStorage.getItem(STORE_KEY)||'{}');
     return {
       sparks:Number(raw.sparks)||0,
       bond:Number(raw.bond)||0,
+      unlocked:{
+        fire:true,forage:true,echo:true,
+        fireflies:Boolean(raw.unlocked?.fireflies),
+        fishing:Boolean(raw.unlocked?.fishing),
+        rings:Boolean(raw.unlocked?.rings)
+      },
       best:{
         fire:Number(raw.best?.fire)||0,
         forage:Number(raw.best?.forage)||0,
-        echo:Number(raw.best?.echo)||0
+        echo:Number(raw.best?.echo)||0,
+        fireflies:Number(raw.best?.fireflies)||0,
+        fishing:Number(raw.best?.fishing)||0,
+        rings:Number(raw.best?.rings)||0
       }
     };
-  }catch{return {sparks:0,bond:0,best:{fire:0,forage:0,echo:0}}}
+  }catch{
+    return {
+      sparks:0,bond:0,
+      unlocked:{fire:true,forage:true,echo:true,fireflies:false,fishing:false,rings:false},
+      best:{fire:0,forage:0,echo:0,fireflies:0,fishing:0,rings:0}
+    };
+  }
 }
 
 function saveProgress(p){
@@ -44,7 +61,8 @@ function saveProgress(p){
 }
 
 export function createMiniGames(ctx){
-  const {scene,camera,canvas,surface,carrier,pulseHeart,voice,getMuzzlePos,onAimAndFire,onEatBerry,onCelebrate,onStateChange,data}=ctx;
+  const {scene,camera,canvas,surface,carrier,pulseHeart,voice,getMuzzlePos,onAimAndFire,onEatBerry,onCelebrate,onStateChange,onFlyToRing,data}=ctx;
+  let bonusProvider=null;
   const progress=loadProgress();
   const root=new T.Group();root.name='MiniGamesRoot';scene.add(root);
   const fxRoot=new T.Group();fxRoot.name='IslandFXRoot';scene.add(fxRoot);
@@ -247,6 +265,8 @@ export function createMiniGames(ctx){
     hudSub:document.querySelector('#gh-sub'),
     hudExit:document.querySelector('#gh-exit'),
     runeBar:document.querySelector('#rune-bar'),
+    actionBar:document.querySelector('#game-action-bar'),
+    actionBtn:document.querySelector('#game-action-btn'),
     resultCard:document.querySelector('#game-result'),
     resTitle:document.querySelector('#gr-title'),
     resScore:document.querySelector('#gr-score'),
@@ -259,11 +279,42 @@ export function createMiniGames(ctx){
     if(els.bondPill){
       els.bondPill.innerHTML=`<span class="bp-lvl">Ур. ${bondLevel()} · ${bondTitle()}</span><span class="bp-sparks" title="Искры Сердца">✦ ${progress.sparks}</span><span class="bp-more">▾</span>`;
     }
+    const sheetSparks=document.querySelector('#games-sparks');
+    if(sheetSparks)sheetSparks.textContent=`✦ ${progress.sparks}`;
     document.querySelectorAll('[data-best]').forEach(el=>{
       const k=el.getAttribute('data-best');
+      const cost=GAME_COSTS[k]||0;
+      const unlocked=Boolean(progress.unlocked?.[k]);
       const v=progress.best[k]||0;
-      el.textContent=v?`Рекорд: ${v}`:'Новый вызов';
+      el.textContent=!unlocked?`Закрыто · ✦ ${cost}`:(v?`Рекорд: ${v}`:'Новый вызов');
     });
+    document.querySelectorAll('[data-game]').forEach(btn=>{
+      const k=btn.getAttribute('data-game');
+      const cost=GAME_COSTS[k]||0;
+      const unlocked=Boolean(progress.unlocked?.[k]);
+      if(unlocked){
+        btn.disabled=false;
+        btn.textContent='Играть';
+        btn.classList.remove('locked');
+      }else{
+        btn.disabled=progress.sparks<cost;
+        btn.textContent=`Открыть · ✦ ${cost}`;
+        btn.classList.add('locked');
+      }
+    });
+  }
+
+  function unlockGame(type){
+    const cost=GAME_COSTS[type]||0;
+    if(progress.unlocked[type])return true;
+    if(progress.sparks<cost)return false;
+    progress.sparks-=cost;
+    progress.unlocked[type]=true;
+    saveProgress(progress);
+    renderProgressUI();
+    voice.play('win');
+    pulseHeart.boost(1.2);
+    return true;
   }
 
   function award(sparksEarned=0,bondEarned=0,silent=false){
@@ -300,6 +351,7 @@ export function createMiniGames(ctx){
   function hideAllGameUI(){
     if(els.hud)els.hud.hidden=true;
     if(els.runeBar)els.runeBar.hidden=true;
+    if(els.actionBar)els.actionBar.hidden=true;
     if(els.resultCard)els.resultCard.hidden=true;
   }
 
@@ -313,10 +365,12 @@ export function createMiniGames(ctx){
   }
 
   function finishGame(type,score,headline,sparksEarned,bondEarned,isWin=true){
+    const mult=bonusProvider?.rewardMultiplier?.()||1;
+    const finalSparks=Math.max(4,Math.round(sparksEarned*mult));
     const prevBest=progress.best[type]||0;
     const isRecord=score>prevBest;
     if(isRecord)progress.best[type]=score;
-    award(sparksEarned,bondEarned);
+    award(finalSparks,bondEarned);
     if(isWin){
       voice.play('win');
       pulseHeart.boost(1.45);
@@ -329,10 +383,11 @@ export function createMiniGames(ctx){
     clearGameObjects();
     if(els.hud)els.hud.hidden=true;
     if(els.runeBar)els.runeBar.hidden=true;
+    if(els.actionBar)els.actionBar.hidden=true;
     if(els.resultCard){
       els.resTitle.textContent=headline;
       els.resScore.textContent=`Счёт: ${score}`+(isRecord?' · Новый рекорд!':'');
-      els.resReward.textContent=`+${sparksEarned} ✦ Искр · +${bondEarned} Дружбы`;
+      els.resReward.textContent=`+${finalSparks} ✦ Искр`+(mult>1.02?` (×${mult.toFixed(2)} Древо)`:'')+` · +${bondEarned} Дружбы`;
       els.resAgain.onclick=()=>startGame(type);
       els.resultCard.hidden=false;
     }
@@ -660,20 +715,315 @@ export function createMiniGames(ctx){
   }
 
   // =========================================================================
+  // GAME 4: CLOUD FIREFLIES («Облачные светлячки» — Relaxing Pop, 4+)
+  // =========================================================================
+  const BUBBLE_COLS=[0x72f5c6,0xffd670,0xff8ec4,0x82d8ff,0xd49eff];
+  function spawnFirefly(g){
+    const portrait=innerWidth<innerHeight;
+    const golden=Math.random()<.22;
+    const col=golden?0xffe066:BUBBLE_COLS[Math.floor(Math.random()*BUBBLE_COLS.length)];
+    const grp=new T.Group();
+    const r=golden?.30:.36;
+    const shell=new T.Mesh(
+      new T.SphereGeometry(r,16,12),
+      new T.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:golden?1.1:.65,roughness:.12,metalness:.1,transparent:true,opacity:.78})
+    );
+    const core=new T.Mesh(new T.OctahedronGeometry(r*.38,0),new T.MeshBasicMaterial({color:0xffffff}));
+    const halo=new T.Sprite(new T.SpriteMaterial({map:softTex,color:col,transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.85}));
+    halo.scale.setScalar(r*3.6);
+    const hit=new T.Mesh(new T.SphereGeometry(portrait?.72:.60,10,8),new T.MeshBasicMaterial({visible:false}));
+    grp.add(shell,core,halo,hit);
+    const ang=Math.random()*Math.PI*2;
+    const rad=(portrait?1.4:1.8)+Math.random()*(portrait?1.6:2.2);
+    const startY=.35+Math.random()*.8;
+    grp.position.set(Math.cos(ang)*rad,startY,Math.sin(ang)*rad);
+    root.add(grp);
+
+    const item={
+      grp,shell,core,halo,hit,golden,col,
+      baseX:grp.position.x,baseZ:grp.position.z,y:startY,
+      rise:golden?.58:.34+Math.random()*.18,
+      phase:Math.random()*6.28,alive:true,born:0
+    };
+    hit.userData.onHit=()=>{
+      if(!active||active.type!=='fireflies'||active.ended||!item.alive)return;
+      item.alive=false;
+      const wp=item.grp.getWorldPosition(new T.Vector3());
+      root.remove(item.grp);
+      const hi=hitTargets.indexOf(hit);if(hi>=0)hitTargets.splice(hi,1);
+      const gi=g.bubbles.indexOf(item);if(gi>=0)g.bubbles.splice(gi,1);
+      g.popped++;
+      const pts=item.golden?30:10;
+      g.score+=pts;
+      voice.play('chime',g.popped%6);
+      pulseHeart.boost(item.golden?.55:.22);
+      burst(wp,item.col,item.golden?24:14,2.4,item.golden?1.1:0.9);
+      shockwave(wp,item.col,item.golden?6.2:4.5,false);
+      spawnFirefly(g);
+      updateFirefliesHUD(g);
+    };
+    hitTargets.push(hit);
+    g.bubbles.push(item);
+  }
+  function updateFirefliesHUD(g){
+    els.hudStat.textContent=`Светлячки: ${g.popped} · Счёт: ${g.score}`;
+    els.hudTimer.textContent=`${Math.ceil(Math.max(0,g.time))} с`;
+    els.hudSub.textContent='Лопай разноцветные пузыри-светлячки · Золотые дают ×3!';
+  }
+  function startFirefliesGame(){
+    const g={type:'fireflies',time:32,score:0,popped:0,bubbles:[]};
+    active=g;
+    for(let i=0;i<7;i++)spawnFirefly(g);
+    els.hudTitle.textContent='Облачные светлячки';
+    updateFirefliesHUD(g);
+    els.hud.hidden=false;
+    els.runeBar.hidden=true;
+    els.actionBar.hidden=true;
+    onStateChange?.('fireflies');
+  }
+
+  // =========================================================================
+  // GAME 5: SKY PIER FISHING («Небесная рыбалка» — Timing & Cloud Koi!)
+  // =========================================================================
+  const FISH_TYPES=[
+    {name:'Облачный карп',col:0x66e8ff,em:0x2299cc,pts:25,sparks:5,scale:.95},
+    {name:'Янтарный скат',col:0xffb84d,em:0xcc6a14,pts:40,sparks:7,scale:1.12},
+    {name:'Лунный лосось',col:0xd48cff,em:0x7e34cc,pts:55,sparks:9,scale:1.18},
+    {name:'Золотой небесный дракончик-карп!',col:0xffe466,em:0xffa818,pts:85,sparks:13,scale:1.30}
+  ];
+  function makeSkyFishMesh(def){
+    const g=new T.Group();
+    const mat=new T.MeshStandardMaterial({color:def.col,emissive:def.em,emissiveIntensity:.75,roughness:.25,metalness:.2});
+    const body=new T.Mesh(new T.SphereGeometry(.22,12,10),mat);
+    body.scale.set(.58,.72,1.65);
+    const tail=new T.Mesh(new T.ConeGeometry(.20,.32,4),mat);
+    tail.rotation.x=-Math.PI/2;tail.position.z=-.40;tail.scale.set(.35,1,1);
+    const finL=new T.Mesh(new T.ConeGeometry(.12,.22,4),mat);
+    finL.rotation.z=1.2;finL.position.set(.16,-.02,.04);
+    const finR=finL.clone();finR.rotation.z=-1.2;finR.position.x=-.16;
+    const glow=new T.Sprite(new T.SpriteMaterial({map:goldTex,color:def.col,transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.78}));
+    glow.scale.setScalar(.95);
+    g.add(body,tail,finL,finR,glow);
+    g.scale.setScalar(def.scale);
+    return g;
+  }
+  function startFishingGame(){
+    const baseY=surface(0,0);
+    const rodAnchor=new T.Vector3(3.38,baseY+.32,2.92);
+    const bobBase=new T.Vector3(5.25,baseY-.58,4.45);
+    const g={
+      type:'fishing',castsLeft:5,caught:0,score:0,earnedSparks:0,
+      state:'waiting', // waiting | bite | reeling
+      waitTimer:1.4+Math.random()*1.8,biteTimer:0,biteWindow:1.45,
+      rodAnchor,bobBase,bobY:bobBase.y,curFishDef:FISH_TYPES[0],
+      swimmers:[],lineGeo:null,bobber:null,ringMesh:null
+    };
+    active=g;
+
+    // 3D Wooden Fishing Rod perched cleanly on the front bollard of the Sky Pier!
+    const rodGroup=new T.Group();
+    rodGroup.position.copy(rodAnchor);
+    const rodMat=new T.MeshStandardMaterial({color:0x6b4728,roughness:.85});
+    const rod=new T.Mesh(new T.CylinderGeometry(.022,.052,2.5,7),rodMat);
+    rod.position.set(.68,.78,.56);
+    rod.rotation.set(.52,0,-.68);
+    rodGroup.add(rod);
+    const tipWorld=rodAnchor.clone().add(new T.Vector3(1.52,1.56,1.22));
+    g.tipWorld=tipWorld;
+
+    // Fishing line from rod tip to bobber
+    const lineGeo=new T.BufferGeometry().setFromPoints([tipWorld,bobBase]);
+    const line=new T.Line(lineGeo,new T.LineBasicMaterial({color:0xfff2cc,transparent:true,opacity:.85}));
+    g.lineGeo=lineGeo;
+
+    // Glowing Red-Gold Bobber floating in the clouds!
+    const bobber=new T.Group();
+    bobber.position.copy(bobBase);
+    const topBall=new T.Mesh(new T.SphereGeometry(.14,12,10),new T.MeshStandardMaterial({color:0xff4455,emissive:0xcc1a2a,emissiveIntensity:.65}));
+    const botBall=new T.Mesh(new T.SphereGeometry(.12,12,10),new T.MeshStandardMaterial({color:0xfff2d0,emissive:0xffcc66,emissiveIntensity:.5}));
+    botBall.position.y=-.08;
+    const bHalo=new T.Sprite(new T.SpriteMaterial({map:goldTex,color:0x78e8ff,transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.75}));
+    bHalo.scale.setScalar(.95);
+    bobber.add(topBall,botBall,bHalo);
+    g.bobber=bobber;g.bHalo=bHalo;
+
+    // Rippling cloud ring around bobber
+    const ripple=new T.Mesh(
+      new T.RingGeometry(.38,.48,28),
+      new T.MeshBasicMaterial({color:0x9cecff,transparent:true,opacity:.65,side:T.DoubleSide,blending:T.AdditiveBlending,depthWrite:false})
+    );
+    ripple.rotation.x=-Math.PI/2;
+    ripple.position.set(bobBase.x,bobBase.y-.04,bobBase.z);
+    g.ringMesh=ripple;
+
+    // 4 swimming 3D Cloud Koi circling below the bobber!
+    for(let i=0;i<4;i++){
+      const def=FISH_TYPES[i%FISH_TYPES.length];
+      const fm=makeSkyFishMesh(def);
+      root.add(fm);
+      g.swimmers.push({mesh:fm,angle:i*1.57,rad:.95+i*.22,speed:.75+i*.15,yOff:-.35-(i%2)*.18});
+    }
+    root.add(rodGroup,line,bobber,ripple);
+
+    // Big pull button + canvas tap anywhere!
+    if(els.actionBtn&&els.actionBar){
+      els.actionBtn.textContent='🎣 Ждём поклёвку…';
+      els.actionBtn.classList.remove('bite-now');
+      els.actionBtn.onclick=()=>triggerFishPull(g);
+      els.actionBar.hidden=false;
+    }
+    els.hudTitle.textContent='Небесная рыбалка';
+    updateFishingHUD(g,'Смотри на поплавок в облаках — нажми «ТЯНИ!», когда клюнет!');
+    els.hud.hidden=false;
+    els.runeBar.hidden=true;
+    onStateChange?.('fishing');
+  }
+  function updateFishingHUD(g,sub){
+    els.hudStat.textContent=`Улов: ${g.caught} · Счёт: ${g.score}`;
+    els.hudTimer.textContent=`Забросов: ${g.castsLeft}`;
+    if(sub)els.hudSub.textContent=sub;
+  }
+  function triggerFishPull(g){
+    if(!active||active.type!=='fishing'||active.ended||g.state==='reeling')return;
+    if(g.state==='bite'){
+      const def=g.curFishDef;
+      g.state='reeling';
+      g.caught++;g.castsLeft--;
+      g.score+=def.pts;g.earnedSparks+=def.sparks;
+      voice.play('win');
+      burst(g.bobber.position,def.col,26,3.0,1.15);
+      shockwave(g.bobber.position,def.col,6.0,true);
+      // Launch gleaming 3D caught fish in a grand golden arc straight to the dragon!
+      const fishObj=makeSkyFishMesh(def);
+      fishObj.position.copy(g.bobber.position);
+      fxRoot.add(fishObj);
+      const targetPos=carrier.position.clone().add(new T.Vector3(0,1.0,0));
+      projectiles.push({
+        kind:'fish',mesh:fishObj,from:g.bobber.position.clone(),to:targetPos,
+        t:0,dur:.78,arc:2.1,trail:0,
+        onHit(){
+          burst(targetPos,def.col,20,2.4,1.05);
+          pulseHeart.boost(.55);
+          onEatBerry?.(g.bobber.position);
+          if(!active||active.type!=='fishing'||active.ended)return;
+          if(g.castsLeft<=0){
+            finishGame('fishing',g.score,`Улов с небесного пирса: ${g.caught} рыб!`,Math.max(12,g.earnedSparks+6),16+g.caught*5,true);
+          }else{
+            g.state='waiting';
+            g.waitTimer=1.2+Math.random()*1.8;
+            if(els.actionBtn){els.actionBtn.textContent='🎣 Ждём поклёвку…';els.actionBtn.classList.remove('bite-now');}
+            updateFishingHUD(g,'Забросили снова! Жди всплеска поплавка…');
+          }
+        }
+      });
+      if(els.actionBtn){els.actionBtn.textContent=`✨ Пойман: ${def.name}!`;els.actionBtn.classList.remove('bite-now');}
+      updateFishingHUD(g,`Пойман ${def.name} (+${def.pts} очк.)!`);
+    }else{
+      // Pulled too early
+      voice.play('fail');
+      burst(g.bobber.position,0x99d8ff,10,1.8,.75);
+      g.waitTimer=1.1+Math.random()*1.4;
+      updateFishingHUD(g,'Рано дёрнул! Дождись, пока поплавок уйдёт в облака и загорится «ТЯНИ!»');
+    }
+  }
+
+  // =========================================================================
+  // GAME 6: SKY RINGS («Кольца Ветра» — 3D Aerial Ring Flight Arcade, 7+)
+  // =========================================================================
+  function spawnSkyRing(g){
+    const ang=(g.lastAngle??0)+.95+Math.random()*.75;
+    g.lastAngle=ang;
+    const rad=3.2+Math.random()*1.4;
+    const y=2.1+Math.random()*2.0;
+    const golden=g.ringCount>0&&g.ringCount%3===2;
+    const col=golden?0xffd858:0x5ef5be;
+    const grp=new T.Group();
+    grp.position.set(Math.cos(ang)*rad,y,Math.sin(ang)*rad);
+    grp.lookAt(0,y,0);
+    grp.rotateY(Math.PI/2);
+
+    const torus=new T.Mesh(
+      new T.TorusGeometry(.92,.075,12,32),
+      new T.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:1.15,roughness:.18,metalness:.35})
+    );
+    const inner=new T.Mesh(
+      new T.RingGeometry(.1,.86,28),
+      new T.MeshBasicMaterial({color:col,transparent:true,opacity:.18,side:T.DoubleSide,blending:T.AdditiveBlending,depthWrite:false})
+    );
+    const hit=new T.Mesh(new T.SphereGeometry(1.18,10,8),new T.MeshBasicMaterial({visible:false}));
+    grp.add(torus,inner,hit);
+    root.add(grp);
+
+    const item={grp,torus,inner,hit,golden,col,alive:true,born:0};
+    hit.userData.onHit=()=>flyThroughRing(g,item,false);
+    hitTargets.push(hit);
+    g.activeRing=item;
+  }
+  function flyThroughRing(g,item,withRoll=false){
+    if(!active||active.type!=='rings'||active.ended||!item||!item.alive)return;
+    item.alive=false;
+    const wp=item.grp.getWorldPosition(new T.Vector3());
+    root.remove(item.grp);
+    const hi=hitTargets.indexOf(item.hit);if(hi>=0)hitTargets.splice(hi,1);
+    g.ringCount++;
+    g.combo=Math.min(5,g.combo+1);
+    const rollMul=withRoll?1.5:1.0;
+    const pts=Math.round((item.golden?35:20)*g.combo*rollMul);
+    g.score+=pts;
+    voice.play('hit',g.combo);
+    pulseHeart.boost(item.golden?.65:.35);
+    burst(wp,item.col,withRoll?32:20,3.2,withRoll?1.25:1.0);
+    shockwave(wp,item.col,withRoll?8.5:6.2,false);
+    onFlyToRing?.(wp,withRoll);
+    spawnSkyRing(g);
+    updateRingsHUD(g);
+  }
+  function updateRingsHUD(g){
+    els.hudStat.textContent=`Кольца: ${g.ringCount} · Счёт: ${g.score}`+(g.combo>1?` · ×${g.combo}`:'');
+    els.hudTimer.textContent=`${Math.ceil(Math.max(0,g.time))} с`;
+    els.hudSub.textContent=g.hasRoll?'Жми на сияющее кольцо или кнопку «🌀 Бочка» для ×1.5 очков!':'Нажимай на сияющие Кольца Ветра в небе — дракон пролетит сквозь них!';
+  }
+  function startRingsGame(){
+    const hasRoll=Boolean(bonusProvider?.hasTrick?.('roll'));
+    const g={type:'rings',time:35,score:0,ringCount:0,combo:0,lastAngle:.3,activeRing:null,hasRoll};
+    active=g;
+    spawnSkyRing(g);
+    if(els.actionBtn&&els.actionBar){
+      els.actionBtn.textContent=hasRoll?'🌀 Пролететь с Бочкой (×1.5!)':'🪁 Лететь сквозь кольцо!';
+      els.actionBtn.classList.add('bite-now');
+      els.actionBtn.onclick=()=>flyThroughRing(g,g.activeRing,hasRoll);
+      els.actionBar.hidden=false;
+    }
+    els.hudTitle.textContent='Кольца Ветра';
+    updateRingsHUD(g);
+    els.hud.hidden=false;
+    els.runeBar.hidden=true;
+    onStateChange?.('rings');
+  }
+
+  // =========================================================================
   // START / INTERACTION / TICK
   // =========================================================================
   function startGame(type){
     voice.start();
+    if(!progress.unlocked[type]){
+      if(!unlockGame(type))return;
+    }
     stopGame(false);
     if(els.sheet)els.sheet.hidden=true;
     if(type==='fire')startFireGame();
     else if(type==='forage')startForageGame();
     else if(type==='echo')startEchoGame();
+    else if(type==='fireflies')startFirefliesGame();
+    else if(type==='fishing')startFishingGame();
+    else if(type==='rings')startRingsGame();
   }
 
   // Pointer click hit-test for 3D mini-game objects
   function handleTap(clientX,clientY){
-    if(!active||active.ended||!hitTargets.length)return false;
+    if(!active||active.ended)return false;
+    if(active.type==='fishing'){triggerFishPull(active);return true;}
+    if(!hitTargets.length)return false;
     const rect=canvas.getBoundingClientRect();
     const nx=((clientX-rect.left)/rect.width)*2-1;
     const ny=1-((clientY-rect.top)/rect.height)*2;
@@ -885,6 +1235,77 @@ export function createMiniGames(ctx){
         active.timer-=dt;
         if(active.timer<=0)prepareEchoRound(active);
       }
+    }else if(active.type==='fireflies'){
+      active.time-=dt;
+      for(const b of active.bubbles){
+        if(!b.alive)continue;
+        b.born=Math.min(1,b.born+dt*3.2);
+        b.y+=b.rise*dt;
+        if(b.y>4.4)b.y=.35;
+        b.grp.position.set(
+          b.baseX+Math.sin(t*1.5+b.phase)*.48,
+          b.y,
+          b.baseZ+Math.cos(t*1.3+b.phase)*.42
+        );
+        b.grp.scale.setScalar(b.born*(.94+.09*Math.sin(t*3.8+b.phase)));
+        b.core.rotation.y+=dt*3.0;
+      }
+      updateFirefliesHUD(active);
+      if(active.time<=0){
+        const sp=Math.max(10,Math.round(active.score/12));
+        finishGame('fireflies',active.score,'Светлячки разлетелись по небу!',sp,Math.max(12,active.popped*2),true);
+      }
+    }else if(active.type==='fishing'){
+      // Animate circling Cloud Koi below the pier!
+      for(const s of active.swimmers){
+        s.angle+=dt*s.speed;
+        const r=active.state==='bite'?s.rad*.42:s.rad;
+        const fx=active.bobBase.x+Math.cos(s.angle)*r;
+        const fz=active.bobBase.z+Math.sin(s.angle)*r;
+        s.mesh.position.set(fx,active.bobBase.y+s.yOff+Math.sin(t*3+s.angle)*.08,fz);
+        s.mesh.rotation.y=-s.angle;
+      }
+      if(active.state==='waiting'){
+        active.waitTimer-=dt;
+        active.bobY=active.bobBase.y+Math.sin(t*3.2)*.07;
+        active.ringMesh.scale.setScalar(1+.12*Math.sin(t*2.6));
+        if(active.waitTimer<=0){
+          active.state='bite';
+          active.biteTimer=active.biteWindow;
+          const roll=Math.random();
+          active.curFishDef=roll<.15?FISH_TYPES[3]:roll<.42?FISH_TYPES[2]:roll<.72?FISH_TYPES[1]:FISH_TYPES[0];
+          voice.play('chime',5);
+          burst(active.bobber.position,0x99f2ff,14,2.2,.85);
+          if(els.actionBtn){els.actionBtn.textContent='🎣 КЛЮЁТ! ТЯНИ СЕЙЧАС!';els.actionBtn.classList.add('bite-now');}
+          updateFishingHUD(active,'⚡ КЛЮЁТ! Жми «ТЯНИ!» или тапай по экрану!');
+        }
+      }else if(active.state==='bite'){
+        active.biteTimer-=dt;
+        active.bobY=active.bobBase.y-.28+Math.sin(t*26)*.06;
+        active.ringMesh.scale.setScalar(1.35+.35*Math.sin(t*18));
+        if(active.biteTimer<=0){
+          active.state='waiting';
+          active.waitTimer=1.2+Math.random()*1.6;
+          voice.play('fail');
+          if(els.actionBtn){els.actionBtn.textContent='🎣 Сорвалась… ждём снова';els.actionBtn.classList.remove('bite-now');}
+          updateFishingHUD(active,'Рыбка ушла в облака! Ждём следующую поклёвку…');
+        }
+      }
+      active.bobber.position.y=active.bobY;
+      active.lineGeo.setFromPoints([active.tipWorld,active.bobber.position]);
+    }else if(active.type==='rings'){
+      active.time-=dt;
+      const item=active.activeRing;
+      if(item&&item.alive){
+        item.born=Math.min(1,item.born+dt*4);
+        item.grp.scale.setScalar(item.born*(1+.06*Math.sin(t*5.5)));
+        item.torus.rotation.z+=dt*2.4;
+      }
+      updateRingsHUD(active);
+      if(active.time<=0){
+        const sp=Math.max(12,Math.round(active.score/14));
+        finishGame('rings',active.score,active.ringCount>=6?'Повелитель небесных ветров!':'Полёт сквозь кольца завершён',sp,Math.max(14,active.ringCount*4),active.ringCount>0);
+      }
     }
   }
 
@@ -912,6 +1333,8 @@ export function createMiniGames(ctx){
     isActive:()=>Boolean(active&&!active.ended),
     type:()=>active?.type||null,
     startGame,
+    unlockGame,
+    setBonusProvider: fn => { bonusProvider = fn; },
     // Filming: the dragon shoots the nearest live lantern, as if the player had tapped it.
     shoot(){
       const v=new T.Vector3();let best=null,bd=1.6;   // the live lantern closest to the middle of the screen

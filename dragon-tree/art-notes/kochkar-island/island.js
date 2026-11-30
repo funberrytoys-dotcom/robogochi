@@ -13,6 +13,7 @@ import {createMoonMotion} from '../moon-elder/moon-motion.js';
 import {enhanceMoonLook} from '../moon-elder/moon-look.js';
 import {createUpgrades} from './upgrades.js';
 import {createBuilder} from './builder.js';
+import {createTreeTricks} from './tree-tricks.js';
 import {createEgg} from './egg.js';
 
 const canvas=document.querySelector('canvas'),loading=document.querySelector('#loading');
@@ -713,21 +714,38 @@ async function main(){
       document.body.classList.toggle('in-game',Boolean(gameType));
       desiredFacing=null;aimYaw=0;aimPitch=0;
       if(gameType){
+        if(activeIsland==='moon')switchIsland('kochkar',0);
         pending=false;berries.visible=false;feed.disabled=false;feed.textContent='Дать ягоды';
         burial.value=0;phase='idle';age=0;limit=99;
         const narrow=innerWidth/innerHeight<.85;
         if(gameType==='echo'){
           const d=narrow?13.8:10.6;
           setCameraGoal(new T.Vector3(.18*d,.30*d+.25,.92*d),new T.Vector3(-.22,narrow?.15:.55,.45));
+        }else if(gameType==='fishing'){
+          setCameraGoal(new T.Vector3(9.2,narrow?4.9:3.7,9.6),new T.Vector3(4.5,surface(0,0)-.15,3.5));
+          desiredFacing=Math.atan2(4.6-pos.x,3.5-pos.y);
+        }else if(gameType==='rings'){
+          const d=narrow?16.2:14.2;
+          setCameraGoal(new T.Vector3(.55*d,.32*d+.8,.82*d),new T.Vector3(0,2.0,0));
+          phase='fly';age=0;limit=40;
         }else{
           const d=narrow?14.4:12.4;
           setCameraGoal(new T.Vector3(.58*d,.22*d+.25,.78*d),new T.Vector3(0,narrow?-.15:.45,0));
         }
       }else{
+        trickFX.ringSwoop=null;
         start('idle',2.4);
       }
+    },
+    onFlyToRing(wp,withRoll){
+      trickFX.ringSwoop={from:new T.Vector3(pos.x,groundY+flightHeight,pos.y),to:wp.clone(),t:0,dur:.55};
+      desiredFacing=Math.atan2(wp.x-pos.x,wp.z-pos.y);
+      if(withRoll)trickFX.rollT=0;
+      voice.play('wing');
     }
   });
+
+  const trickFX={rollT:9,hopT:9,ringSwoop:null};
 
   const upgrades=createUpgrades({
     scene,plateau,tree,treePos,surface,rockProto:rock,islandProto,pulseHeart,voice,games,tweakStats
@@ -748,6 +766,67 @@ async function main(){
     getActiveIsland:()=>activeIsland,
     upgrades
   });
+
+  const treeBloom={value:0};
+  const treeTricks=createTreeTricks({
+    scene,
+    islands:{
+      kochkar:{center:new T.Vector3(0,0,0),baseY:surface(0,0),tree,treePos,heart:pulseHeart},
+      moon:moonNeighbor?{center:moonNeighbor.center,baseY:moonNeighbor.baseY,tree:moonNeighbor.tree,treePos:moonNeighbor.treePos,heart:moonNeighbor.heart}:null
+    },
+    games,
+    voice,
+    tweakStats,
+    getActiveIsland:()=>activeIsland,
+    getCozyScore:k=>builder.cozyScore(k),
+    onBloomChange:v=>{treeBloom.value=v},
+    onIgniteLights:k=>builder.igniteAllLights(k),
+    onRunTrick(id,isleKey){
+      const isM=isleKey==='moon'&&moonNeighbor;
+      if(id==='bow'){
+        if(isM){startMoon('cast',1.8);voice.play('purr');}
+        else{start('purr',2.4);trickFX.hopT=0;}
+        mood.textContent='Трюк: Поклон и Урчание!';
+      }else if(id==='catch'){
+        const origin=isM?moonNeighbor.carrier.position.clone().add(new T.Vector3(0,1.2,0)):carrier.position.clone().add(new T.Vector3(0,1.0,0));
+        const high=origin.clone().add(new T.Vector3(Math.sin(isM?moonNeighbor.facing:facing)*1.2,2.1,Math.cos(isM?moonNeighbor.facing:facing)*1.2));
+        games.burst(high,0xff6e9c,18,2.2,.95);
+        games.shockwave(high,0xffd27a,5.2,false);
+        voice.play('berry');
+        if(isM){startMoon('cast',2.0);}else{trickFX.hopT=0;start('purr',2.2);}
+        tweakStats({satiety:16},isleKey);
+        mood.textContent='Трюк: Ловля ягоды на лету!';
+      }else if(id==='salute'){
+        const base=isM?moonNeighbor.carrier.position.clone():carrier.position.clone();
+        const cols=[0xffb648,0x66f5be,0xd888ff];
+        cols.forEach((col,i)=>setTimeout(()=>{
+          const skyPt=base.clone().add(new T.Vector3((i-1)*1.8,3.6+(i%2)*.9,(i-1)*.8));
+          games.launchFireball(base.clone().add(new T.Vector3(0,1.2,0)),skyPt,()=>{
+            games.burst(skyPt,col,32,3.4,1.25);
+            games.shockwave(skyPt,col,7.2,false);
+            voice.play('hit',i+2);
+          },col);
+        },i*240));
+        if(isM)startMoon('cast',2.2);else triggerFireball();
+        mood.textContent='Трюк: Тройной стихийный салют!';
+      }else if(id==='roll'){
+        trickFX.rollT=0;
+        if(isM){flyMoon();}else{if(phase!=='fly')start('takeoff',.85);}
+        voice.play('wing');voice.play('win');
+        mood.textContent='Трюк: Небесная бочка 360°!';
+      }else if(id==='festival'){
+        if(isM)castMoon();else triggerFlameBreath();
+        voice.play('win');
+        mood.textContent='Трюк: Праздничное сияние острова!';
+      }else if(id==='dive'){
+        if(isM){flyMoon();}else{start('takeoff',1.0);}
+        voice.play('roar');
+        mood.textContent='Трюк: Соколиное пике с рёвом!';
+      }
+    }
+  });
+  builder.setTreeTricks(treeTricks);
+  games.setBonusProvider(treeTricks);
 
   let evoT=1,evoFrom=1;
   const easeBack=t=>{const c=1.70158;return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2)};
@@ -1126,6 +1205,8 @@ async function main(){
       }
       if(petRay.intersectObject(moonNeighbor.tree,true).length){
         if(activeIsland!=='moon'){switchIsland('moon',0);return}
+        const got=treeTricks.collectHarvest('moon');
+        if(got>0){hint.textContent=`Собран урожай Лунного Древа: +${got} ✦ Искр!`;return}
         moonNeighbor.heart.boost(1.3);
         voice.play('chime',treeChime++);
         const hp=moonNeighbor.heart.worldPos(new T.Vector3());
@@ -1150,6 +1231,8 @@ async function main(){
       return;
     }
     if(petRay.intersectObject(tree,true).length){
+      const got=treeTricks.collectHarvest('kochkar');
+      if(got>0){hint.textContent=`Собран урожай Древа Сердца: +${got} ✦ Искр!`;return}
       pulseHeart.boost(1.2);
       voice.play('chime',treeChime++);
       const hp=pulseHeart.worldPos(new T.Vector3());
@@ -1355,9 +1438,32 @@ async function main(){
     burial.value=bury;
     buryClip.constant=bury>.02?-(groundY-.10):100;
     if(evoT<1){evoT=Math.min(1,evoT+dt/1.1);pose.scale.setScalar(scale*(evoFrom+(1-evoFrom)*easeBack(evoT)))}
-    carrier.position.set(pos.x,groundY+height-scale*stage.bury*bury+.026*Math.sin(clock*1.4)*bury,pos.y);carrier.rotation.y=facing;
+    // Live 3D Trick modifiers: Barrel Roll 360°, Joyful Air-Catch Hop, & Sky Rings Swoop!
+    let extraH=0,extraRoll=0;
+    if(trickFX.rollT<1.1){
+      trickFX.rollT+=dt;
+      const ru=Math.min(1,trickFX.rollT/1.05);
+      extraRoll=Math.PI*2*smooth(ru);
+      extraH+=Math.sin(Math.PI*ru)*1.35;
+      if(Math.random()<.45)games.burst(carrier.position.clone().add(new T.Vector3(0,.9,0)),0xffe27a,2,1.6,.75);
+    }
+    if(trickFX.hopT<0.85){
+      trickFX.hopT+=dt;
+      extraH+=Math.sin(Math.PI*Math.min(1,trickFX.hopT/.82))*0.95;
+    }
+    if(trickFX.ringSwoop){
+      const rs=trickFX.ringSwoop;
+      rs.t+=dt;
+      const su=smooth(Math.min(1,rs.t/rs.dur));
+      const cur=rs.from.clone().lerp(rs.to,su);
+      pos.set(cur.x,cur.z);
+      height=Math.max(1.2,cur.y-groundY);
+      flightHeight=height;
+      if(rs.t>=rs.dur)trickFX.ringSwoop=null;
+    }
+    carrier.position.set(pos.x,groundY+height+extraH-scale*stage.bury*bury+.026*Math.sin(clock*1.4)*bury,pos.y);carrier.rotation.y=facing;
     if(skin)skin.castShadow=bury<.55;
-    pose.rotation.set(tilt,0,roll);shadow.scale.setScalar(scale/3.55);shadow.position.set(pos.x,rawGroundY+.028,pos.y);shadow.rotation.z=-facing;
+    pose.rotation.set(tilt,0,roll+extraRoll);shadow.scale.setScalar(scale/3.55);shadow.position.set(pos.x,rawGroundY+.028,pos.y);shadow.rotation.z=-facing;
     shadow.material.opacity=overIsland?Math.max(0,(1-.55*Math.max(0,height)/2.4)*(1-.70*bury)):0;
 
     const stepDist=pos.distanceTo(prevPos);
@@ -1632,6 +1738,7 @@ async function main(){
     games.update(dt,clock);
     upgrades.update(dt,clock);
     builder.update(dt,clock,skyState);
+    treeTricks.update(dt,clock);
 
     if(activeIsland==='moon'&&moonNeighbor&&!games.isActive()){
       mood.textContent=moonNames[moonNeighbor.phase]||moonNames.idle;
@@ -1662,7 +1769,7 @@ async function main(){
   // ---- Filming only: a neighbour's dragon for the "visit your friends" shot ----
   // Visiting other players is not in the MVP yet; for the trailer the neighbour is our own
   // model, recoloured, with its own motion rig, standing on an island whose Heart Tree blooms pink.
-  const guests=[],treeBloom={value:0};
+  const guests=[];
   async function addGuest({model='dragon',x=0,z=0,facing=0,scale=3.2,hue={from:.07,to:.6,width:.13,sat:1.15}}){
     const s=(await read(model)).scene;
     s.traverse(n=>{if(n.isMesh){n.castShadow=true;n.frustumCulled=false}});
@@ -1690,6 +1797,7 @@ async function main(){
     games,
     upgrades,
     builder,
+    treeTricks,
     tuck:rig.tuck,
     flex:rig.legFlex,
     get dragon(){return pose.children[0]},

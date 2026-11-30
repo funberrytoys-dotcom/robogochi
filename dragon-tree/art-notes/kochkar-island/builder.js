@@ -633,14 +633,43 @@ export function createBuilder(ctx) {
     return true;
   }
 
-  // ---- 3-Tab Workshop UI inside #upgrade-sheet ----
+  // ---- 4-Tab Workshop UI inside #upgrade-sheet ----
   let activeTab = 'plots';
+  let treeTricksRef = null;
   const upgSheet = document.querySelector('#upgrade-sheet');
   const upgTitle = document.querySelector('#upg-title');
   const upgList  = document.querySelector('#upg-list');
   const upgSparks = document.querySelector('#upg-sparks');
   const upgTier  = document.querySelector('#upg-tier');
   const tabBtns  = document.querySelectorAll('#upg-tabs [data-tab]');
+
+  function cozyScore(isleKey = getActiveIsland()) {
+    const st = state.islands[isleKey];
+    if (!st) return 0;
+    const plots = Object.values(st.plots).filter(Boolean).length;
+    const garlands = Object.values(st.garlands).filter(Boolean).length;
+    const decorPts = Object.values(st.slots).reduce((acc, id) => {
+      const bonus = id === 'arch' ? 30 : id === 'lighthouse' ? 25 : id === 'tent' ? 18 : id === 'chest' ? 14 : id === 'lantern' ? 12 : 10;
+      return acc + bonus;
+    }, 0);
+    return plots * 20 + garlands * 15 + decorPts;
+  }
+
+  function igniteAllLights(isleKey = getActiveIsland()) {
+    const cfg = islands[isleKey];
+    const st = state.islands[isleKey];
+    if (!cfg || !st) return;
+    const col = isleKey === 'moon' ? 0xdca8ff : 0xffd268;
+    const hp = new T.Vector3(cfg.treePos.x, cfg.baseY + 2.4, cfg.treePos.y);
+    games.burst(hp, col, 28, 3.0, 1.2);
+    games.shockwave(hp, col, 8.5, false);
+    for (const slot of SLOT_BLUEPRINTS) {
+      if (st.slots[slot.id]) {
+        const wp = slotWorldPos(isleKey, slot).add(new T.Vector3(0, 1.2, 0));
+        games.burst(wp, col, 14, 2.2, 0.95);
+      }
+    }
+  }
 
   tabBtns.forEach(b => {
     b.onclick = () => {
@@ -660,8 +689,8 @@ export function createBuilder(ctx) {
     if (upgSparks) upgSparks.textContent = '✦ ' + sparks;
     const plotCount = Object.values(st.plots).filter(Boolean).length;
     const decorCount = Object.keys(st.slots).length;
-    const garCount = Object.values(st.garlands).filter(Boolean).length;
-    if (upgTier) upgTier.textContent = `Участки: ${plotCount}/4 · Декор: ${decorCount} · Гирлянды: ${garCount}/3`;
+    const treeLv = treeTricksRef ? treeTricksRef.treeLevel(isleKey) : 1;
+    if (upgTier) upgTier.textContent = `Древо Ур. ${treeLv}/10 · Уют: ${cozyScore(isleKey)} · Участки: ${plotCount}/4 · Декор: ${decorCount}`;
 
     upgList.innerHTML = '';
 
@@ -742,8 +771,16 @@ export function createBuilder(ctx) {
         }
         upgList.append(box);
       }
+    } else if (activeTab === 'tricks') {
+      // Tab 4: Dragon Trick School (6 interactive 3D tricks!)
+      if (treeTricksRef?.renderTricksTab) {
+        treeTricksRef.renderTricksTab(upgList, isleKey, renderUI);
+      }
     } else {
-      // Tab 3: Hanging 3D Garlands + classic Heart Tree / Nest / Feast upgrades!
+      // Tab 3: Heart Tree 1-10 Evolution + Harvest + Hanging 3D Garlands + Nest/Feast!
+      if (treeTricksRef?.renderTreeTab) {
+        treeTricksRef.renderTreeTab(upgList, isleKey, renderUI);
+      }
       for (const def of GARLAND_DEFS) {
         const built = st.garlands[def.id];
         const canBuy = !built && sparks >= def.cost;
@@ -767,7 +804,7 @@ export function createBuilder(ctx) {
         if (btn && !built) btn.onclick = () => buyGarland(def.id, isleKey);
         upgList.append(card);
       }
-      // Also surface Kochkar's classic Sanctuary upgrades (Heart Tree, Nest, Feast) right below!
+      // Also surface Kochkar's classic Sanctuary upgrades (Nest, Feast) right below!
       if (!isMoon && upgrades?.appendCards) {
         upgrades.appendCards(upgList, renderUI);
       }
@@ -819,6 +856,16 @@ export function createBuilder(ctx) {
     update,
     renderUI,
     handleTap,
+    cozyScore,
+    hasPier: (k = getActiveIsland()) => Boolean(state.islands[k]?.plots?.pier),
+    igniteAllLights,
+    setTreeTricks: tt => { treeTricksRef = tt; },
+    openTab: tab => {
+      activeTab = tab;
+      tabBtns.forEach(x => x.classList.toggle('active', x.dataset.tab === tab));
+      stopPlacing(); renderUI();
+      if (upgSheet) upgSheet.hidden = false;
+    },
     isPlacing: () => Boolean(placingDecorId),
     startPlacing,
     stopPlacing,
