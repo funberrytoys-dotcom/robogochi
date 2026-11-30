@@ -3,19 +3,23 @@ import * as T from 'three';
 const BUILDER_KEY = 'toysberry.islands.builder.v1';
 
 export const PLOT_DEFS = [
-  { id: 'pier',  icon: '⚓', title: 'Небесный пирс',       cost: 12, desc: 'Деревянный причал над облаками + точка для маяка и гирлянды от Древа' },
+  { id: 'pier',  icon: '⚓', title: 'Небесный пирс',       cost: 12, desc: 'Воздушный причал: нужен для полётов в гости и приёма драконов друзей, для маяка, рыбалки и гирлянды от Древа!' },
   { id: 'east',  icon: '🏝️', title: 'Восточный участок',   cost: 16, desc: 'Новый парящий участок с друидским мостиком (+2 места под декор)' },
   { id: 'west',  icon: '🏔️', title: 'Западный утёс',       cost: 20, desc: 'Второй скальный участок с мостиком за Древом (+2 места под декор)' },
   { id: 'north', icon: '🌊', title: 'Северная терраса',    cost: 28, desc: 'Высокая терраса с водопадом в облака (+2 видовых места на вершине)' }
 ];
 
 export const DECOR_DEFS = [
-  { id: 'flag',       icon: '🚩', title: 'Флажок-вымпел',     cost: 8,  height: 1.95, desc: 'Праздничный флажок на высоком флагштоке — трепещет на ветру' },
-  { id: 'lantern',    icon: '🏮', title: 'Старинный фонарь',  cost: 10, height: 1.25, desc: 'Латунный фонарь на столбе с тёплым сиянием в сумерках' },
-  { id: 'chest',      icon: '📦', title: 'Сундук сокровищ',   cost: 12, height: 0.72, desc: 'Сундук хранителя с мерцающим золотым светом' },
-  { id: 'tent',       icon: '🏕️', title: 'Уютный шатёр',      cost: 14, height: 1.42, desc: 'Походный шатёр путешественника с тёплым огоньком у входа' },
-  { id: 'lighthouse', icon: '🗼', title: 'Небесный маяк',     cost: 15, height: 2.55, desc: 'Башня-маяк с вращающимся золотым лучом над облаками!' },
-  { id: 'arch',       icon: '💎', title: 'Кристальная арка',  cost: 20, height: 2.35, desc: 'Волшебная арка с руническим сиянием и кристаллами' }
+  { id: 'flag',       icon: '🚩', title: 'Флажок-вымпел',      cost: 8,  height: 1.95, cozy: 10, desc: 'Праздничный флажок на высоком флагштоке — трепещет на ветру' },
+  { id: 'lantern',    icon: '🏮', title: 'Старинный фонарь',   cost: 10, height: 1.25, cozy: 12, desc: 'Латунный фонарь на столбе с тёплым сиянием в сумерках' },
+  { id: 'chest',      icon: '📦', title: 'Сундук сокровищ',    cost: 12, height: 0.72, cozy: 14, desc: 'Сундук хранителя с мерцающим золотым светом' },
+  { id: 'tent',       icon: '🏕️', title: 'Уютный шатёр',       cost: 14, height: 1.42, cozy: 18, desc: 'Походный шатёр путешественника с тёплым огоньком у входа' },
+  { id: 'lighthouse', icon: '🗼', title: 'Небесный маяк',      cost: 15, height: 2.55, cozy: 25, desc: 'Башня-маяк с вращающимся золотым лучом над облаками!' },
+  { id: 'crystal',    icon: '🔮', title: 'Самоцветная друза',  cost: 16, height: 1.35, cozy: 22, desc: 'Кластер поющих кристаллов с мягким магическим свечением' },
+  { id: 'arch',       icon: '💎', title: 'Кристальная арка',   cost: 20, height: 2.35, cozy: 30, desc: 'Волшебная арка с руническим сиянием и кристаллами' },
+  { id: 'tower',      icon: '🏰', title: 'Сторожевая башня',   cost: 22, height: 2.45, cozy: 32, desc: 'Каменная башенка стража с тёплым огоньком на шпиле' },
+  { id: 'fountain',   icon: '⛲', title: 'Фонтан Звёздной Росы',cost: 24, height: 1.65, cozy: 36, desc: 'Двухъярусный друидский фонтан с живыми бьющими струями воды!' },
+  { id: 'statue',     icon: '🐺', title: 'Статуя Хранителя',   cost: 28, height: 2.15, cozy: 42, desc: 'Величественная статуя древнего Волка-Хранителя на рунном постаменте' }
 ];
 
 export const GARLAND_DEFS = [
@@ -27,7 +31,7 @@ export const GARLAND_DEFS = [
 // Build slots in local island coordinates (dx, dz, dyOffset, plotReq, label, rotY)
 const SLOT_BLUEPRINTS = [
   { id: 'main_ne',    dx:  2.75, dz: -1.65, dy: 0,    req: null,    label: 'Северо-восток плато', rot: -0.5 },
-  { id: 'main_se',    dx:  2.35, dz:  1.75, dy: 0,    req: null,    label: 'Южный край плато',    rot: -2.2 },
+  { id: 'main_se',    dx:  1.88, dz:  1.48, dy: 0,    req: null,    label: 'Южный край плато',    rot: -2.2 },
   { id: 'main_nw',    dx: -1.65, dz: -2.25, dy: 0,    req: null,    label: 'У корней Древа',      rot:  0.6 },
   { id: 'pier_tip',   dx:  4.55, dz:  2.20, dy: 0.14, req: 'pier',  label: 'Край небесного пирса', rot: -0.8 },
   { id: 'east_front', dx:  6.25, dz:  0.42, dy: 0,    req: 'east',  label: 'Восточный участок (перед)', rot: -0.9 },
@@ -54,23 +58,22 @@ function loadState() {
       garlands: { pier: Boolean(s?.garlands?.pier), east: Boolean(s?.garlands?.east), crown: Boolean(s?.garlands?.crown) },
       slots: (s?.slots && typeof s.slots === 'object') ? { ...s.slots } : {}
     });
+    const unlocked = { flag: true };
+    for (const d of DECOR_DEFS) {
+      if (d.id !== 'flag') unlocked[d.id] = Boolean(raw?.unlocked?.[d.id]);
+    }
     return {
-      unlocked: {
-        flag: true,
-        lantern: Boolean(raw?.unlocked?.lantern),
-        chest: Boolean(raw?.unlocked?.chest),
-        tent: Boolean(raw?.unlocked?.tent),
-        lighthouse: Boolean(raw?.unlocked?.lighthouse),
-        arch: Boolean(raw?.unlocked?.arch)
-      },
+      unlocked,
       islands: {
         kochkar: normIsle(raw?.islands?.kochkar),
         moon: normIsle(raw?.islands?.moon)
       }
     };
   } catch {
+    const unlocked = { flag: true };
+    for (const d of DECOR_DEFS) if (d.id !== 'flag') unlocked[d.id] = false;
     return {
-      unlocked: { flag: true, lantern: false, chest: false, tent: false, lighthouse: false, arch: false },
+      unlocked,
       islands: { kochkar: defaultIslandState(), moon: defaultIslandState() }
     };
   }
@@ -379,6 +382,88 @@ export function createBuilder(ctx) {
       glint.position.set(0, 0.52, 0); glint.scale.setScalar(0.85);
       grp.add(glint);
       animItems.push({ kind: 'bulb', sprite: glint, phase: Math.random() * 6.28 });
+    } else if (decorId === 'crystal') {
+      const aura = new T.Sprite(new T.SpriteMaterial({ map: isMoon ? moonGlow : warmGlow, color: isMoon ? 0xd29cff : 0x72f5d4, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0.85 }));
+      aura.position.set(0, def.height * 0.55, 0); aura.scale.setScalar(1.65);
+      const pt = new T.PointLight(isMoon ? 0xc88cff : 0x62f5c8, 1.5, 5.5, 1.8);
+      pt.position.set(0, def.height * 0.6, 0);
+      grp.add(aura, pt);
+      animItems.push({ kind: 'bulb', sprite: aura, phase: Math.random() * 6.28 });
+    } else if (decorId === 'tower') {
+      const topGlow = new T.Sprite(new T.SpriteMaterial({ map: warmGlow, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0.9 }));
+      topGlow.position.set(0, def.height * 0.78, 0.18); topGlow.scale.setScalar(1.05);
+      const pt = new T.PointLight(0xffca68, 1.8, 6.2, 1.8);
+      pt.position.set(0, def.height * 0.78, 0.2);
+      grp.add(topGlow, pt);
+      animItems.push({ kind: 'bulb', sprite: topGlow, phase: Math.random() * 6.28 });
+    } else if (decorId === 'statue') {
+      // Raise Wolf Guardian statue onto a sculpted Druid stone pedestal with golden rune ring!
+      if (grp.children[0]) grp.children[0].position.y = 0.42;
+      const pedMat = new T.MeshStandardMaterial({ color: isMoon ? 0x5c5878 : 0x666c72, roughness: 0.84, metalness: 0.12 });
+      const base = new T.Mesh(new T.CylinderGeometry(0.68, 0.82, 0.42, 8), pedMat);
+      base.position.y = 0.21; base.castShadow = base.receiveShadow = true;
+      const rune = new T.Mesh(
+        new T.RingGeometry(0.76, 0.88, 24),
+        new T.MeshBasicMaterial({ color: isMoon ? 0xd09aff : 0xffd272, transparent: true, opacity: 0.68, side: T.DoubleSide, blending: T.AdditiveBlending, depthWrite: false })
+      );
+      rune.rotation.x = -Math.PI / 2; rune.position.y = 0.04;
+      const aura = new T.Sprite(new T.SpriteMaterial({ map: isMoon ? moonGlow : warmGlow, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0.65 }));
+      aura.position.set(0, 1.45, 0); aura.scale.setScalar(1.8);
+      grp.add(base, rune, aura);
+      animItems.push({ kind: 'bulb', sprite: aura, phase: Math.random() * 6.28 });
+    } else if (decorId === 'fountain') {
+      // Sculpted 2-Tier Starlight Dew Fountain with animated arcing 3D water jets & shimmering droplets!
+      const stMat = new T.MeshStandardMaterial({ color: isMoon ? 0x6a688c : 0x768088, roughness: 0.78, metalness: 0.14 });
+      const rimMat = new T.MeshStandardMaterial({ color: isMoon ? 0xb99aff : 0xe4c272, roughness: 0.36, metalness: 0.55 });
+      const poolMat = new T.MeshStandardMaterial({
+        color: isMoon ? 0x90d8ff : 0x68e4ff,
+        emissive: isMoon ? 0x3b68cc : 0x1a98c8,
+        emissiveIntensity: 0.68, roughness: 0.12, metalness: 0.15, transparent: true, opacity: 0.88
+      });
+      const basin = new T.Mesh(new T.CylinderGeometry(0.95, 0.76, 0.36, 16), stMat);
+      basin.position.y = 0.18; basin.castShadow = basin.receiveShadow = true;
+      const basinRim = new T.Mesh(new T.TorusGeometry(0.93, 0.065, 8, 20), rimMat);
+      basinRim.rotation.x = Math.PI / 2; basinRim.position.y = 0.36;
+      const pool1 = new T.Mesh(new T.CylinderGeometry(0.86, 0.86, 0.06, 16), poolMat);
+      pool1.position.y = 0.33;
+      const col1 = new T.Mesh(new T.CylinderGeometry(0.20, 0.28, 0.78, 10), stMat);
+      col1.position.y = 0.68;
+      const tier2 = new T.Mesh(new T.CylinderGeometry(0.54, 0.32, 0.22, 14), stMat);
+      tier2.position.y = 1.06;
+      const pool2 = new T.Mesh(new T.CylinderGeometry(0.47, 0.47, 0.05, 14), poolMat);
+      pool2.position.y = 1.15;
+      const spire = new T.Mesh(new T.OctahedronGeometry(0.18, 0), new T.MeshStandardMaterial({
+        color: isMoon ? 0xe0b4ff : 0x7effd8, emissive: isMoon ? 0x9850ee : 0x24cc96, emissiveIntensity: 1.15, roughness: 0.18
+      }));
+      spire.scale.set(0.8, 1.55, 0.8); spire.position.y = 1.48;
+      grp.add(basin, basinRim, pool1, col1, tier2, pool2, spire);
+
+      // 4 Arcing water stream curves from top tier down into the pool!
+      const jetMat = new T.MeshBasicMaterial({ color: 0xbef2ff, transparent: true, opacity: 0.68, blending: T.AdditiveBlending, depthWrite: false });
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const curve = new T.QuadraticBezierCurve3(
+          new T.Vector3(Math.cos(a) * 0.12, 1.46, Math.sin(a) * 0.12),
+          new T.Vector3(Math.cos(a) * 0.56, 1.66, Math.sin(a) * 0.56),
+          new T.Vector3(Math.cos(a) * 0.68, 0.36, Math.sin(a) * 0.68)
+        );
+        grp.add(new T.Mesh(new T.TubeGeometry(curve, 12, 0.024, 5, false), jetMat));
+      }
+      // 10 animated sparkling water droplets rising & arcing continuously!
+      const dropGeo = new T.SphereGeometry(0.045, 6, 6);
+      const dropMat = new T.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: 0.92, blending: T.AdditiveBlending, depthWrite: false });
+      const drops = [];
+      for (let i = 0; i < 10; i++) {
+        const d = new T.Mesh(dropGeo, dropMat);
+        grp.add(d);
+        drops.push({ mesh: d, angle: (i / 10) * Math.PI * 2, phase: i * 0.31 });
+      }
+      const mist = new T.Sprite(new T.SpriteMaterial({ map: isMoon ? moonGlow : warmGlow, color: 0x9ef0ff, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0.72 }));
+      mist.position.set(0, 1.25, 0); mist.scale.setScalar(1.65);
+      const pt = new T.PointLight(0x88e8ff, 1.6, 6.0, 1.8);
+      pt.position.set(0, 1.35, 0);
+      grp.add(mist, pt);
+      animItems.push({ kind: 'fountain', drops, spire, mist });
     }
     return grp;
   }
@@ -649,10 +734,18 @@ export function createBuilder(ctx) {
     const plots = Object.values(st.plots).filter(Boolean).length;
     const garlands = Object.values(st.garlands).filter(Boolean).length;
     const decorPts = Object.values(st.slots).reduce((acc, id) => {
-      const bonus = id === 'arch' ? 30 : id === 'lighthouse' ? 25 : id === 'tent' ? 18 : id === 'chest' ? 14 : id === 'lantern' ? 12 : 10;
-      return acc + bonus;
+      const def = DECOR_DEFS.find(d => d.id === id);
+      return acc + (def?.cozy || 10);
     }, 0);
     return plots * 20 + garlands * 15 + decorPts;
+  }
+
+  function cozyTitle(score) {
+    if (score >= 220) return 'Великое Святилище';
+    if (score >= 150) return 'Жемчужина Облаков';
+    if (score >= 95)  return 'Небесный маяк';
+    if (score >= 45)  return 'Уютный уголок';
+    return 'Малый островок';
   }
 
   function igniteAllLights(isleKey = getActiveIsland()) {
@@ -690,7 +783,8 @@ export function createBuilder(ctx) {
     const plotCount = Object.values(st.plots).filter(Boolean).length;
     const decorCount = Object.keys(st.slots).length;
     const treeLv = treeTricksRef ? treeTricksRef.treeLevel(isleKey) : 1;
-    if (upgTier) upgTier.textContent = `Древо Ур. ${treeLv}/10 · Уют: ${cozyScore(isleKey)} · Участки: ${plotCount}/4 · Декор: ${decorCount}`;
+    const cozy = cozyScore(isleKey);
+    if (upgTier) upgTier.textContent = `${cozyTitle(cozy)} · Уют ${cozy} · Древо Ур. ${treeLv}/10 · Участки ${plotCount}/4`;
 
     upgList.innerHTML = '';
 
@@ -848,6 +942,16 @@ export function createBuilder(ctx) {
         const s = 0.92 + 0.14 * Math.sin(t * 4.2 + a.phase);
         a.mesh.scale.setScalar(s);
         a.halo.position.y = 0.45 + 0.12 * Math.sin(t * 3.2 + a.phase);
+      } else if (a.kind === 'fountain') {
+        a.spire.rotation.y += dt * 1.4;
+        a.mist.material.opacity = 0.58 + 0.24 * Math.sin(t * 2.8);
+        for (const d of a.drops) {
+          const u = ((t * 1.15 + d.phase) % 1);
+          const rad = 0.10 + u * 0.64;
+          const y = 1.48 + Math.sin(Math.PI * u) * 0.42 - u * u * 1.12;
+          d.mesh.position.set(Math.cos(d.angle) * rad, Math.max(0.35, y), Math.sin(d.angle) * rad);
+          d.mesh.scale.setScalar(0.65 + 0.55 * Math.sin(Math.PI * u));
+        }
       }
     }
   }

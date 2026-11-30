@@ -103,7 +103,7 @@ for key in ('fx-fireball','fx-fireburst','fx-flamethrower'):
     fp=here/'light'/(key+'.webp')
     if fp.exists():
         data[key]=encode(fp.read_bytes())
-for key in ('lighthouse','pier','flag','lantern','tent','arch','chest'):
+for key in ('lighthouse','pier','flag','lantern','tent','arch','chest','statue','tower','crystal'):
     fp=here/'light'/f'decor-{key}.glb'
     if fp.exists():
         data['decor_'+key]=encode(fp.read_bytes())

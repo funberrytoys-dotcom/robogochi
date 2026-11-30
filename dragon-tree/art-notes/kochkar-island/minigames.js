@@ -24,7 +24,7 @@ function makeGlowTex(inner,mid,outer){
   return new T.CanvasTexture(c);
 }
 
-const GAME_COSTS={fire:0,forage:0,echo:0,fireflies:20,fishing:30,rings:35};
+const GAME_COSTS={fire:0,forage:0,echo:0,fireflies:20,fishing:30,rings:35,mosaic:45,storm:60};
 
 function loadProgress(){
   try{
@@ -36,7 +36,9 @@ function loadProgress(){
         fire:true,forage:true,echo:true,
         fireflies:Boolean(raw.unlocked?.fireflies),
         fishing:Boolean(raw.unlocked?.fishing),
-        rings:Boolean(raw.unlocked?.rings)
+        rings:Boolean(raw.unlocked?.rings),
+        mosaic:Boolean(raw.unlocked?.mosaic),
+        storm:Boolean(raw.unlocked?.storm)
       },
       best:{
         fire:Number(raw.best?.fire)||0,
@@ -44,14 +46,16 @@ function loadProgress(){
         echo:Number(raw.best?.echo)||0,
         fireflies:Number(raw.best?.fireflies)||0,
         fishing:Number(raw.best?.fishing)||0,
-        rings:Number(raw.best?.rings)||0
+        rings:Number(raw.best?.rings)||0,
+        mosaic:Number(raw.best?.mosaic)||0,
+        storm:Number(raw.best?.storm)||0
       }
     };
   }catch{
     return {
       sparks:0,bond:0,
-      unlocked:{fire:true,forage:true,echo:true,fireflies:false,fishing:false,rings:false},
-      best:{fire:0,forage:0,echo:0,fireflies:0,fishing:0,rings:0}
+      unlocked:{fire:true,forage:true,echo:true,fireflies:false,fishing:false,rings:false,mosaic:false,storm:false},
+      best:{fire:0,forage:0,echo:0,fireflies:0,fishing:0,rings:0,mosaic:0,storm:0}
     };
   }
 }
@@ -267,6 +271,8 @@ export function createMiniGames(ctx){
     runeBar:document.querySelector('#rune-bar'),
     actionBar:document.querySelector('#game-action-bar'),
     actionBtn:document.querySelector('#game-action-btn'),
+    mosaicWrap:document.querySelector('#mosaic-wrap'),
+    mosaicGrid:document.querySelector('#mosaic-grid'),
     resultCard:document.querySelector('#game-result'),
     resTitle:document.querySelector('#gr-title'),
     resScore:document.querySelector('#gr-score'),
@@ -352,6 +358,8 @@ export function createMiniGames(ctx){
     if(els.hud)els.hud.hidden=true;
     if(els.runeBar)els.runeBar.hidden=true;
     if(els.actionBar)els.actionBar.hidden=true;
+    if(els.mosaicWrap)els.mosaicWrap.hidden=true;
+    if(els.mosaicWrap)els.mosaicWrap.hidden=true;
     if(els.resultCard)els.resultCard.hidden=true;
   }
 
@@ -384,6 +392,7 @@ export function createMiniGames(ctx){
     if(els.hud)els.hud.hidden=true;
     if(els.runeBar)els.runeBar.hidden=true;
     if(els.actionBar)els.actionBar.hidden=true;
+    if(els.mosaicWrap)els.mosaicWrap.hidden=true;
     if(els.resultCard){
       els.resTitle.textContent=headline;
       els.resScore.textContent=`Счёт: ${score}`+(isRecord?' · Новый рекорд!':'');
@@ -809,10 +818,11 @@ export function createMiniGames(ctx){
   }
   function startFishingGame(){
     const baseY=surface(0,0);
+    const hasPier=Boolean(bonusProvider?.hasPier?.());
     const rodAnchor=new T.Vector3(3.38,baseY+.32,2.92);
     const bobBase=new T.Vector3(5.25,baseY-.58,4.45);
     const g={
-      type:'fishing',castsLeft:5,caught:0,score:0,earnedSparks:0,
+      type:'fishing',castsLeft:5,caught:0,score:0,earnedSparks:0,hasPier,
       state:'waiting', // waiting | bite | reeling
       waitTimer:1.4+Math.random()*1.8,biteTimer:0,biteWindow:1.45,
       rodAnchor,bobBase,bobY:bobBase.y,curFishDef:FISH_TYPES[0],
@@ -872,8 +882,8 @@ export function createMiniGames(ctx){
       els.actionBtn.onclick=()=>triggerFishPull(g);
       els.actionBar.hidden=false;
     }
-    els.hudTitle.textContent='Небесная рыбалка';
-    updateFishingHUD(g,'Смотри на поплавок в облаках — нажми «ТЯНИ!», когда клюнет!');
+    els.hudTitle.textContent='Небесная рыбалка'+(hasPier?' · ⚓ ×1.5':'');
+    updateFishingHUD(g,hasPier?'⚓ Бонус Пирса ×1.5! Нажми «ТЯНИ!», когда поплавок уйдёт в облака!':'Построй ⚓ Пирс для бонуса ×1.5! Жди поклёвки и жми «ТЯНИ!»');
     els.hud.hidden=false;
     els.runeBar.hidden=true;
     onStateChange?.('fishing');
@@ -887,9 +897,11 @@ export function createMiniGames(ctx){
     if(!active||active.type!=='fishing'||active.ended||g.state==='reeling')return;
     if(g.state==='bite'){
       const def=g.curFishDef;
+      const pm=g.hasPier?1.5:1.0;
       g.state='reeling';
       g.caught++;g.castsLeft--;
-      g.score+=def.pts;g.earnedSparks+=def.sparks;
+      const pts=Math.round(def.pts*pm);
+      g.score+=pts;g.earnedSparks+=Math.round(def.sparks*pm);
       voice.play('win');
       burst(g.bobber.position,def.col,26,3.0,1.15);
       shockwave(g.bobber.position,def.col,6.0,true);
@@ -930,34 +942,45 @@ export function createMiniGames(ctx){
   // =========================================================================
   // GAME 6: SKY RINGS («Кольца Ветра» — 3D Aerial Ring Flight Arcade, 7+)
   // =========================================================================
-  function spawnSkyRing(g){
-    const ang=(g.lastAngle??0)+.95+Math.random()*.75;
-    g.lastAngle=ang;
-    const rad=3.2+Math.random()*1.4;
-    const y=2.1+Math.random()*2.0;
-    const golden=g.ringCount>0&&g.ringCount%3===2;
+  function buildRingMesh(ang,rad,y,golden,isPreview){
     const col=golden?0xffd858:0x5ef5be;
     const grp=new T.Group();
     grp.position.set(Math.cos(ang)*rad,y,Math.sin(ang)*rad);
     grp.lookAt(0,y,0);
     grp.rotateY(Math.PI/2);
-
     const torus=new T.Mesh(
       new T.TorusGeometry(.92,.075,12,32),
-      new T.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:1.15,roughness:.18,metalness:.35})
+      new T.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:isPreview?.42:1.25,roughness:.18,metalness:.35,transparent:isPreview,opacity:isPreview?.38:1})
     );
     const inner=new T.Mesh(
       new T.RingGeometry(.1,.86,28),
-      new T.MeshBasicMaterial({color:col,transparent:true,opacity:.18,side:T.DoubleSide,blending:T.AdditiveBlending,depthWrite:false})
+      new T.MeshBasicMaterial({color:col,transparent:true,opacity:isPreview?.07:.20,side:T.DoubleSide,blending:T.AdditiveBlending,depthWrite:false})
     );
     const hit=new T.Mesh(new T.SphereGeometry(1.18,10,8),new T.MeshBasicMaterial({visible:false}));
     grp.add(torus,inner,hit);
-    root.add(grp);
-
-    const item={grp,torus,inner,hit,golden,col,alive:true,born:0};
-    hit.userData.onHit=()=>flyThroughRing(g,item,false);
-    hitTargets.push(hit);
+    return {grp,torus,inner,hit,golden,col,ang,rad,y,alive:true,born:0};
+  }
+  function spawnSkyRing(g){
+    if(g.previewRing){
+      root.remove(g.previewRing.grp);
+      g.previewRing=null;
+    }
+    const spec=g.nextSpec||{ang:.3,rad:3.8,y:2.6,golden:false};
+    const item=buildRingMesh(spec.ang,spec.rad,spec.y,spec.golden,false);
+    root.add(item.grp);
+    item.hit.userData.onHit=()=>flyThroughRing(g,item,false);
+    hitTargets.push(item.hit);
     g.activeRing=item;
+
+    // Preview next ring along the aerial track!
+    const nextAng=spec.ang+.95+Math.random()*.55;
+    const nextRad=3.2+Math.random()*1.3;
+    const nextY=2.0+Math.random()*2.0;
+    const nextGolden=(g.ringCount+1)%3===2;
+    g.nextSpec={ang:nextAng,rad:nextRad,y:nextY,golden:nextGolden};
+    const prev=buildRingMesh(nextAng,nextRad,nextY,nextGolden,true);
+    root.add(prev.grp);
+    g.previewRing=prev;
   }
   function flyThroughRing(g,item,withRoll=false){
     if(!active||active.type!=='rings'||active.ended||!item||!item.alive)return;
@@ -1002,6 +1025,209 @@ export function createMiniGames(ctx){
   }
 
   // =========================================================================
+  // GAME 7: RUNE MOSAIC («Мозаика Рун» — 6×6 Match-3 Puzzle over 3D Island!)
+  // =========================================================================
+  const MOSAIC_GEMS=[
+    {ico:'🔥',bg:'linear-gradient(145deg,#ff9442,#a83214)',bd:'#ffd088',col:0xff9c42},
+    {ico:'🌿',bg:'linear-gradient(145deg,#4ce699,#186b44)',bd:'#9effcc',col:0x52f0a0},
+    {ico:'💧',bg:'linear-gradient(145deg,#5cc8ff,#1b549c)',bd:'#b8ebff',col:0x66ccff},
+    {ico:'🌙',bg:'linear-gradient(145deg,#c97cff,#582296)',bd:'#ecc8ff',col:0xd488ff},
+    {ico:'⭐',bg:'linear-gradient(145deg,#ffe46b,#c47e16)',bd:'#fff4b8',col:0xffe466}
+  ];
+  function findMosaicMatches(board){
+    const matched=new Set();
+    for(let r=0;r<6;r++){
+      let run=1;
+      for(let c=1;c<=6;c++){
+        if(c<6&&board[r*6+c]===board[r*6+c-1]&&board[r*6+c]>=0)run++;
+        else{if(run>=3)for(let k=0;k<run;k++)matched.add(r*6+c-1-k);run=1;}
+      }
+    }
+    for(let c=0;c<6;c++){
+      let run=1;
+      for(let r=1;r<=6;r++){
+        if(r<6&&board[r*6+c]===board[(r-1)*6+c]&&board[r*6+c]>=0)run++;
+        else{if(run>=3)for(let k=0;k<run;k++)matched.add((r-1-k)*6+c);run=1;}
+      }
+    }
+    return matched;
+  }
+  function fillMosaicBoard(){
+    const b=new Array(36).fill(0);
+    for(let i=0;i<36;i++){
+      let gem;
+      do{
+        gem=Math.floor(Math.random()*5);
+        const r=Math.floor(i/6),c=i%6;
+        const badH=c>=2&&b[i-1]===gem&&b[i-2]===gem;
+        const badV=r>=2&&b[i-6]===gem&&b[i-12]===gem;
+        if(!badH&&!badV)break;
+      }while(true);
+      b[i]=gem;
+    }
+    return b;
+  }
+  function updateMosaicHUD(g,sub){
+    els.hudStat.textContent=`Счёт: ${g.score}`+(g.combo>1?` · Комбо ×${g.combo}`:'');
+    els.hudTimer.textContent=`Ходов: ${g.moves}`;
+    if(sub)els.hudSub.textContent=sub;
+  }
+  function renderMosaicBoard(g){
+    if(!els.mosaicGrid)return;
+    els.mosaicGrid.innerHTML='';
+    for(let i=0;i<36;i++){
+      const gem=MOSAIC_GEMS[g.board[i]]||MOSAIC_GEMS[0];
+      const cell=document.createElement('button');
+      cell.type='button';
+      cell.className='mos-cell'+(g.selected===i?' sel':'')+(g.flashSet?.has(i)?' pop':'');
+      cell.style.background=gem.bg;
+      cell.style.borderColor=gem.bd;
+      cell.textContent=gem.ico;
+      cell.onclick=()=>handleMosaicTap(g,i);
+      els.mosaicGrid.append(cell);
+    }
+  }
+  function handleMosaicTap(g,idx){
+    if(!active||active.type!=='mosaic'||active.ended||g.busy)return;
+    if(g.selected===null){g.selected=idx;renderMosaicBoard(g);return;}
+    if(g.selected===idx){g.selected=null;renderMosaicBoard(g);return;}
+    const r1=Math.floor(g.selected/6),c1=g.selected%6,r2=Math.floor(idx/6),c2=idx%6;
+    if(Math.abs(r1-r2)+Math.abs(c1-c2)!==1){g.selected=idx;renderMosaicBoard(g);return;}
+    const a=g.selected,b=idx;g.selected=null;
+    [g.board[a],g.board[b]]=[g.board[b],g.board[a]];
+    const m=findMosaicMatches(g.board);
+    if(!m.size){
+      [g.board[a],g.board[b]]=[g.board[b],g.board[a]];
+      voice.play('fail');
+      updateMosaicHUD(g,'Нужно собрать 3 или больше одинаковых рун в ряд!');
+      renderMosaicBoard(g);
+      return;
+    }
+    g.moves--;g.combo=0;g.busy=true;
+    resolveMosaicCascade(g);
+  }
+  function resolveMosaicCascade(g){
+    const m=findMosaicMatches(g.board);
+    if(!m.size){
+      g.busy=false;g.flashSet=null;renderMosaicBoard(g);
+      if(g.moves<=0){
+        const sp=Math.max(14,Math.round(g.score/14));
+        finishGame('mosaic',g.score,'Мозаика Древа собрана!',sp,Math.max(16,Math.round(g.score/18)),true);
+      }
+      return;
+    }
+    g.combo++;
+    const pts=m.size*12*g.combo+(m.size>=4?30:0);
+    g.score+=pts;
+    g.flashSet=m;
+    const firstGem=MOSAIC_GEMS[g.board[[...m][0]]]||MOSAIC_GEMS[0];
+    voice.play('chime',(g.combo+m.size)%6);
+    pulseHeart.boost(.45+.2*g.combo);
+    const hp=pulseHeart.worldPos(new T.Vector3());
+    burst(hp,firstGem.col,14+m.size*3,2.5,1.0);
+    if(m.size>=4){shockwave(hp,firstGem.col,7.0,false);onCelebrate?.();}
+    updateMosaicHUD(g,g.combo>1?`Каскад ×${g.combo}! +${pts} очков!`:`Собрано ${m.size} рун! +${pts} очков`);
+    renderMosaicBoard(g);
+    setTimeout(()=>{
+      if(!active||active.type!=='mosaic'||active.ended)return;
+      for(const idx of m)g.board[idx]=-1;
+      for(let c=0;c<6;c++){
+        let write=5;
+        for(let r=5;r>=0;r--){
+          if(g.board[r*6+c]>=0){g.board[write*6+c]=g.board[r*6+c];if(write!==r)g.board[r*6+c]=-1;write--;}
+        }
+        while(write>=0){g.board[write*6+c]=Math.floor(Math.random()*5);write--;}
+      }
+      resolveMosaicCascade(g);
+    },260);
+  }
+  function startMosaicGame(){
+    const g={type:'mosaic',moves:16,score:0,combo:0,selected:null,busy:false,flashSet:null,board:fillMosaicBoard()};
+    active=g;
+    els.hudTitle.textContent='Мозаика Рун';
+    updateMosaicHUD(g,'Меняй соседние руны местами — собирай линии по 3, 4 и 5 в ряд!');
+    renderMosaicBoard(g);
+    els.hud.hidden=false;
+    els.runeBar.hidden=true;
+    els.actionBar.hidden=true;
+    if(els.mosaicWrap)els.mosaicWrap.hidden=false;
+    onStateChange?.('mosaic');
+  }
+
+  // =========================================================================
+  // GAME 8: STORM DASH («Гонка сквозь Шторм» — High-Speed Lightning Challenge!)
+  // =========================================================================
+  function spawnStormObj(g){
+    const portrait=innerWidth<innerHeight;
+    const isHazard=Math.random()<.30;
+    const grp=new T.Group();
+    const ang=Math.random()*Math.PI*2;
+    const rad=(portrait?1.8:2.2)+Math.random()*1.8;
+    const baseY=1.4+Math.random()*2.0;
+    const col=isHazard?0x6824b8:0xffe44d;
+    const core=new T.Mesh(
+      isHazard?new T.TorusKnotGeometry(.22,.075,28,6):new T.OctahedronGeometry(.28,0),
+      new T.MeshStandardMaterial({color:col,emissive:isHazard?0x420e88:0xffaa14,emissiveIntensity:1.35,roughness:.18})
+    );
+    const halo=new T.Sprite(new T.SpriteMaterial({map:isHazard?softTex:goldTex,color:isHazard?0x9c4dff:0xfff088,transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.9}));
+    halo.scale.setScalar(isHazard?1.25:1.35);
+    const hit=new T.Mesh(new T.SphereGeometry(portrait?.72:.60,10,8),new T.MeshBasicMaterial({visible:false}));
+    grp.add(core,halo,hit);
+    root.add(grp);
+
+    const item={grp,core,halo,hit,isHazard,ang,rad,baseY,speed:(.72+Math.random()*.55)*(Math.random()<.5?1:-1),phase:Math.random()*6.28,alive:true,born:0};
+    hit.userData.onHit=()=>{
+      if(!active||active.type!=='storm'||active.ended||!item.alive)return;
+      item.alive=false;
+      const wp=item.grp.getWorldPosition(new T.Vector3());
+      root.remove(item.grp);
+      const hi=hitTargets.indexOf(hit);if(hi>=0)hitTargets.splice(hi,1);
+      const gi=g.objs.indexOf(item);if(gi>=0)g.objs.splice(gi,1);
+      if(item.isHazard){
+        g.lives--;g.combo=0;
+        voice.play('fail');
+        triggerFlash(wp,0x9933ff,5.0);
+        burst(wp,0x9c4dff,24,3.2,1.1);
+        updateStormHUD(g,'⚡ Ой! Тёмный вихрь сбил серию! Собирай только золотые молнии!');
+        if(g.lives<=0){
+          const sp=Math.max(12,Math.round(g.score/14));
+          finishGame('storm',g.score,'Шторм утих!',sp,Math.max(14,g.caught*3),g.caught>0);
+          return;
+        }
+      }else{
+        g.caught++;g.combo=Math.min(6,g.combo+1);
+        const pts=25*g.combo;
+        g.score+=pts;
+        voice.play('hit',g.combo);
+        triggerFlash(wp,0xffe866,5.2);
+        burst(wp,0xffe466,26,3.5,1.2);
+        shockwave(wp,0xfff088,7.2,false);
+        onFlyToRing?.(wp,g.combo>=3);
+        updateStormHUD(g,`⚡ Молния ×${g.combo}! +${pts} очков!`);
+      }
+      spawnStormObj(g);
+    };
+    hitTargets.push(hit);
+    g.objs.push(item);
+  }
+  function updateStormHUD(g,sub){
+    els.hudStat.textContent=`⚡ ${g.caught} · Счёт: ${g.score}`+(g.combo>1?` · ×${g.combo}`:'');
+    els.hudTimer.textContent=`${'♥'.repeat(g.lives)} · ${Math.ceil(Math.max(0,g.time))} с`;
+    if(sub)els.hudSub.textContent=sub;
+  }
+  function startStormGame(){
+    const g={type:'storm',time:30,lives:3,score:0,caught:0,combo:0,objs:[]};
+    active=g;
+    for(let i=0;i<6;i++)spawnStormObj(g);
+    els.hudTitle.textContent='Гонка сквозь Шторм';
+    updateStormHUD(g,'Лови ЗОЛОТЫЕ звёздные молнии ⚡ — не трогай фиолетовые вихри!');
+    els.hud.hidden=false;
+    els.runeBar.hidden=true;
+    els.actionBar.hidden=true;
+    onStateChange?.('storm');
+  }
+
+  // =========================================================================
   // START / INTERACTION / TICK
   // =========================================================================
   function startGame(type){
@@ -1017,6 +1243,8 @@ export function createMiniGames(ctx){
     else if(type==='fireflies')startFirefliesGame();
     else if(type==='fishing')startFishingGame();
     else if(type==='rings')startRingsGame();
+    else if(type==='mosaic')startMosaicGame();
+    else if(type==='storm')startStormGame();
   }
 
   // Pointer click hit-test for 3D mini-game objects
@@ -1301,10 +1529,27 @@ export function createMiniGames(ctx){
         item.grp.scale.setScalar(item.born*(1+.06*Math.sin(t*5.5)));
         item.torus.rotation.z+=dt*2.4;
       }
+      if(active.previewRing)active.previewRing.torus.rotation.z-=dt*1.2;
       updateRingsHUD(active);
       if(active.time<=0){
         const sp=Math.max(12,Math.round(active.score/14));
         finishGame('rings',active.score,active.ringCount>=6?'Повелитель небесных ветров!':'Полёт сквозь кольца завершён',sp,Math.max(14,active.ringCount*4),active.ringCount>0);
+      }
+    }else if(active.type==='storm'){
+      active.time-=dt;
+      for(const o of active.objs){
+        if(!o.alive)continue;
+        o.born=Math.min(1,o.born+dt*3.8);
+        o.ang+=o.speed*dt;
+        o.grp.position.set(Math.cos(o.ang)*o.rad,o.baseY+Math.sin(t*3.2+o.phase)*.36,Math.sin(o.ang)*o.rad);
+        o.grp.scale.setScalar(o.born);
+        o.core.rotation.y+=dt*(o.isHazard?4.5:3.2);
+        o.core.rotation.x+=dt*2.2;
+      }
+      updateStormHUD(active);
+      if(active.time<=0){
+        const sp=Math.max(18,Math.round(active.score/13));
+        finishGame('storm',active.score,active.caught>=8?'Повелитель молний!':'Шторм пройден!',sp,Math.max(18,active.caught*4),active.caught>0);
       }
     }
   }

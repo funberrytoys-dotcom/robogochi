@@ -247,7 +247,7 @@ select{width:100%;padding:8px 11px;border-radius:11px;background:rgba(13,24,19,.
   position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:20px;
   background:rgba(7,14,11,.66);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
 }
-#games-sheet[hidden],#stats-sheet[hidden],#upgrade-sheet[hidden],#game-hud[hidden],#rune-bar[hidden],#game-action-bar[hidden],#game-result[hidden]{display:none}
+#games-sheet[hidden],#stats-sheet[hidden],#upgrade-sheet[hidden],#game-hud[hidden],#rune-bar[hidden],#game-action-bar[hidden],#mosaic-wrap[hidden],#game-result[hidden]{display:none}
 .upg-panel{width:min(680px,100%)}
 .upg-meta{
   display:flex;justify-content:space-between;align-items:center;gap:10px;
@@ -383,6 +383,33 @@ select{width:100%;padding:8px 11px;border-radius:11px;background:rgba(13,24,19,.
   box-shadow:0 0 32px rgba(255,204,90,.75),0 10px 28px rgba(0,0,0,.55);
   animation:pulse 0.8s ease-in-out infinite;
 }
+#harvest-pill{
+  pointer-events:auto;margin-top:5px;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:800;
+  background:linear-gradient(180deg,#ffe89e,#d89634);color:#261508;border:1.5px solid #fff3c6;
+  box-shadow:0 4px 16px rgba(255,196,74,.45);
+  animation:pulse 1.6s ease-in-out infinite;
+  align-self:flex-start;
+}
+#harvest-pill[hidden]{display:none}
+#mosaic-wrap{
+  position:fixed;left:50%;top:54%;transform:translate(-50%,-50%);z-index:34;
+  padding:12px;border-radius:22px;
+  background:linear-gradient(165deg,rgba(24,38,31,.82),rgba(14,22,19,.86));
+  border:2px solid rgba(214,167,84,.68);
+  box-shadow:0 20px 56px rgba(4,9,7,.68),inset 0 0 24px rgba(108,245,194,.12);
+}
+#mosaic-grid{
+  display:grid;grid-template-columns:repeat(6,1fr);gap:6px;
+  width:min(340px,calc(100vw - 48px));
+}
+.mos-cell{
+  aspect-ratio:1/1;padding:0;border-radius:12px;font-size:clamp(18px,5vw,24px);
+  display:grid;place-items:center;border:2px solid rgba(255,255,255,.45);
+  box-shadow:inset 0 2px 6px rgba(255,255,255,.32),0 4px 10px rgba(0,0,0,.35);
+  transition:transform .14s ease,box-shadow .14s ease;
+}
+.mos-cell.sel{transform:scale(1.12);box-shadow:0 0 18px #ffe478,inset 0 0 10px #fff;z-index:2}
+.mos-cell.pop{transform:scale(1.22);opacity:.35}
 
 /* Active Mini-Game HUD */
 #game-hud{
@@ -576,6 +603,7 @@ body.film-clean>*:not(canvas):not(#vignette){visibility:hidden!important}
       <circle cx="88" cy="6" r="2.6" fill="#ffcf6b"/>
     </svg>
     <button id="bond-pill" type="button" aria-live="polite" title="Открыть параметры Кочкаря"><span class="bp-lvl">Ур. 1 · Присматривается</span><span class="bp-sparks">✦ 0</span><span class="bp-more">▾</span></button>
+    <button id="harvest-pill" type="button" hidden title="Собрать созревший урожай с Древа Сердца">✨ Урожай +6 ✦</button>
   </div>
   <div id="tools">
     <div id="island-switch" class="island-switch" role="group" aria-label="Твои острова">
@@ -760,6 +788,32 @@ body.film-clean>*:not(canvas):not(#vignette){visibility:hidden!important}
           <button class="gc-play locked" type="button" data-game="rings">Открыть · ✦ 35</button>
         </div>
       </article>
+      <article class="game-card">
+        <div class="gc-top">
+          <div class="gc-icon">🧩</div>
+          <div>
+            <h3 class="gc-title">Мозаика Рун</h3>
+            <p class="gc-desc">Спокойная головоломка 3-в-ряд на фоне живого острова! Каждая линия заряжает Древо Сердца.</p>
+          </div>
+        </div>
+        <div class="gc-foot">
+          <span class="gc-best" data-best="mosaic">Закрыто · ✦ 45</span>
+          <button class="gc-play locked" type="button" data-game="mosaic">Открыть · ✦ 45</button>
+        </div>
+      </article>
+      <article class="game-card">
+        <div class="gc-top">
+          <div class="gc-icon">⚡</div>
+          <div>
+            <h3 class="gc-title">Гонка сквозь Шторм</h3>
+            <p class="gc-desc">Экшн-испытание! Лови золотые звёздные молнии комбо-сериями и избегай тёмных вихрей! (8+)</p>
+          </div>
+        </div>
+        <div class="gc-foot">
+          <span class="gc-best" data-best="storm">Закрыто · ✦ 60</span>
+          <button class="gc-play locked" type="button" data-game="storm">Открыть · ✦ 60</button>
+        </div>
+      </article>
     </div>
   </div>
 </div>
@@ -849,6 +903,9 @@ body.film-clean>*:not(canvas):not(#vignette){visibility:hidden!important}
 <div id="rune-bar" hidden aria-label="Руны Эха Сердца"></div>
 <div id="game-action-bar" hidden>
   <button id="game-action-btn" type="button">🎣 Тяни!</button>
+</div>
+<div id="mosaic-wrap" hidden aria-label="Мозаика Рун">
+  <div id="mosaic-grid"></div>
 </div>
 
 <div id="game-result" hidden role="dialog" aria-modal="true">

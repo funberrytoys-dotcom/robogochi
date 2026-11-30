@@ -117,7 +117,7 @@ async function main(){
 
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(38,1,.07,180),controls=new OrbitControls(camera,canvas);
   const gltf=new GLTFLoader(),read=k=>gltf.parseAsync(Uint8Array.from(atob(data[k]),c=>c.charCodeAt(0)).buffer,'');
-  const decorKeys=['lighthouse','pier','flag','lantern','tent','arch','chest'];
+  const decorKeys=['lighthouse','pier','flag','lantern','tent','arch','chest','statue','tower','crystal'];
   const [dragon,land,treeModel,rockModel,sky,ridge,fork,grassM,fernM,flowerM,bushM,baby,moonGltf,...decorRaw]=await Promise.all([
     read('dragon'),read('plateau'),read('elderTree'),read('rock'),makeWeather(scene,data,isMobile),
     read('ridge'),read('fork'),read('grass'),read('fern'),read('flower'),read('bush'),data.baby?read('baby'):null,data.moon?read('moon'):null,
@@ -724,10 +724,13 @@ async function main(){
         }else if(gameType==='fishing'){
           setCameraGoal(new T.Vector3(9.2,narrow?4.9:3.7,9.6),new T.Vector3(4.5,surface(0,0)-.15,3.5));
           desiredFacing=Math.atan2(4.6-pos.x,3.5-pos.y);
-        }else if(gameType==='rings'){
+        }else if(gameType==='rings'||gameType==='storm'){
           const d=narrow?16.2:14.2;
           setCameraGoal(new T.Vector3(.55*d,.32*d+.8,.82*d),new T.Vector3(0,2.0,0));
           phase='fly';age=0;limit=40;
+        }else if(gameType==='mosaic'){
+          const d=narrow?15.0:12.6;
+          setCameraGoal(new T.Vector3(.25*d,.28*d+.35,.92*d),new T.Vector3(-1.2,1.2,0));
         }else{
           const d=narrow?14.4:12.4;
           setCameraGoal(new T.Vector3(.58*d,.22*d+.25,.78*d),new T.Vector3(0,narrow?-.15:.45,0));
@@ -826,7 +829,11 @@ async function main(){
     }
   });
   builder.setTreeTricks(treeTricks);
-  games.setBonusProvider(treeTricks);
+  games.setBonusProvider({
+    rewardMultiplier:()=>treeTricks.rewardMultiplier(activeIsland),
+    hasTrick:id=>treeTricks.hasTrick(id),
+    hasPier:()=>builder.hasPier(activeIsland)
+  });
 
   let evoT=1,evoFrom=1;
   const easeBack=t=>{const c=1.70158;return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2)};

@@ -33,14 +33,14 @@ function loadTreeState() {
     const norm = s => ({
       level: Math.min(10, Math.max(1, Number(s?.level) || 1)),
       lastHarvest: Number(s?.lastHarvest) || (Date.now() - HARVEST_INTERVAL_MS),
-      blessing: Boolean(s?.blessing)
+      aura: typeof s?.aura === 'string' ? s.aura : (s?.blessing ? 'aurora' : 'off')
     });
     return { kochkar: norm(raw?.kochkar), moon: norm(raw?.moon) };
   } catch {
     const now = Date.now() - HARVEST_INTERVAL_MS;
     return {
-      kochkar: { level: 1, lastHarvest: now, blessing: false },
-      moon: { level: 1, lastHarvest: now, blessing: false }
+      kochkar: { level: 1, lastHarvest: now, aura: 'off' },
+      moon: { level: 1, lastHarvest: now, aura: 'off' }
     };
   }
 }
@@ -209,9 +209,9 @@ export function createTreeTricks(ctx) {
       }
     }
 
-    // Lv 8+ Blessing: Falling magical starlight petals around the island!
-    if (lv >= 8 && st.blessing) {
-      const cnt = 42;
+    // Lv 5+ Aura: Falling magical starlight petals when aura is 'starfall' or 'aurora'!
+    if (lv >= 5 && (st.aura === 'starfall' || st.aura === 'aurora')) {
+      const cnt = st.aura === 'aurora' ? 54 : 34;
       const arr = new Float32Array(cnt * 3);
       const orig = [];
       for (let i = 0; i < cnt; i++) {
@@ -225,8 +225,8 @@ export function createTreeTricks(ctx) {
       geo.setAttribute('position', new T.BufferAttribute(arr, 3));
       const pts = new T.Points(geo, new T.PointsMaterial({
         map: isMoon ? moonGlow : ambGlow,
-        color: isMoon ? 0xebcbff : 0xffb8d8,
-        size: 0.42, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0.92
+        color: st.aura === 'aurora' ? (isMoon ? 0xe4b8ff : 0xffb8dc) : 0xffe488,
+        size: st.aura === 'aurora' ? 0.44 : 0.38, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0.92
       }));
       grp.add(pts);
       starfallPts[isleKey] = { pts, geo, arr, orig, baseY: ty };
@@ -252,7 +252,7 @@ export function createTreeTricks(ctx) {
     grp.add(fg);
 
     if (isleKey === 'kochkar' && onBloomChange) {
-      onBloomChange(st.level >= 8 && st.blessing ? 1 : 0);
+      onBloomChange(lv >= 5 && (st.aura === 'sakura' || st.aura === 'aurora') ? 1 : 0);
     }
   }
 
@@ -295,7 +295,8 @@ export function createTreeTricks(ctx) {
     if (prog.sparks < nextDef.cost) return false;
     prog.sparks -= nextDef.cost;
     st.level += 1;
-    if (st.level >= 8) st.blessing = true;
+    if (st.level === 5 && st.aura === 'off') st.aura = 'sakura';
+    if (st.level >= 8) st.aura = 'aurora';
     saveTree();
     games.award(0, 22, false);
     voice.play('win');
@@ -312,10 +313,12 @@ export function createTreeTricks(ctx) {
     return true;
   }
 
+  const AURA_LABELS = { off: '🌤 Погода Древа: Обычная', sakura: '🌸 Погода Древа: Сакура', starfall: '✨ Погода Древа: Звездопад', aurora: '🌌 Погода Древа: Сияние' };
   function toggleBlessing(isleKey = getActiveIsland()) {
     const st = treeState[isleKey];
-    if (st.level < 8) return false;
-    st.blessing = !st.blessing;
+    if (st.level < 5) return false;
+    const order = st.level >= 8 ? ['off', 'sakura', 'starfall', 'aurora'] : ['off', 'sakura', 'starfall'];
+    st.aura = order[(order.indexOf(st.aura) + 1) % order.length];
     saveTree();
     rebuildTreeVisuals(isleKey);
     voice.play('chime', 4);
@@ -323,7 +326,7 @@ export function createTreeTricks(ctx) {
     if (cfg) {
       games.burst(new T.Vector3(cfg.treePos.x, cfg.baseY + 2.6, cfg.treePos.y), 0xffb8dc, 26, 3.0, 1.1);
     }
-    return st.blessing;
+    return st.aura;
   }
 
   function unlockTrick(trickId) {
@@ -401,7 +404,7 @@ export function createTreeTricks(ctx) {
         <button type="button" class="upg-buy" id="tree-harvest-btn" ${harv.ready ? '' : 'disabled'}>
           ${harv.ready ? `✨ Собрать урожай · +${harv.amount} ✦` : `⏳ Урожай через ${harv.secLeft} с`}
         </button>
-        ${st.level >= 8 ? `<button type="button" class="sky-chip" id="tree-bless-btn">${st.blessing ? '🌸 Цветение и Звездопад: ВКЛ' : '🌸 Включить Цветение'}</button>` : ''}
+        ${st.level >= 5 ? `<button type="button" class="sky-chip" id="tree-bless-btn">${AURA_LABELS[st.aura] || AURA_LABELS.off}</button>` : ''}
         <button type="button" class="upg-buy" id="tree-lvlup-btn" ${!nextDef || sparks < nextDef.cost ? 'disabled' : ''}>
           ${nextDef ? `Улучшить до Ур. ${nextDef.lv} · ✦ ${nextDef.cost}` : 'Максимум Ур. 10 ✦'}
         </button>
@@ -447,7 +450,29 @@ export function createTreeTricks(ctx) {
     }
   }
 
+  const harvestPill = document.querySelector('#harvest-pill');
+  if (harvestPill) {
+    harvestPill.onclick = () => {
+      voice.start();
+      const got = collectHarvest(getActiveIsland());
+      if (got > 0) {
+        const hintEl = document.querySelector('#hint');
+        if (hintEl) hintEl.textContent = `✨ Собран урожай Древа Сердца: +${got} ✦ Искр!`;
+      }
+    };
+  }
+  let hudTick = 0;
+
   function update(dt, t) {
+    hudTick += dt;
+    if (hudTick > 0.6) {
+      hudTick = 0;
+      if (harvestPill) {
+        const cur = getHarvestInfo(getActiveIsland());
+        harvestPill.hidden = !cur.ready;
+        if (cur.ready) harvestPill.textContent = `✨ Урожай +${cur.amount} ✦`;
+      }
+    }
     for (const k of ['kochkar', 'moon']) {
       const info = getHarvestInfo(k);
       if (harvestFruits[k]) harvestFruits[k].visible = info.ready;
