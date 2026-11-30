@@ -170,20 +170,30 @@ def bake():
         ao_px = interp(v_ao[:, None], ids, barys, tri)
 
         # Winner-takes-all sharp blending (w_sharp = w^5) -> ZERO double-exposure ghosted feathers!
+        # On the nose bridge ONLY (x in [0.036, 0.064], y>0.56, z>0.39), mirror onto the spotless left nose bridge
+        # so the far eye NEVER bleeds a sliver onto the bridge while keeping the right eye socket 100% sharp & registered!
+        X_SYM = 0.064
+        face_r = (world[:, 1] > 0.56) & (world[:, 2] > 0.395) & (world[:, 0] > 0.036) & (world[:, 0] < X_SYM) & (normal[:, 2] > 0.15)
         w_sum = np.zeros((len(ids), 1), 'f')
         w_max = np.zeros((len(ids), 1), 'f')
         total = np.zeros((len(ids), 3), 'f')
         for vname, axes, scale, off, z, img, good, prio in arr:
-            q = world @ axes
+            w_eval = world.copy()
+            n_eval = normal.copy()
+            if vname in ('portrait', 'left') and np.any(face_r):
+                w_eval[face_r, 0] = 2.0 * X_SYM - w_eval[face_r, 0]
+                n_eval[face_r, 0] = -n_eval[face_r, 0]
+            q = w_eval @ axes
             xy = np.rint(q[:, :2] * scale + off).astype(int)
             x = np.clip(xy[:, 0], 0, 1023)
             y = np.clip(xy[:, 1], 0, 1023)
-            ndot = np.clip((normal @ axes[:, 2] - 0.20) / 0.72, 0, 1)
+            ndot = np.clip((n_eval @ axes[:, 2] - 0.20) / 0.72, 0, 1)
             zvis = np.clip((0.011 - np.abs(q[:, 2] - z[y, x])) / 0.006, 0, 1)
             edge = np.clip((good[y, x] - 3.2) / 6.0, 0, 1)
-            # Keep right-view strictly on right-facing flank/wing (avoids rear-wing mismatch!)
+            # Keep right-view strictly off the mirrored front face & strictly on right-facing flank/wing!
             if vname == 'right':
                 ndot *= np.clip((-normal[:, 0] - 0.15) / 0.55, 0, 1)
+                ndot[face_r] = 0.0
             w_raw = ndot * zvis * edge * prio
             w_sharp = (w_raw ** 5.0)
             total += w_sharp[:, None] * img[y, x]
@@ -193,6 +203,13 @@ def bake():
         base = result[row:row + 128][mask].astype('f')
         blend = np.clip(w_max * 1.45, 0.0, 0.98)
         proj = total / np.maximum(1e-12, w_sum)
+        # Nose-bridge chrominance safety guard: never allow stray dark/blue eye pixels onto smooth lavender nose skin!
+        on_bridge = (np.abs(world[:, 0] - X_SYM) < 0.026) & (world[:, 1] > 0.57) & (world[:, 1] < 0.68) & (world[:, 2] > 0.40)
+        base_is_skin = (base[:, 0] > 140) & (base[:, 1] > 110) & (base[:, 2] > 145) & ((base[:, 2] - base[:, 0]) < 38)
+        proj_is_stray = (proj.min(1) < 88) | ((proj[:, 2] - proj[:, 0]) > 42) | ((proj[:, 0] - proj[:, 2]) > 30)
+        stray = on_bridge & base_is_skin & proj_is_stray
+        if np.any(stray):
+            blend[stray] = 0.0
         col = base * (1.0 - blend) + proj * blend
         # Gentle, clean 3D royal-violet AO in crevices (preserves silky pearl-cream & vibrant feathers!)
         ao_tint = np.array([0.74, 0.64, 0.90], np.float32) * (1.0 - ao_px) + np.array([1.02, 1.01, 1.00], np.float32) * ao_px

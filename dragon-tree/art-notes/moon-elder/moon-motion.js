@@ -554,11 +554,22 @@ export function createMoonMotion(dragonScene) {
       addDeg(neck1,   4 * crouch + 12 * air, 0, 0);
       addDeg(head,  -18 * crouch - 102 * air, 0, 0);
 
+      // Pegasus liftoff: arm stays cleanly at shoulders (sh[0] = -18° -> net +40°), while elbow & feather fans
+      // angle sleekly horizontal/back (+14°/+22°), folding cleanly on upstroke and snapping wide on downstroke!
       const sp = smooth((u - 0.14) / 0.40);
-      const sh = [lerp(0, -50 * air - 9 * sL, sp), lerp(12 * crouch, -4 - 10 * sL, sp), 16 * crouch + sp * (-24 + 36 * sL)];
-      const el = [lerp(0, -4 * eL, sp),            lerp(0, -8, sp),                      sp * (-18 + 24 * eL)];
-      const f0 = [0,                               lerp(0, -5, sp),                      sp * (-10 + 22 * wL)];
-      const f1 = [0,                               0,                                    sp * (-8 + 20 * wL)];
+      const liftUpFold = smooth(Math.cos(flapPhase)) * air;
+      const sh = [
+        lerp(0, -18 - 4 * liftUpFold, sp),
+        lerp(12 * crouch, 4 - 10 * Math.sin(flapPhase) + 14 * liftUpFold, sp),
+        16 * crouch + sp * (-18 + 30 * sL)
+      ];
+      const el = [
+        lerp(0, 10, sp),
+        lerp(0, -8 + 26 * liftUpFold, sp),
+        sp * (-18 - 18 * liftUpFold + 10 * eL)
+      ];
+      const f0 = [lerp(0, 22, sp), lerp(0, -4 + 14 * liftUpFold, sp), sp * (-6 - 20 * liftUpFold + 12 * wL)];
+      const f1 = [lerp(0, 16, sp), 0,                                 sp * (-4 - 22 * liftUpFold + 14 * wL)];
       applyWing(wingL, sh, el, f0, f1, lerp(8, 16, sp), 5);
       applyWing(wingR, sh, el, f0, f1, lerp(8, 16, sp), 5);
 
@@ -581,19 +592,25 @@ export function createMoonMotion(dragonScene) {
       tgtNeckExt = 0.16 + 0.05 * d + 0.02 * glide;
       flapPhase += dt * lerp(4.6 - 1.1 * d, 1.4, glide);
 
-      // True avian stroke: brisker wide power downstroke, tucked elbow recovery on upstroke!
+      // TRUE PEGASUS / EAGLE WING BIOMECHANICS:
+      // In bind pose, feathers hang vertically DOWN (-Y); spine1+2+3 (+58°) + sh[0] (+14°) = +72° rotates the
+      // entire wing into a TRUE HORIZONTAL PEGASUS AIRFOIL (leading edge forward, golden feathers streaming BACK -Z!).
+      //   - Power downstroke (downPush > 0): wings snap WIDE OPEN & sweep deeply DOWN + slightly forward,
+      //     outer golden primary feathers flex gracefully UPWARD under air pressure!
+      //   - Upstroke recovery (upFold > 0): elbow FOLDS INWARD & BACK (+28° yaw, -28° droop) and primary feathers
+      //     trail cleanly back/down like a real Pegasus/swan slicing upward through the air!
       const rawSin = Math.sin(flapPhase);
-      const sL = (rawSin + 0.22 * Math.sin(2 * flapPhase)) * amp;
-      const eL = Math.sin(flapPhase - 0.52) * amp;
-      const wL = Math.sin(flapPhase - 0.98) * amp;
-      const upFold = Math.max(0, rawSin) * amp; // folds elbow & feathers neatly on upstroke!
+      const rawCos = Math.cos(flapPhase); // >0 while lifting UP (upstroke fold!), <0 while plunging DOWN (power push!)
+      const sL = (rawSin + 0.16 * Math.sin(2 * flapPhase)) * amp;
+      const upFold   = smooth(rawCos) * amp;         // peaks cleanly on the upward recovery stroke!
+      const downPush = smooth(-rawCos) * amp;        // peaks cleanly on the downward power stroke!
       const fl = Math.sin(clock * 26) * d;
-      const windTip = Math.sin(clock * 7.5) * 3.5 * glide;
-      // Strong organic body surge UP as wings sweep powerfully DOWN!
-      const bob = -Math.sin(flapPhase - 0.22) * amp;
+      const windTip = Math.sin(clock * 7.2) * 3.5 * glide;
+      // Body surges UP as wings sweep powerfully DOWN!
+      const bob = -Math.sin(flapPhase - 0.25) * amp;
       const bankDeg = clamp(bank / DEG, -36, 36);
 
-      tgtRootOff[1] += 0.024 + 0.040 * bob;
+      tgtRootOff[1] += 0.024 + 0.042 * bob;
 
       // ALL 4 LEGS TIGHTLY TUCKED FLUSH ALONG BELLY & TAIL BASE
       applyFlightLegs(1.0 + 0.08 * d, 0, bob, 56 + 6 * d);
@@ -607,20 +624,50 @@ export function createMoonMotion(dragonScene) {
       addDeg(neck1,  12 + 2.6 * bob + 3 * d,         -bankDeg * 0.32,  bankDeg * 0.12);
       addDeg(head, -102 + 2.8 * bob - 8 * d,         -bankDeg * 0.38,  bankDeg * 0.34);
 
-      // WIDE POWER WINGBEATS <-> MAJESTIC ARCHED THERMAL GLIDES <-> FALCON DIVE!
-      const shGlideZ = -20 + 3 * Math.sin(clock * 2.2);
-      const sh = [
-        lerp(lerp(-50 - 9 * sL, -46, glide), -56 + 2 * fl, d),
-        lerp(lerp(-4 - 11 * sL + 8 * upFold, -8, glide), 28, d),
-        lerp(lerp(-24 + 36 * sL, shGlideZ, glide), -24 + 3 * fl, d)
+      // PEGASUS HORIZONTAL WING STROKE <-> WIDE THERMAL GLIDE <-> SLEEK FOLDED FALCON DIVE!
+      // Key geometry separation:
+      //   - sh[0] = -18° (net +40° with spine) keeps the shoulder/elbow wing-arm cleanly OUT & BACK (never poking into head!)
+      //   - el[0] = +10° + f0[0] = +22° + f1[0] = +16° sweeps ONLY the feathered blade flat & backward (-Z) like a Pegasus!
+      //   - Power downstroke (downPush): wings open WIDE out to the sides & sweep powerfully down below belly!
+      //   - Pegasus upstroke fold (upFold): elbows lift cleanly behind shoulders while wrist & golden feathers fold back & down!
+      const shFlap = [
+        -18 - 6 * upFold + 4 * downPush,             // arm stays cleanly behind head/shoulders across full cycle!
+        4 - 14 * downPush + 18 * upFold,             // reaches out/forward on power push, sweeps back on upstroke!
+        -18 + 32 * sL                                // smooth deep sweep: +53° graceful V arch <-> -11° deep downstroke!
       ];
-      const el = [
-        lerp(-4 * eL, -3, d),
-        lerp(lerp(-8 + 14 * upFold, -12, glide), 18, d),
-        lerp(lerp(-18 + 24 * eL, -16 + windTip * 0.5, glide), -16 + 3 * fl, d)
+      const elFlap = [
+        10 + 4 * upFold,                             // tilts outer wing horizontally into airflow
+        -12 * downPush + 26 * upFold,                // unfolds wide on power stroke, folds back like a Pegasus on upstroke!
+        -22 * downPush - 24 * upFold - 8             // full wide span on downstroke, sleek folded droop on upstroke!
       ];
-      const f0 = [0, lerp(-5 + 8 * upFold, 12, d), lerp(lerp(-10 + 22 * wL, -10 + windTip, glide), -12 + 4 * fl, d)];
-      const f1 = [0, 0,                            lerp(lerp(-8 + 20 * wL,  -8 + windTip * 1.4, glide), -10 + 4 * fl, d)];
+      const f0Flap = [
+        22 + 6 * upFold,                             // feathers stream cleanly BACK (-Z) along the wind!
+        -6 * downPush + 16 * upFold,
+        14 * downPush - 22 * upFold - 4              // primaries flex UP under lift on downstroke, trail softly DOWN on upstroke!
+      ];
+      const f1Flap = [
+        16 + 4 * upFold,
+        0,
+        18 * downPush - 26 * upFold - 2              // silky golden tips whip smoothly in aerodynamic follow-through!
+      ];
+
+      // Majestic Thermal Glide: flat horizontal wide outstretched Pegasus wings, tips arched gently up!
+      const shGlide = [-16, 10, -28 + 3 * Math.sin(clock * 2.2)];
+      const elGlide = [12, -10, -22 + windTip * 0.4];
+      const f0Glide = [24, -2,  -4 + windTip];
+      const f1Glide = [18,  0,   6 + windTip * 1.3];
+
+      // Falcon Power Dive: wings folded sleekly back & flush along flanks!
+      const shDive = [-14 + 2 * fl, 36, -24 + 3 * fl];
+      const elDive = [10, 30, -28 + 3 * fl];
+      const f0Dive = [22, 16, -18 + 4 * fl];
+      const f1Dive = [16,  0, -14 + 4 * fl];
+
+      const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+      const sh = mix3(mix3(shFlap, shGlide, glide), shDive, d);
+      const el = mix3(mix3(elFlap, elGlide, glide), elDive, d);
+      const f0 = mix3(mix3(f0Flap, f0Glide, glide), f0Dive, d);
+      const f1 = mix3(mix3(f1Flap, f1Glide, glide), f1Dive, d);
       applyWing(wingL, sh, el, f0, f1, 16, 5);
       applyWing(wingR, sh, el, f0, f1, 16, 5);
 
@@ -655,10 +702,11 @@ export function createMoonMotion(dragonScene) {
       addDeg(neck1,  12 * stretchLeft, 0, 0);
       addDeg(head, -102 * stretchLeft + 12 * flare - 8 * impact, 0, 0);
 
-      const sh = [-48 * stretchLeft - 12 * flare - 6 * brk, -14 * flare, (-20 + 30 * brk) * airW];
-      const el = [0, -8 * flare, (-14 + 20 * brk) * airW];
-      const f0 = [0, -5 * flare, (-8 + 18 * brk) * airW];
-      const f1 = [0, 0,          (-6 + 16 * brk) * airW];
+      // Strong Pegasus braking wing flare settling gently to rest
+      const sh = [-18 * stretchLeft - 14 * flare - 6 * brk, -14 * flare, (-18 + 30 * brk) * airW];
+      const el = [10 * stretchLeft, -8 * flare, (-16 + 18 * brk) * airW];
+      const f0 = [20 * stretchLeft, -5 * flare, (-8 + 16 * brk) * airW];
+      const f1 = [14 * stretchLeft, 0,          (-4 + 14 * brk) * airW];
       applyWing(wingL, sh, el, f0, f1, lerp(8, 16, airW), 5);
       applyWing(wingR, sh, el, f0, f1, lerp(8, 16, airW), 5);
 
