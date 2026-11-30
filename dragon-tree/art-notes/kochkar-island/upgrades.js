@@ -466,9 +466,40 @@ export function createUpgrades(ctx){
     }
   }
 
+  function appendCards(container,onAfterBuy){
+    const sparks=games.progress().sparks;
+    for(const def of UPGRADE_DEFS){
+      if(def.id==='island')continue;
+      const lv=levels[def.id];
+      const next=lv<3?def.levels[lv]:null;
+      const canBuy=Boolean(next&&sparks>=next.cost);
+      const pips=[0,1,2].map(i=>`<span class="up-pip${i<lv?' on':''}">◆</span>`).join('');
+      const card=document.createElement('article');
+      card.className='upg-card';
+      card.innerHTML=`
+        <div class="upg-top">
+          <div class="upg-ico">${def.icon}</div>
+          <div class="upg-copy">
+            <div class="upg-head"><h3>${def.title}</h3><span class="up-pips">${pips}</span></div>
+            <p class="upg-desc">${next?`<b>${next.name}:</b> ${next.desc}`:'Максимальный уровень — зона сияет во всей красе!'}</p>
+          </div>
+        </div>
+        <div class="upg-foot">
+          <span class="upg-lv">Уровень ${lv} / 3</span>
+          <button type="button" class="upg-buy" ${!next||!canBuy?'disabled':''}>
+            ${next?`Улучшить · ✦ ${next.cost}`:'Максимум ✦'}
+          </button>
+        </div>`;
+      const btn=card.querySelector('.upg-buy');
+      if(btn&&next)btn.onclick=()=>{buy(def.id);onAfterBuy?.()};
+      container.append(card);
+    }
+  }
+
   return {
     update,
     renderUI,
+    appendCards,
     buy,
     levels:()=>({...levels}),
     bonuses:()=>({

@@ -12,6 +12,7 @@ import {enhanceDragonLook} from './dragon-look.js';
 import {createMoonMotion} from '../moon-elder/moon-motion.js';
 import {enhanceMoonLook} from '../moon-elder/moon-look.js';
 import {createUpgrades} from './upgrades.js';
+import {createBuilder} from './builder.js';
 import {createEgg} from './egg.js';
 
 const canvas=document.querySelector('canvas'),loading=document.querySelector('#loading');
@@ -115,10 +116,14 @@ async function main(){
 
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(38,1,.07,180),controls=new OrbitControls(camera,canvas);
   const gltf=new GLTFLoader(),read=k=>gltf.parseAsync(Uint8Array.from(atob(data[k]),c=>c.charCodeAt(0)).buffer,'');
-  const [dragon,land,treeModel,rockModel,sky,ridge,fork,grassM,fernM,flowerM,bushM,baby,moonGltf]=await Promise.all([
+  const decorKeys=['lighthouse','pier','flag','lantern','tent','arch','chest'];
+  const [dragon,land,treeModel,rockModel,sky,ridge,fork,grassM,fernM,flowerM,bushM,baby,moonGltf,...decorRaw]=await Promise.all([
     read('dragon'),read('plateau'),read('elderTree'),read('rock'),makeWeather(scene,data,isMobile),
-    read('ridge'),read('fork'),read('grass'),read('fern'),read('flower'),read('bush'),data.baby?read('baby'):null,data.moon?read('moon'):null
+    read('ridge'),read('fork'),read('grass'),read('fern'),read('flower'),read('bush'),data.baby?read('baby'):null,data.moon?read('moon'):null,
+    ...decorKeys.map(k=>data['decor_'+k]?read('decor_'+k):null)
   ]);
+  const decorModels={};
+  decorKeys.forEach((k,i)=>{if(decorRaw[i]?.scene)decorModels[k]=decorRaw[i].scene});
   const plants=[grassM,fernM,flowerM,bushM];
 
   function sized(node,size,axis,ground){
@@ -728,6 +733,22 @@ async function main(){
     scene,plateau,tree,treePos,surface,rockProto:rock,islandProto,pulseHeart,voice,games,tweakStats
   });
 
+  const builder=createBuilder({
+    scene,
+    islands:{
+      kochkar:{center:new T.Vector3(0,0,0),baseY:surface(0,0),surface,treePos,heart:pulseHeart},
+      moon:moonNeighbor?{center:moonNeighbor.center,baseY:moonNeighbor.baseY,surface:moonNeighbor.surface,treePos:moonNeighbor.treePos,heart:moonNeighbor.heart}:null
+    },
+    islandProto,
+    plateau,
+    decorModels,
+    games,
+    voice,
+    tweakStats,
+    getActiveIsland:()=>activeIsland,
+    upgrades
+  });
+
   let evoT=1,evoFrom=1;
   const easeBack=t=>{const c=1.70158;return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2)};
   function evolve(key){
@@ -1027,6 +1048,7 @@ async function main(){
   function switchIsland(which,preset=0){
     if(which==='moon'&&!moonNeighbor)return;
     if(games.isActive())return;
+    builder.stopPlacing();
     activeIsland=which==='moon'?'moon':'kochkar';
     document.body.classList.toggle('island-moon',activeIsland==='moon');
     islandBtns.forEach(b=>b.classList.toggle('active',b.dataset.island===activeIsland));
@@ -1039,6 +1061,7 @@ async function main(){
       hint.textContent=eggMode?'Постучи по яйцу три раза':'Нажми на Древо или открой ✦ Игры';
     }
     renderStatsUI();
+    if(!document.querySelector('#upgrade-sheet')?.hidden)builder.renderUI();
     applyCamPreset(preset);
   }
   islandBtns.forEach(b=>{b.onclick=()=>{voice.start();switchIsland(b.dataset.island,0)}});
@@ -1090,6 +1113,10 @@ async function main(){
     }
     const nx=e.clientX/canvas.clientWidth*2-1,ny=1-e.clientY/canvas.clientHeight*2;
     petRay.setFromCamera(new T.Vector2(nx,ny),camera);
+    if(builder.isPlacing()){
+      builder.handleTap(petRay);
+      return;
+    }
     // Tap directly on Moon Dragon, her Lunar Heart Tree, or her Moon Island!
     if(moonNeighbor){
       if(petRay.intersectObject(moonNeighbor.model,true).length){
@@ -1604,6 +1631,7 @@ async function main(){
     for(const g of guests)updateGuest(g,dt);
     games.update(dt,clock);
     upgrades.update(dt,clock);
+    builder.update(dt,clock,skyState);
 
     if(activeIsland==='moon'&&moonNeighbor&&!games.isActive()){
       mood.textContent=moonNames[moonNeighbor.phase]||moonNames.idle;
@@ -1661,6 +1689,7 @@ async function main(){
     status(){return {phase,age,pos:pos.toArray(),safe:nav.valid(pos.x,pos.y),clearance,bones:skeleton.visible,groundY,burial:burial.value,camera:camera.position.toArray(),sky:skyState,triangles:renderer.info.render.triangles,treeY:tree.position.y,game:games.type(),jawDeg:rig.getJawDeg(),zzz:zSprites.length,dust:dustClouds.length,stats:{...stats},progress:games.progress()}},
     games,
     upgrades,
+    builder,
     tuck:rig.tuck,
     flex:rig.legFlex,
     get dragon(){return pose.children[0]},

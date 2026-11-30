@@ -251,9 +251,33 @@ select{width:100%;padding:8px 11px;border-radius:11px;background:rgba(13,24,19,.
 .upg-panel{width:min(680px,100%)}
 .upg-meta{
   display:flex;justify-content:space-between;align-items:center;gap:10px;
-  padding:8px 12px;border-radius:14px;margin-bottom:12px;
+  padding:8px 12px;border-radius:14px;margin-bottom:10px;
   background:rgba(16,42,32,.72);border:1px solid rgba(214,167,84,.42);
   font-size:12.5px;color:#ead9b4;font-weight:600;
+}
+#upg-tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+#upg-tabs button{
+  flex:1 1 auto;padding:7px 12px;border-radius:999px;font-size:12.5px;font-weight:700;
+  background:rgba(18,34,28,.82);border:1.5px solid rgba(214,167,84,.38);color:#e4d6b6;box-shadow:none;
+}
+#upg-tabs button.active{
+  background:linear-gradient(180deg,#2a6b52,#163e30);border-color:var(--crystal);color:#f4fff9;
+  box-shadow:0 0 14px rgba(108,245,194,.28);
+}
+.slot-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+#place-bar{
+  position:fixed;bottom:max(96px,calc(env(safe-area-inset-bottom) + 88px));left:50%;transform:translateX(-50%);
+  z-index:38;pointer-events:auto;display:flex;align-items:center;gap:10px;
+  padding:9px 14px;border-radius:999px;max-width:calc(100vw - 24px);
+  background:linear-gradient(180deg,rgba(42,30,18,.95),rgba(18,38,30,.96));
+  border:2px solid var(--gold-bright);
+  box-shadow:0 12px 34px rgba(4,9,7,.68),0 0 22px rgba(255,216,120,.32);
+  font-size:13px;font-weight:700;color:#fff6dc;
+}
+#place-bar[hidden]{display:none}
+#place-done{
+  padding:5px 13px;border-radius:999px;font-size:12.5px;font-weight:800;
+  background:linear-gradient(180deg,#ffe4a0,#db9f48);color:#2b1b0f;border-color:#ffefc0;
 }
 #upg-sparks{color:#ffd878;font-size:14px;font-weight:800;white-space:nowrap}
 #upg-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(265px,1fr));gap:10px}
@@ -722,15 +746,25 @@ body.film-clean>*:not(canvas):not(#vignette){visibility:hidden!important}
   <div class="sheet-panel upg-panel">
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
-      <h2 id="upg-title">Развитие острова и Древа</h2>
+      <h2 id="upg-title">Мастерская острова</h2>
       <button id="close-upg" type="button" aria-label="Закрыть">✕</button>
     </div>
     <div class="upg-meta">
-      <span id="upg-tier">Малый островок · Улучшено 0 / 12</span>
+      <span id="upg-tier">Участки: 0/4 · Декор: 0 · Гирлянды: 0/3</span>
       <span id="upg-sparks">✦ 0</span>
+    </div>
+    <div id="upg-tabs" role="tablist">
+      <button type="button" data-tab="plots" class="active">🏝️ Участки</button>
+      <button type="button" data-tab="decor">🏮 Украшения</button>
+      <button type="button" data-tab="garlands">✨ Гирлянды и Древо</button>
     </div>
     <div id="upg-list"></div>
   </div>
+</div>
+
+<div id="place-bar" hidden>
+  <span id="place-title">Выбери точку на острове</span>
+  <button id="place-done" type="button">Готово</button>
 </div>
 
 <div id="game-hud" hidden>

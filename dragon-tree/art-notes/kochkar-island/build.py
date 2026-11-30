@@ -103,6 +103,10 @@ for key in ('fx-fireball','fx-fireburst','fx-flamethrower'):
     fp=here/'light'/(key+'.webp')
     if fp.exists():
         data[key]=encode(fp.read_bytes())
+for key in ('lighthouse','pier','flag','lantern','tent','arch','chest'):
+    fp=here/'light'/f'decor-{key}.glb'
+    if fp.exists():
+        data['decor_'+key]=encode(fp.read_bytes())
 for key in ['roar','grumble','purr']:
     data[key]=encode((here/('kochkar-'+key+'.mp3')).read_bytes())
 for f in sorted((here/'baby-voice').glob('baby-*.mp3')):
