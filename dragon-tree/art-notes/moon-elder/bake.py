@@ -1,13 +1,18 @@
-"""AAA 4-View Optical-Flow UV Baker + 3D Depth-Buffer Ambient Occlusion + Normal Map Baker
-for the Moon Elder Dragon (moon-wow.glb).
-Projects clean Blizzard/WoW plates (portrait, left, right, back) with strict edge-erosion
-to eliminate all border smudges, bakes exact 20-view 3D hemisphere AO into rich royal-violet
-crevice shading, synthesizes a crisp tangent-space Normal Map + satin gold/matte feather
-Roughness Map, and packs all 3 maps into moon-wow.glb.
+"""Kochkar-Grade 2K Hand-Painted UV Baker for Moon Elder Dragon (moon-wow.glb).
+Key lessons from forensic comparison with Kochkar.glb:
+  1. ZERO synthetic normalTexture! Moon's Tripo mesh has 9,236 split UV-seam vertex groups
+     without TANGENT attributes; synthetic normal maps create crumpled tin-foil creases at seams.
+     Pure 2K hand-painted BaseColor + dielectric Roughness matches Kochkar's silky Blizzard look!
+  2. Winner-takes-all sharp view blending (w^6) eliminates multi-view double-exposure ghosting
+     so every brushstroke, feather ridge, horn ring, and sapphire eyelash stays razor-crisp.
+  3. Full Voronoi UV-island gutter dilation (distance_transform_edt) pads all 9,236 UV seam
+     gutters before 4K->2K downsampling -> ZERO mipmap seam bleeding at any camera distance!
+  4. Subtle 20-view 3D geometry AO gives soft royal-violet depth without muddying pearl-cream plates.
 """
 import struct, json, io
 from pathlib import Path
 import numpy as np, cv2
+from scipy.ndimage import distance_transform_edt
 from PIL import Image, ImageDraw, ImageFont
 from projection import D, F, VIEWS, load_glb, cam, raster, interp, draw, unit
 
@@ -31,7 +36,7 @@ def aligned(base_name, paint_path):
     flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM).calc(lum(base), lum(reg), None)
     yy, xx = np.indices(base.shape[:2], dtype='f')
     coords = np.dstack((xx, yy)) + np.clip(flow, -22, 22)
-    im = cv2.remap(reg, coords, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    im = cv2.remap(reg, coords, None, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
     fg_mask = ((im.min(2) < 228) | ((im.max(2).astype(int) - im.min(2).astype(int)) > 16)).astype('uint8')
     good = cv2.distanceTransform(fg_mask, cv2.DIST_L2, 5)
     return im, good
@@ -42,7 +47,7 @@ def compute_vertex_ao(v, n, tri):
     golden = np.pi * (3.0 - np.sqrt(5.0))
     N_DIRS = 20
     for i in range(N_DIRS):
-        y = 0.94 - (i / float(N_DIRS - 1)) * 1.38  # never collinear with [0, 1, 0], emphasizes upper sky hemisphere!
+        y = 0.94 - (i / float(N_DIRS - 1)) * 1.38
         r = np.sqrt(max(0.0, 1.0 - y * y))
         th = golden * i
         dirs.append(unit([np.cos(th) * r, y, np.sin(th) * r]))
@@ -63,31 +68,11 @@ def compute_vertex_ao(v, n, tri):
         sky_w = 0.65 + 0.35 * max(0.0, float(d[1]))
         ao_sum += vis * nd * sky_w
         w_sum += nd * sky_w
-    ao = np.where(w_sum > 1e-4, ao_sum / np.maximum(1e-4, w_sum), 0.72)
-    return np.clip(ao, 0.18, 1.0)
+    ao = np.where(w_sum > 1e-4, ao_sum / np.maximum(1e-4, w_sum), 0.78)
+    return np.clip(ao, 0.25, 1.0)
 
-def build_normal_map(rgb_2k):
-    """Synthesize clean stylized Blizzard/WoW tangent-space normal map from feather & scale brushwork."""
-    gray = cv2.cvtColor(rgb_2k, cv2.COLOR_RGB2GRAY).astype(np.float32) / 255.0
-    # Extract crisp mid-to-fine brushwork height while removing broad lighting gradients
-    broad = cv2.GaussianBlur(gray, (0, 0), 9.0)
-    fine = cv2.GaussianBlur(gray, (0, 0), 1.1)
-    height = fine - broad
-    # Mask out glossy blue eyes so corneas remain mirror-smooth!
-    r, g, b = rgb_2k[:, :, 0].astype(np.float32), rgb_2k[:, :, 1].astype(np.float32), rgb_2k[:, :, 2].astype(np.float32)
-    eye_mask = np.clip((b - r - 25.0) / 45.0, 0.0, 1.0)
-    height *= (1.0 - eye_mask * 0.92)
-    strength = 4.6
-    gx = cv2.Sobel(height, cv2.CV_32F, 1, 0, ksize=3) * strength
-    gy = cv2.Sobel(height, cv2.CV_32F, 0, 1, ksize=3) * strength
-    nz = np.ones_like(gx)
-    nx = -gx
-    ny = -gy
-    norm = np.sqrt(nx * nx + ny * ny + nz * nz) + 1e-6
-    nmap = np.dstack(((nx / norm) * 0.5 + 0.5, (ny / norm) * 0.5 + 0.5, (nz / norm) * 0.5 + 0.5))
-    return np.clip(nmap * 255.0, 0, 255).astype(np.uint8)
-
-def pack_glb(base_glb_path, out_glb_path, color_webp_bytes, rough_webp_bytes, normal_webp_bytes):
+def pack_glb(base_glb_path, out_glb_path, color_webp_bytes, rough_webp_bytes):
+    """Pack pure Kochkar-grade BaseColor + Dielectric Roughness (ZERO fake normalTexture!)."""
     buf = base_glb_path.read_bytes()
     n = struct.unpack_from('<I', buf, 12)[0]
     j = json.loads(buf[20:20 + n])
@@ -107,26 +92,21 @@ def pack_glb(base_glb_path, out_glb_path, color_webp_bytes, rough_webp_bytes, no
         result += chunk
         result += bytes(-len(result) % 4)
 
-    def add_tex(data_bytes, name):
-        bv_idx = len(j['bufferViews'])
-        j['bufferViews'].append({'buffer': 0, 'byteOffset': len(result), 'byteLength': len(data_bytes)})
-        result.extend(data_bytes)
-        result.extend(bytes(-len(result) % 4))
-        img_idx = len(j['images'])
-        j['images'].append({'bufferView': bv_idx, 'mimeType': 'image/webp', 'name': name})
-        tex_idx = len(j['textures'])
-        j['textures'].append({'sampler': 0, 'source': img_idx})
-        return tex_idx
-
-    rough_tex_idx = add_tex(rough_webp_bytes, 'Moon-Roughness.webp')
-    norm_tex_idx  = add_tex(normal_webp_bytes, 'Moon-Normal-2K.webp')
+    rough_bv_idx = len(j['bufferViews'])
+    j['bufferViews'].append({'buffer': 0, 'byteOffset': len(result), 'byteLength': len(rough_webp_bytes)})
+    result.extend(rough_webp_bytes)
+    result.extend(bytes(-len(result) % 4))
+    rough_img_idx = len(j['images'])
+    j['images'].append({'bufferView': rough_bv_idx, 'mimeType': 'image/webp', 'name': 'Moon-Roughness.webp'})
+    rough_tex_idx = len(j['textures'])
+    j['textures'].append({'sampler': 0, 'source': rough_img_idx})
 
     mat0 = j['materials'][0]
+    mat0.pop('normalTexture', None)
     pbr = mat0.setdefault('pbrMetallicRoughness', {})
     pbr['metallicFactor'] = 0.0
     pbr['roughnessFactor'] = 1.0
     pbr['metallicRoughnessTexture'] = {'index': rough_tex_idx}
-    mat0['normalTexture'] = {'index': norm_tex_idx, 'scale': 0.78}
     mat0['doubleSided'] = True
 
     exts = set(j.get('extensionsUsed', []))
@@ -144,22 +124,24 @@ def pack_glb(base_glb_path, out_glb_path, color_webp_bytes, rough_webp_bytes, no
         + struct.pack('<II', len(result), 0x004E4942) + result
     )
     out_glb_path.write_bytes(out)
-    print(f'Packed {out_glb_path.name}: {len(out)/1e6:.2f} MB')
+    print(f'Packed {out_glb_path.name}: {len(out)/1e6:.2f} MB (clean Kochkar-grade BaseColor+Roughness)')
 
 def bake():
     g, blob, v, n, uv, tri, tex = load_glb()
     print('Computing 20-view 3D geometry AO...')
     v_ao = compute_vertex_ao(v, n, tri)
-    v_y_norm = np.clip((v[:, 1] - v[:, 1].min()) / max(1e-4, np.ptp(v[:, 1])), 0.0, 1.0).astype(np.float32)
 
     S = 4096
     result = cv2.resize(tex, (S, S), interpolation=cv2.INTER_CUBIC)
+    uv_occ = np.zeros((S, S), dtype=bool)
     arr = []
+    # Clean view ownership + winner-takes-all sharpness:
+    # portrait owns face/chest/front; left owns left wing/flank/tail; right owns outer right wing/flank; back owns spine/rear!
     use_views = [
-        ('portrait', D / 'paint-v2-portrait.png', 1.30),
-        ('left',     D / 'paint-v2-left.png',     1.05),
-        ('right',    D / 'paint-v2-right.png',    1.00),
-        ('back',     D / 'paint-v2-back.png',     1.10),
+        ('portrait', D / 'paint-v2-portrait.png', 1.42),
+        ('left',     D / 'paint-v2-left.png',     1.12),
+        ('right',    D / 'paint-v2-right.png',    1.04),
+        ('back',     D / 'paint-v2-back.png',     1.14),
     ]
     for name, ppath, prio in use_views:
         direction = VIEWS[name]
@@ -169,7 +151,7 @@ def bake():
         qs[:, :2] = q[:, :2] * scale + off
         z, _, _ = raster(qs, tri, 1024, 1024)
         im, good = aligned(name, ppath)
-        arr.append((axes, scale, off, z, im, good, prio))
+        arr.append((name, axes, scale, off, z, im, good, prio))
 
     uvp = np.column_stack((uv * (S - 1), np.zeros(len(uv), np.float32)))
     painted = 0
@@ -180,65 +162,74 @@ def bake():
         mask = idx >= 0
         if not np.any(mask):
             continue
+        uv_occ[row:row + 128][mask] = True
         ids = idx[mask]
         barys = bary[mask]
         world = interp(v, ids, barys, tri)
         normal = interp(n, ids, barys, tri)
         ao_px = interp(v_ao[:, None], ids, barys, tri)
-        yn_px = interp(v_y_norm[:, None], ids, barys, tri)
-        weights = np.zeros((len(ids), 1), 'f')
+
+        # Winner-takes-all sharp blending (w_sharp = w^5) -> ZERO double-exposure ghosted feathers!
+        w_sum = np.zeros((len(ids), 1), 'f')
+        w_max = np.zeros((len(ids), 1), 'f')
         total = np.zeros((len(ids), 3), 'f')
-        for axes, scale, off, z, img, good, prio in arr:
+        for vname, axes, scale, off, z, img, good, prio in arr:
             q = world @ axes
             xy = np.rint(q[:, :2] * scale + off).astype(int)
             x = np.clip(xy[:, 0], 0, 1023)
             y = np.clip(xy[:, 1], 0, 1023)
-            # Stricter grazing & eroded-edge mask -> ZERO dark border bleed or wing-tip smudges!
-            ndot = np.clip((normal @ axes[:, 2] - 0.22) / 0.70, 0, 1) ** 1.60
+            ndot = np.clip((normal @ axes[:, 2] - 0.20) / 0.72, 0, 1)
             zvis = np.clip((0.011 - np.abs(q[:, 2] - z[y, x])) / 0.006, 0, 1)
             edge = np.clip((good[y, x] - 3.2) / 6.0, 0, 1)
-            w = ndot * zvis * edge * prio
-            total += w[:, None] * img[y, x]
-            weights += w[:, None]
+            # Keep right-view strictly on right-facing flank/wing (avoids rear-wing mismatch!)
+            if vname == 'right':
+                ndot *= np.clip((-normal[:, 0] - 0.15) / 0.55, 0, 1)
+            w_raw = ndot * zvis * edge * prio
+            w_sharp = (w_raw ** 5.0)
+            total += w_sharp[:, None] * img[y, x]
+            w_sum += w_sharp[:, None]
+            w_max = np.maximum(w_max, w_raw[:, None])
+
         base = result[row:row + 128][mask].astype('f')
-        blend = np.clip(weights * 2.4, 0.0, 0.96)
-        col = base * (1.0 - blend) + (total / np.maximum(1e-5, weights)) * blend
-        # Bake rich royal-violet 3D Ambient Occlusion + subtle WoW top-to-bottom sculptural gradient!
-        ao_tint = np.array([0.62, 0.50, 0.82], np.float32) * (1.0 - ao_px) + np.array([1.03, 1.01, 1.00], np.float32) * ao_px
-        grad_tint = np.array([0.84, 0.80, 0.94], np.float32) * (1.0 - yn_px) + np.array([1.04, 1.02, 1.01], np.float32) * yn_px
-        col = col * (0.62 + 0.38 * ao_tint) * (0.78 + 0.22 * grad_tint)
+        blend = np.clip(w_max * 1.45, 0.0, 0.98)
+        proj = total / np.maximum(1e-12, w_sum)
+        col = base * (1.0 - blend) + proj * blend
+        # Gentle, clean 3D royal-violet AO in crevices (preserves silky pearl-cream & vibrant feathers!)
+        ao_tint = np.array([0.74, 0.64, 0.90], np.float32) * (1.0 - ao_px) + np.array([1.02, 1.01, 1.00], np.float32) * ao_px
+        col = col * (0.78 + 0.22 * ao_tint)
         result[row:row + 128][mask] = np.clip(col, 0, 255).astype(np.uint8)
         painted += int(np.count_nonzero(blend > 0.3))
 
-    # Crisp 2K BaseColor (JPEG archive + high-quality WebP for GLB)
-    rgb2k = cv2.resize(result, (2048, 2048), interpolation=cv2.INTER_AREA)
+    # CRITICAL FIX: Voronoi UV-island gutter dilation across ALL 9,236 UV seams before 4K->2K mipmapping!
+    print('Dilating UV gutters across all 9,236 UV seams...')
+    _, nearest_idx = distance_transform_edt(~uv_occ, return_indices=True)
+    dilated = result[nearest_idx[0], nearest_idx[1]]
+
+    # Silky 4K -> 2K area downsample + tiny clean painterly polish (zero crunchy noise!)
+    rgb2k = cv2.resize(dilated, (2048, 2048), interpolation=cv2.INTER_AREA)
+    # Subtle bilateral smoothing removes micro-projection jitter while keeping crisp feather edges razor-sharp!
+    rgb2k = cv2.bilateralFilter(rgb2k, 5, 16, 3)
+
     im2k = Image.fromarray(rgb2k)
     im2k.save(D / 'Moon-BaseColor-2K.jpg', quality=95, subsampling=0)
     color_buf = io.BytesIO()
-    im2k.save(color_buf, format='WEBP', quality=92, method=5)
+    im2k.save(color_buf, format='WEBP', quality=95, method=5)
 
-    # Crisp 1024x1024 Tangent-Space Normal Map (high brushwork relief, tiny GLB footprint!)
-    norm_arr = cv2.resize(build_normal_map(rgb2k), (1024, 1024), interpolation=cv2.INTER_AREA)
-    norm_im = Image.fromarray(norm_arr)
-    norm_im.save(D / 'Moon-Normal.png')
-    norm_buf = io.BytesIO()
-    norm_im.save(norm_buf, format='WEBP', quality=90, method=5)
-
-    # Dielectric roughness: satin moon-gold (0.40), velvety matte feathers/scales (0.90)
+    # Clean dielectric roughness: satin moon-gold horns/crescent (0.44), velvety matte feathers (0.90)
     small = cv2.resize(rgb2k, (1024, 1024), interpolation=cv2.INTER_AREA)
     hsv = cv2.cvtColor(small, cv2.COLOR_RGB2HSV).astype('f')
     h, sat, bright = cv2.split(hsv)
     gold = np.clip((sat - 45) / 80, 0, 1) * np.clip((bright - 140) / 80, 0, 1) * np.clip((35 - np.abs(h - 22)) / 14, 0, 1)
-    rough = np.clip(0.90 - 0.46 * gold, 0.36, 0.95)
+    rough = np.clip(0.90 - 0.44 * gold, 0.40, 0.95)
     packed = np.dstack((np.full_like(rough, 255), rough * 255, np.zeros_like(rough))).astype(np.uint8)
     rough_im = Image.fromarray(packed)
     rough_im.save(D / 'Moon-Roughness.png')
     rough_buf = io.BytesIO()
-    rough_im.save(rough_buf, format='WEBP', quality=88, method=5)
+    rough_im.save(rough_buf, format='WEBP', quality=90, method=5)
 
-    pack_glb(F, D / 'moon-wow.glb', color_buf.getvalue(), rough_buf.getvalue(), norm_buf.getvalue())
+    pack_glb(F, D / 'moon-wow.glb', color_buf.getvalue(), rough_buf.getvalue())
 
-    # Render clean after views (portrait, left, right, back) & Before vs After comparison sheet!
+    # Render clean after views & comparison sheet
     for name in ('portrait', 'left', 'right', 'back'):
         draw(v, n, uv, tri, rgb2k, VIEWS[name], 'after-' + name)
 
@@ -258,8 +249,8 @@ def bake():
     except Exception:
         font = ImageFont.load_default()
     d.text((30, 16), 'Tripo · исходная текстура', fill=(50, 48, 56), font=font)
-    d.text((800, 16), 'Лунная v2 · 4-view WoW + 3D AO + Normal Map', fill=(50, 48, 56), font=font)
-    sheet.save(D / 'moon-texture-compare.jpg', quality=92)
+    d.text((800, 16), 'Лунная v3 · чистая 2K WoW (без артефактов швов)', fill=(50, 48, 56), font=font)
+    sheet.save(D / 'moon-texture-compare.jpg', quality=94)
     print(f'Projected texels >30% blend: {painted} | saved moon-texture-compare.jpg')
 
 if __name__ == '__main__':

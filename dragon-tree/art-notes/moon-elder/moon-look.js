@@ -27,7 +27,8 @@ export function enhanceMoonLook(dragonScene, rawColorTex = null) {
       if (!mat || !mat.isMeshStandardMaterial || mat.userData._moonLook) continue;
       mat.userData._moonLook = true;
       mat.side = T.DoubleSide;
-      if (mat.normalMap) mat.normalScale.set(0.85, 0.85);
+      if (mat.map) mat.map.anisotropy = 8;
+      if (mat.normalMap) { mat.normalMap.dispose(); mat.normalMap = null; }
       wowColorTex = mat.map;
       mainMat = mat;
 
