@@ -7,16 +7,19 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const windowBell = (u, a, b, c, d) => smooth((u - a) / Math.max(1e-4, b - a)) * (1 - smooth((u - c) / Math.max(1e-4, d - c)));
 
 /**
- * Custom 102-bone procedural & IK motion engine for the Moon Elder Dragon.
- * Engineered directly from moon-wow.glb inverseBindMatrices & vertex-weight anatomy:
- *   1. Converts ALL anatomical Euler deltas into each bone's exact bind-world basis (setWorldDelta)
- *      so crooked/misnamed bones (`tripo::Spine_4`) rotate cleanly along true model axes.
- *   2. Cancels Tripo's 32° bind-pose wing yaw asymmetry & asymmetric mid-stride stance.
- *   3. Anatomical full-leg 2-bone Walk-IK (front: scap swing + upper->mid->lower; hind: full thigh hip->hock->ankle)
- *      with enforced anatomical elbow/hock hinge normals and mathematically zero-slip stride sync.
- *   4. True soaring dragon flight: long neck stretched horizontally forward with level gaze,
- *      all 4 legs sleekly tucked back along belly & tail base, wide symmetrical aerodynamic wingbeats
- *      with feather-fan lag, and streamlined flowing crescent tail.
+ * Living 102-bone Feline-Celestial Dragon Motion Engine for the Moon Elder Dragon.
+ * Built to match Kochkar's organic Blizzard/Pixar animation standard:
+ *   1. Five living idle micro-behaviors (cat bow-stretch, wing spread & feather shake,
+ *      curious head-tilt sky gaze, graceful front-paw lift, playful crescent-tail watch)
+ *      + continuous lateral weight transfer solved live by 2-bone Ground-IK (zero frozen pegs!).
+ *   2. Fluid, elastic panther-dragon quadruped walk: pelvic-thoracic counter-torsion,
+ *      active scapula & full-thigh IK with expressive feline paw curl, rhythmic head-nod
+ *      stabilization, buoyant wing balance, and serpentine turn-rate bending.
+ *   3. Cinematic soaring dragon flight: razor-straight horizontal stretched neck (+16% extension),
+ *      tightly tucked legs, alternating powerful sweeping wingbeats (upstroke fold -> wide downstroke)
+ *      and effortless outstretched thermal glides, with full spine & unfurled crescent-tail undulation.
+ *   4. True sculpted berry-eating animation (neck arches down with rhythmic nibbles) + dramatic cast.
+ *   5. Organic periodic eye blinking synced to moon-look.js.
  */
 export function createMoonMotion(dragonScene) {
   const byName = name => dragonScene.getObjectByName(name) || dragonScene.getObjectByName(name.replace(/::/g, ''));
@@ -30,13 +33,11 @@ export function createMoonMotion(dragonScene) {
   const neck1  = byName('tripo::Head_1');
   const head   = byName('tripo::Head_2');
 
-  // 4 legs (5 bones each, mapped from GLB inverseBindMatrices & vertex skin weights)
   const frontL = { id: 'LF', sg:  1, scap: byName('bone_15'), upper: byName('bone_16'), mid: byName('bone_17'), lower: byName('bone_18'), paw: byName('bone_19') };
   const frontR = { id: 'RF', sg: -1, scap: byName('bone_53'), upper: byName('bone_54'), mid: byName('bone_55'), lower: byName('bone_56'), paw: byName('bone_57') };
   const hindL  = { id: 'LH', sg:  1, hip:  byName('bone_2'),  upper: byName('bone_3'),  mid: byName('bone_4'),  lower: byName('bone_5'),  paw: byName('bone_6')  };
   const hindR  = { id: 'RH', sg: -1, hip:  byName('bone_7'),  upper: byName('bone_8'),  mid: byName('bone_9'),  lower: byName('bone_10'), paw: byName('bone_11') };
 
-  // Feathered wings (note: Tripo misnamed right wing shoulder `tripo::Spine_4`, and bind-pose wingL is 32° further back than wingR)
   const wingL = {
     sg: 1,
     shoulder: byName('bone_58'),
@@ -58,14 +59,12 @@ export function createMoonMotion(dragonScene) {
     ].map(([a, b]) => [a, b].filter(Boolean))
   };
 
-  // 10-bone curled crescent tail
   const tail = [
     byName('bone_82'), byName('bone_83'), byName('tripo::Tail_0'),
     byName('bone_85'), byName('bone_86'), byName('bone_87'),
     byName('bone_88'), byName('bone_89'), byName('bone_90'), byName('bone_91')
   ].filter(Boolean);
 
-  // Secondary feather plumes for wind flutter
   const cheekPlumesL = [byName('bone_43'), byName('bone_44'), byName('bone_47'), byName('bone_48')].filter(Boolean);
   const cheekPlumesR = [byName('bone_45'), byName('bone_46'), byName('bone_49'), byName('bone_50')].filter(Boolean);
   const shoulderPlumesL = [byName('bone_74'), byName('bone_75'), byName('bone_76')].filter(Boolean);
@@ -79,7 +78,7 @@ export function createMoonMotion(dragonScene) {
 
   const records = new Map();
   const ordered = [];
-  function capture(node, omega = 12, zeta = 0.78) {
+  function capture(node, omega = 12, zeta = 0.72) {
     if (!node || records.has(node)) return;
     tmpMat.multiplyMatrices(invScene, node.matrixWorld);
     const bQ = new T.Quaternion();
@@ -94,38 +93,36 @@ export function createMoonMotion(dragonScene) {
     ordered.push(rec);
   }
 
-  capture(root, 12, 0.80);
-  capture(spine0, 11.5, 0.76);
-  capture(spine1, 11.0, 0.72);
-  capture(spine2, 10.5, 0.70);
-  capture(spine3, 10.0, 0.68);
-  capture(neck0, 8.8, 0.62);
-  capture(neck1, 8.4, 0.58);
-  capture(head, 10.0, 0.62);
+  // Lively, slightly underdamped springs (zeta 0.45..0.68) for supple follow-through & organic rebound!
+  capture(root,   11.5, 0.68);
+  capture(spine0, 10.8, 0.62);
+  capture(spine1, 10.2, 0.58);
+  capture(spine2,  9.8, 0.56);
+  capture(spine3,  9.6, 0.56);
+  capture(neck0,   8.8, 0.52);
+  capture(neck1,   8.4, 0.48);
+  capture(head,   10.2, 0.54);
 
   tail.forEach((b, i) => {
     const f = i / Math.max(1, tail.length - 1);
-    capture(b, lerp(7.8, 4.8, f), lerp(0.45, 0.28, f));
+    capture(b, lerp(8.4, 4.6, f), lerp(0.42, 0.24, f));
   });
 
   for (const w of [wingL, wingR]) {
-    capture(w.shoulder, 9.6, 0.56);
-    capture(w.elbow, 8.2, 0.46);
+    capture(w.shoulder, 9.8, 0.54);
+    capture(w.elbow,    8.0, 0.42);
     for (const pair of w.feathers) {
-      pair.forEach((b, i) => capture(b, i === 0 ? 7.2 : 5.8, i === 0 ? 0.38 : 0.30));
+      pair.forEach((b, i) => capture(b, i === 0 ? 7.0 : 5.5, i === 0 ? 0.34 : 0.26));
     }
   }
   for (const leg of [frontL, frontR, hindL, hindR]) {
-    for (const b of [leg.scap, leg.hip, leg.upper, leg.mid, leg.lower, leg.paw]) capture(b, 14.5, 0.80);
+    for (const b of [leg.scap, leg.hip, leg.upper, leg.mid, leg.lower, leg.paw]) capture(b, 15.0, 0.78);
   }
   for (const b of [...cheekPlumesL, ...cheekPlumesR, ...shoulderPlumesL, ...shoulderPlumesR, ...hipPlumesL, ...hipPlumesR]) {
-    capture(b, 6.2, 0.34);
+    capture(b, 6.0, 0.30);
   }
 
-  // ---- Anatomical 2-bone IK chains for zero-slip quadruped walking ----
-  // Front legs: upper (16/54) -> mid/elbow (17/55) -> lower/wrist (18/56), keeping paw (19/57) level.
-  // Hind legs:  FULL THIGH hip (2/7) -> hock (4/9) -> ankle (5/10), keeping paw (6/11) level!
-  // Note: enforcing n0 = (+1, 0, 0) guarantees elbows & hocks ALWAYS bend cleanly backward (never inverting!).
+  // ---- Anatomical Full-Leg 2-bone IK Chains ----
   const ikLegs = [];
   {
     const mp = (node, out) => out.setFromMatrixPosition(tmpMat.multiplyMatrices(invScene, node.matrixWorld));
@@ -140,15 +137,14 @@ export function createMoonMotion(dragonScene) {
         neutralZ,
         floorY: W.y,
         legLen: L1 + L2,
-        n0: new T.Vector3(1, 0, 0) // +X axis: elbow & hock bend cleanly backward (-Z)
+        n0: new T.Vector3(1, 0, 0)
       };
     };
     const add = ch => { if (ch) ikLegs.push(ch); };
-    // Neutral Z centers cancel Tripo's sculpted mid-stride offset (wider natural feline wheelbase!)
-    add(chain('LF', frontL, true,  frontL.upper, frontL.mid, frontL.lower, frontL.paw, 0.370));
-    add(chain('RF', frontR, true,  frontR.upper, frontR.mid, frontR.lower, frontR.paw, 0.370));
-    add(chain('LH', hindL,  false, hindL.hip,    hindL.mid,  hindL.lower,  hindL.paw,  0.006));
-    add(chain('RH', hindR,  false, hindR.hip,    hindR.mid,  hindR.lower,  hindR.paw,  0.006));
+    add(chain('LF', frontL, true,  frontL.upper, frontL.mid, frontL.lower, frontL.paw, 0.372));
+    add(chain('RF', frontR, true,  frontR.upper, frontR.mid, frontR.lower, frontR.paw, 0.372));
+    add(chain('LH', hindL,  false, hindL.hip,    hindL.mid,  hindL.lower,  hindL.paw,  0.004));
+    add(chain('RH', hindR,  false, hindR.hip,    hindR.mid,  hindR.lower,  hindR.paw,  0.004));
   }
 
   const ik = {
@@ -170,8 +166,7 @@ export function createMoonMotion(dragonScene) {
     ikPos(C.a, ik.S); ikPos(C.b, ik.E); ikPos(C.c, ik.W);
     ik.Tg.copy(targetPos);
     const L1 = ik.S.distanceTo(ik.E), L2 = ik.E.distanceTo(ik.W);
-    // Keep soft reach limit (98.8% max, 68% min) so knees/elbows NEVER hyper-extend or fold into sharp V's
-    const d = clamp(ik.S.distanceTo(ik.Tg), Math.max(Math.abs(L1 - L2) + 0.015, (L1 + L2) * 0.68), (L1 + L2) * 0.988);
+    const d = clamp(ik.S.distanceTo(ik.Tg), Math.max(Math.abs(L1 - L2) + 0.014, (L1 + L2) * 0.64), (L1 + L2) * 0.988);
     ik.a.subVectors(ik.S, ik.E); ik.b.subVectors(ik.W, ik.E);
     ik.n.crossVectors(ik.a, ik.b);
     if (ik.n.lengthSq() < 1e-8) {
@@ -179,7 +174,6 @@ export function createMoonMotion(dragonScene) {
     } else {
       ik.n.normalize();
       if (ik.n.dot(C.n0) < 0) ik.n.negate();
-      // Gently pull hinge normal toward pure sagittal plane (+X) so knees/elbows never bow sideways
       ik.n.lerp(C.n0, 0.55).normalize();
     }
     const want = Math.acos(clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1));
@@ -211,8 +205,6 @@ export function createMoonMotion(dragonScene) {
     rec.tgt[0] += rx; rec.tgt[1] += ry; rec.tgt[2] += rz;
   }
 
-  // Wing helper: sh/el/f0/f1 are [pitchX, sweepBackY, liftUpZ] in symmetrical anatomical units!
-  // Raw ry = -symYaw cancels Tripo's 32° bind-pose yaw asymmetry; symRoll cancels wingL(+44°) vs wingR(+34°) 10° height offset!
   function applyWing(w, sh, el, f0, f1, symYaw = 0, symRoll = 5) {
     const sg = w.sg;
     const liftZ = sh[2] - sg * symRoll;
@@ -225,37 +217,37 @@ export function createMoonMotion(dragonScene) {
     });
   }
 
-  // Sleek aerodynamic dragon leg tuck in flight:
-  // Every segment aligns smoothly backward along the belly & tail base (zero dangling, zero curled fist!).
-  // spineCompX cancels forward chest pitch (spine2 + spine3) on frontL/frontR (which are children of Spine_3).
   function applyFlightLegs(tuck, reach = 0, bob = 0, spineCompX = 0) {
     const t = clamp(tuck * (1 - reach * 0.88), 0, 1);
     const r = clamp(reach, 0, 1);
-    // Front legs: shoulder & upper arm sweep tightly BACK & INWARD along ribcage; forearm & paw streamline straight back!
     for (const leg of [frontL, frontR]) {
-      addDeg(leg.scap,  (34 - spineCompX) * t - 10 * r,   leg.sg * (-5 * t),  leg.sg * (-14 * t));
-      addDeg(leg.upper, 48 * t - 22 * r + 2.2 * bob * t,  leg.sg * (-6 * t),  leg.sg * (-10 * t));
-      addDeg(leg.mid,   12 * t + 14 * r,                  0,                  0);
-      addDeg(leg.lower, 18 * t + 8 * r,                   0,                  0);
-      addDeg(leg.paw,   36 * t - 12 * r,                  0,                  0);
+      addDeg(leg.scap,  (34 - spineCompX) * t - 10 * r,    leg.sg * (-5 * t),  leg.sg * (-14 * t));
+      addDeg(leg.upper, 48 * t - 22 * r + 2.8 * bob * t,   leg.sg * (-6 * t),  leg.sg * (-10 * t));
+      addDeg(leg.mid,   12 * t + 14 * r,                   0,                  0);
+      addDeg(leg.lower, 18 * t + 8 * r,                    0,                  0);
+      addDeg(leg.paw,   36 * t - 12 * r,                   0,                  0);
     }
-    // Hind legs: ENTIRE THIGH (hip bone_2/7) sweeps strongly BACK (+64°) & INWARD along tail base,
-    // knee straightens slightly (-16°) so shin & ankle stream straight & flush under the tail plumes!
     for (const leg of [hindL, hindR]) {
-      addDeg(leg.hip,   64 * t - 18 * r + 2.2 * bob * t,  leg.sg * (-8 * t),  leg.sg * (-14 * t));
-      addDeg(leg.upper, -16 * t + 10 * r,                 0,                  0);
-      addDeg(leg.mid,   32 * t + 8 * r,                   0,                  0);
-      addDeg(leg.lower, 20 * t + 6 * r,                   0,                  0);
-      addDeg(leg.paw,   34 * t - 10 * r,                  0,                  0);
+      addDeg(leg.hip,   64 * t - 18 * r + 3.0 * bob * t,   leg.sg * (-8 * t),  leg.sg * (-14 * t));
+      addDeg(leg.upper, -16 * t + 10 * r,                  0,                  0);
+      addDeg(leg.mid,   32 * t + 8 * r,                    0,                  0);
+      addDeg(leg.lower, 20 * t + 6 * r,                    0,                  0);
+      addDeg(leg.paw,   34 * t - 10 * r,                   0,                  0);
     }
   }
 
   let clock = 0, gaitPhase = 0, flapPhase = 0, smoothSpeed = 0, smoothWalkW = 0, neckExtend = 0;
   let rootOff = [0, 0, 0], rootVel = [0, 0, 0], tgtRootOff = [0, 0, 0];
-  // Classic quadruped lateral-sequence walk: LH -> LF -> RH -> RF (quarter-phase spacing)
+  let smoothTurn = 0, flyClock = 0;
+  // Living idle micro-behavior scheduler (5 feline-celestial acts!)
+  const IDLE_ACTS = ['curious', 'wingShake', 'pawTap', 'tailWatch', 'stretch'];
+  let idleTimer = 1.4, idleAct = null, idleAge = 0, idleDur = 3.2, idleIdx = 0;
+  // Organic blinking timer
+  let blinkTimer = 2.6, blinkAge = -1, blinkVal = 0;
+
   const GAIT = { LH: 0.0, LF: 0.25, RH: 0.50, RF: 0.75 };
-  // Zero-slip world stride at default SCALE=3.25: (2 * 0.058 * 3.25) / 0.65 = 0.58 m
-  let strideWorld = 0.58;
+  // Zero-slip world stride at SCALE=3.25 with stride=0.074, duty=0.64: (2 * 0.074 * 3.25) / 0.64 = 0.75m
+  let strideWorld = 0.75;
 
   function update(dt, state = {}) {
     const {
@@ -264,11 +256,12 @@ export function createMoonMotion(dragonScene) {
       limit = 1,
       u = 0,
       stepDist = 0,
+      turnRate = 0,
       bank = 0,
       dive = 0,
       lookYaw = 0,
       lookPitch = 0,
-      lookWeight = 0.55,
+      lookWeight = 0.60,
       castPower = 0
     } = state;
 
@@ -279,97 +272,269 @@ export function createMoonMotion(dragonScene) {
     }
     tgtRootOff[0] = 0; tgtRootOff[1] = 0; tgtRootOff[2] = 0;
 
+    // Organic periodic blinking (plus quick blink during cast charge)
+    blinkTimer -= dt;
+    if (blinkTimer <= 0 && blinkAge < 0) {
+      blinkAge = 0;
+      blinkTimer = 2.6 + ((Math.sin(clock * 13.7) * 0.5 + 0.5) * 2.8);
+    }
+    if (blinkAge >= 0) {
+      blinkAge += dt;
+      const bDur = 0.17;
+      if (blinkAge >= bDur) { blinkAge = -1; blinkVal = 0; }
+      else blinkVal = Math.sin(Math.PI * (blinkAge / bDur));
+    } else {
+      blinkVal = 0;
+    }
+
     const isWalking = phase === 'walk';
     const isAirborne = phase === 'fly' || phase === 'takeoff' || phase === 'land';
-    const speedNorm = isWalking ? clamp(stepDist / Math.max(dt * 0.55, 1e-4), 0.35, 1.35) : 0;
+    const speedNorm = isWalking ? clamp(stepDist / Math.max(dt * 0.55, 1e-4), 0.45, 1.35) : 0;
     smoothSpeed += (speedNorm - smoothSpeed) * (1 - Math.exp(-dt * 8));
     smoothWalkW += ((isWalking ? 1 : 0) - smoothWalkW) * (1 - Math.exp(-dt * 9));
+    smoothTurn  += (clamp(turnRate, -2.5, 2.5) - smoothTurn) * (1 - Math.exp(-dt * 7));
 
-    // 1. Living celestial breathing (gentle, suppressed during flight)
-    const breath = Math.sin(clock * 2.05);
-    const breatheK = isAirborne ? 0.22 : 1.0;
-    addDeg(spine1, 1.4 * breath * breatheK, 0, 0);
-    addDeg(spine2, -1.8 * breath * breatheK, 0, 0);
-    addDeg(spine3, 1.8 * breath * breatheK, 0, 0);
-    addDeg(neck0, -2.0 * breath * breatheK, 0, 0);
-    addDeg(neck1,  1.5 * breath * breatheK, 0, 0);
-    addDeg(head,  -1.0 * breath * breatheK, 0, 0);
+    // 1. Deep living celestial breathing (visible chest & ribcage expansion!)
+    const breath = Math.sin(clock * 2.1);
+    const breath2 = Math.sin(clock * 2.1 - 0.55);
+    const breatheK = isAirborne ? 0.25 : 1.0;
+    tgtRootOff[1] += (-0.006 + 0.005 * breath) * (isAirborne ? 0 : 1);
+    addDeg(spine0,  1.8 * breath * breatheK, 0, 0);
+    addDeg(spine1,  2.6 * breath * breatheK, 0, 0);
+    addDeg(spine2, -3.4 * breath * breatheK, 0, 0);
+    addDeg(spine3,  3.2 * breath * breatheK, 0, 0);
+    addDeg(neck0,  -3.6 * breath2 * breatheK, 0, 0);
+    addDeg(neck1,   2.4 * breath2 * breatheK, 0, 0);
+    addDeg(head,   -1.8 * breath2 * breatheK, 0, 0);
+
+    // Extra paw lift & body stance modulation for living idle behaviors
+    let idlePawLiftLF = 0, idlePawZLF = 0, idlePawCurlLF = 0;
+    let tgtNeckExt = 0;
 
     if (phase === 'idle') {
-      const sway = Math.sin(clock * 0.92);
-      const sway2 = Math.sin(clock * 0.50 + 1.1);
-      addDeg(spine2, 0, 2.2 * sway2, 1.2 * sway);
-      addDeg(neck0,  1.8 * sway2, 5.5 * sway2, 1.6 * sway);
-      addDeg(neck1, -1.2 * sway,  7.0 * sway2, 2.0 * sway);
-      addDeg(head,   2.0 * Math.sin(clock * 1.35), 8.5 * sway2, 2.8 * sway);
-      // Serene balanced wings (gentle symmetry compensation symYaw=8°)
-      const wb = Math.sin(clock * 2.05 - 0.55);
-      applyWing(wingL, [1.2 * wb, 2.2 * wb, 4.0 * wb], [0, 1.5 * wb, 3.2 * wb], [0, 1.2 * wb, 4.0 * wb], [0, 0, 4.8 * wb], 8);
-      applyWing(wingR, [1.2 * wb, 2.2 * wb, 4.0 * wb], [0, 1.5 * wb, 3.2 * wb], [0, 1.2 * wb, 4.0 * wb], [0, 0, 4.8 * wb], 8);
-      // Crescent tail gentle sway
+      // Organic continuous feline weight transfer (legs flex dynamically via Ground-IK!)
+      const wtShift = Math.sin(clock * 0.68);
+      const sway2 = Math.sin(clock * 0.46 + 1.2);
+      tgtRootOff[0] += 0.013 * wtShift;
+      tgtRootOff[1] += -0.005 * Math.abs(wtShift);
+      addDeg(spine0,  1.5 * sway2,  3.2 * wtShift,  3.6 * wtShift);
+      addDeg(spine1, -1.0 * sway2, -2.0 * wtShift, -2.4 * wtShift);
+      addDeg(spine2,  1.8 * sway2,  4.2 * sway2,    2.2 * wtShift);
+      addDeg(spine3, -1.2 * sway2,  3.5 * sway2,    1.8 * wtShift);
+      addDeg(neck0,   3.0 * sway2,  7.5 * sway2,    2.5 * wtShift);
+      addDeg(neck1,  -2.2 * wtShift, 9.0 * sway2,   3.2 * wtShift);
+      addDeg(head,    2.8 * Math.sin(clock * 1.3), 10.5 * sway2, 4.5 * wtShift);
+
+      // Gentle alive wing hover-breathe
+      const wb = Math.sin(clock * 2.1 - 0.55);
+      const wFloat = Math.sin(clock * 1.05);
+      let shAdd = [2.2 * wb, 3.0 * wb + 2.5 * wFloat, 6.5 * wb + 3.0 * wFloat];
+      let elAdd = [0, 2.5 * wb, 5.5 * wb + 2.0 * wFloat];
+      let f0Add = [0, 2.0 * wb, 6.5 * wb];
+      let f1Add = [0, 0,        7.5 * wb];
+      let tailYawBias = 0, tailPitchBias = 0;
+
+      // Living Idle Micro-Behavior Scheduler
+      if (!idleAct) {
+        idleTimer -= dt;
+        if (idleTimer <= 0) {
+          idleAct = IDLE_ACTS[idleIdx % IDLE_ACTS.length];
+          idleIdx++;
+          idleAge = 0;
+          idleDur = idleAct === 'stretch' ? 3.4 : (idleAct === 'wingShake' ? 2.6 : 3.0);
+        }
+      } else {
+        idleAge += dt;
+        const iu = clamp(idleAge / idleDur, 0, 1);
+        const env = windowBell(iu, 0.0, 0.22, 0.72, 1.0);
+        if (idleAct === 'curious') {
+          // Adorable feline head-tilt & forward neck reach peering at starlight!
+          const dir = (idleIdx % 2) ? 1 : -1;
+          addDeg(spine2, 4 * env, 5 * dir * env, 2 * dir * env);
+          addDeg(neck0, 12 * env, 11 * dir * env, 5 * dir * env);
+          addDeg(neck1,  6 * env, 13 * dir * env, 7 * dir * env);
+          addDeg(head, -14 * env, 10 * dir * env, 19 * dir * env);
+          shAdd[2] += 8 * env;
+        } else if (idleAct === 'wingShake') {
+          // Graceful angel-wing spread followed by a crisp cascading feather shake!
+          const spread = windowBell(iu, 0.0, 0.25, 0.65, 0.95);
+          const shakeEnv = windowBell(iu, 0.30, 0.42, 0.68, 0.85);
+          const shv = Math.sin(idleAge * 30.0) * shakeEnv;
+          tgtRootOff[1] += 0.012 * spread;
+          addDeg(spine2, -5 * spread, 0, 3.5 * shv);
+          addDeg(spine3, -6 * spread, 0, 4.5 * shv);
+          addDeg(neck0,  -6 * spread, 0, -4.0 * shv);
+          addDeg(head,    4 * spread, 0,  6.0 * shv);
+          shAdd[0] += -6 * spread + 5 * shv;
+          shAdd[1] += -12 * spread + 6 * shv;
+          shAdd[2] += 18 * spread + 10 * shv;
+          elAdd[2] += -10 * spread + 14 * shv;
+          f0Add[2] += -6 * spread + 18 * shv;
+          f1Add[2] += 20 * shv;
+        } else if (idleAct === 'pawTap') {
+          // Shifts weight onto right paws, gracefully lifts left front paw & looks down at it!
+          const shift = windowBell(iu, 0.0, 0.20, 0.78, 1.0);
+          const lift = windowBell(iu, 0.18, 0.34, 0.60, 0.82);
+          const pat = Math.sin(iu * Math.PI * 4) * 0.014 * lift;
+          tgtRootOff[0] += -0.024 * shift;
+          tgtRootOff[1] += -0.008 * shift;
+          addDeg(spine2, 5 * shift, 6 * shift, -5.5 * shift);
+          addDeg(spine3, 6 * shift, 5 * shift, -4.5 * shift);
+          addDeg(neck0, 14 * lift, 9 * shift, 0);
+          addDeg(neck1, 10 * lift, 6 * shift, 0);
+          addDeg(head, -8 * lift, 6 * shift, 10 * shift);
+          addDeg(frontL.scap, -14 * lift, 0, 0);
+          idlePawLiftLF = (0.056 + pat) * lift;
+          idlePawZLF = 0.052 * lift;
+          idlePawCurlLF = 0.62 * lift;
+        } else if (idleAct === 'tailWatch') {
+          // Playfully looks back toward her glowing golden crescent tail as it curls forward!
+          addDeg(spine0, 0, -10 * env, 0);
+          addDeg(spine1, 0,  8 * env, 0);
+          addDeg(spine2, 4 * env, 14 * env, 4 * env);
+          addDeg(spine3, 4 * env, 14 * env, 4 * env);
+          addDeg(neck0,  6 * env, 18 * env, 5 * env);
+          addDeg(neck1,  4 * env, 18 * env, 6 * env);
+          addDeg(head,  -6 * env, 16 * env, 12 * env);
+          tailYawBias = -14 * env;
+          tailPitchBias = 8 * env;
+        } else if (idleAct === 'stretch') {
+          // Iconic cat-like dragon bow-stretch: chest bows low, hips rise, wings open high!
+          const bow = windowBell(iu, 0.05, 0.32, 0.62, 0.92);
+          tgtRootOff[1] += -0.036 * bow;
+          tgtRootOff[2] += -0.018 * bow;
+          addDeg(spine0, -14 * bow, 0, 0);
+          addDeg(spine1, -10 * bow, 0, 0);
+          addDeg(spine2,  16 * bow, 0, 0);
+          addDeg(spine3,  18 * bow, 0, 0);
+          addDeg(neck0,   12 * bow, 0, 0);
+          addDeg(neck1,  -10 * bow, 0, 0);
+          addDeg(head,   -18 * bow, 0, 0);
+          shAdd[1] += 10 * bow;
+          shAdd[2] += 22 * bow;
+          elAdd[2] += -8 * bow;
+          tailPitchBias = -10 * bow;
+        }
+        if (idleAge >= idleDur) {
+          idleAct = null;
+          idleTimer = 1.6 + ((Math.cos(clock * 7.3) * 0.5 + 0.5) * 2.0);
+        }
+      }
+
+      applyWing(wingL, shAdd, elAdd, f0Add, f1Add, 8, 5);
+      applyWing(wingR, shAdd, elAdd, f0Add, f1Add, 8, 5);
+
       tail.forEach((b, i) => {
         const w = (i + 1) / tail.length;
-        addDeg(b, 3.2 * w * Math.sin(clock * 1.65 - i * 0.45), 5.5 * w * Math.sin(clock * 1.1 - i * 0.50), 0);
+        addDeg(
+          b,
+          4.5 * w * Math.sin(clock * 1.85 - i * 0.48) + tailPitchBias * w,
+          8.2 * w * Math.sin(clock * 1.25 - i * 0.52) + tailYawBias * w,
+          0
+        );
       });
     }
 
-    // 2. Graceful feline-dragon walk (natural shoulder/hip rhythm + full-leg 2-bone IK)
+    // 2. Fluid, Elastic Panther-Dragon Quadruped Walk (zero stiffness, rich S-wave & turn bending!)
     if (isWalking) {
-      gaitPhase = (gaitPhase + (stepDist > 1e-5 ? stepDist / strideWorld : dt * 0.95)) % 1;
+      gaitPhase = (gaitPhase + (stepDist > 1e-5 ? stepDist / strideWorld : dt * 0.98)) % 1;
     }
     const walkW = clamp(smoothWalkW, 0, 1);
-    const duty = 0.65;
+    const duty = 0.64;
     if (walkW > 0.01 && !isAirborne) {
       const th = gaitPhase * Math.PI * 2;
-      const heave = Math.sin(2 * th - 0.45);
-      const sway  = Math.sin(th - 0.20);
+      const heave = Math.sin(2 * th - 0.50);
+      const sway  = Math.sin(th - 0.25);
       const yaw   = Math.sin(th);
       const roll  = Math.cos(th - 0.15);
+      const turnDeg = clamp(smoothTurn * 18, -26, 26);
 
-      // Keep body slightly lower (-0.012) so legs always have comfortable natural bend (never hyper-extended!)
-      tgtRootOff[1] += (-0.012 + 0.007 * heave) * walkW;
-      tgtRootOff[0] += 0.008 * sway * walkW;
+      // Noticeable feline weight drop & bounce + lateral shift over supporting paws!
+      tgtRootOff[1] += (-0.016 + 0.014 * heave) * walkW;
+      tgtRootOff[0] +=  0.016 * sway * walkW;
 
-      // Subtle, feline spine wave & counter-rotation between pelvis and shoulders
-      addDeg(spine0,  1.8 * heave * walkW, -3.2 * yaw * walkW,  2.6 * roll * walkW);
-      addDeg(spine1, -1.2 * heave * walkW,  1.6 * yaw * walkW, -1.6 * roll * walkW);
-      addDeg(spine2,  1.8 * heave * walkW,  3.4 * yaw * walkW, -2.4 * roll * walkW);
-      addDeg(spine3, -1.4 * heave * walkW,  2.8 * yaw * walkW, -1.8 * roll * walkW);
+      // Expressive feline counter-torsion & serpentine S-wave down the spine (+ live turn curve!)
+      addDeg(spine0,  3.8 * heave * walkW, (-7.2 * yaw - turnDeg * 0.28) * walkW,  5.8 * roll * walkW);
+      addDeg(spine1, -3.2 * heave * walkW, ( 4.8 * yaw + turnDeg * 0.22) * walkW, -3.8 * roll * walkW);
+      addDeg(spine2,  4.2 * heave * walkW, ( 6.8 * yaw + turnDeg * 0.30) * walkW, -4.8 * roll * walkW);
+      addDeg(spine3, -3.4 * heave * walkW, ( 5.5 * yaw + turnDeg * 0.32) * walkW, -3.6 * roll * walkW);
 
-      // Proud, gently forward-leaning walking neck with natural head stabilization
-      addDeg(neck0, (10.0 + 2.6 * heave) * walkW, -2.2 * sway * walkW, 1.2 * roll * walkW);
-      addDeg(neck1, ( 6.0 - 2.2 * heave) * walkW, -1.5 * sway * walkW, 0.8 * roll * walkW);
-      addDeg(head,  (-14.0 - 1.2 * heave) * walkW,  1.8 * sway * walkW, 0);
+      // Rhythmic quadruped feline/horse neck-nod & head stabilization (kills robotic sliding!)
+      const nod = Math.sin(2 * th - 0.85);
+      addDeg(neck0, (14.0 + 7.2 * nod) * walkW, (-4.5 * sway + turnDeg * 0.42) * walkW,  2.8 * roll * walkW);
+      addDeg(neck1, ( 7.0 - 5.8 * nod) * walkW, (-3.2 * sway + turnDeg * 0.36) * walkW,  2.0 * roll * walkW);
+      addDeg(head, (-18.0 - 2.6 * nod) * walkW, ( 4.2 * sway + turnDeg * 0.40) * walkW, -2.5 * roll * walkW);
 
-      // Shoulder scapula & hind knee organic pre-swing (IK solves exact foot placement afterward!)
+      // Muscular scapula swing & hind knee softening before 2-bone IK plants each paw!
       for (const leg of [frontL, frontR]) {
         const p = (gaitPhase + GAIT[leg.id]) % 1;
         const fwd = p < duty ? lerp(1, -1, p / duty) : lerp(-1, 1, smooth((p - duty) / (1 - duty)));
-        addDeg(leg.scap, -9.5 * fwd * walkW, 0, leg.sg * (2.5 * Math.sin(th) * walkW));
+        addDeg(leg.scap, -15.5 * fwd * walkW, 0, leg.sg * (4.0 * Math.sin(th) * walkW));
       }
       for (const leg of [hindL, hindR]) {
         const p = (gaitPhase + GAIT[leg.id]) % 1;
         const swingBell = p >= duty ? Math.sin(Math.PI * (p - duty) / (1 - duty)) : 0;
-        // Gentle knee softening on hind leg lift so the digitigrade shin looks supple!
-        addDeg(leg.upper, 10.0 * swingBell * walkW, 0, 0);
+        addDeg(leg.upper, 14.0 * swingBell * walkW, 0, 0);
       }
 
-      // Wings tucked neatly & evenly while walking with light buoyant bounce
-      const wBob = Math.sin(2 * th - 1.0);
-      applyWing(wingL, [1.8 * wBob * walkW, 4 * walkW, (-3 + 4.5 * wBob) * walkW], [0, 0, 3.5 * wBob * walkW], [0, 0, 4 * wBob * walkW], [0, 0, 5 * wBob * walkW], 10);
-      applyWing(wingR, [1.8 * wBob * walkW, 4 * walkW, (-3 + 4.5 * wBob) * walkW], [0, 0, 3.5 * wBob * walkW], [0, 0, 4 * wBob * walkW], [0, 0, 5 * wBob * walkW], 10);
+      // Buoyant wing bounce with cascading elbow & feather-tip follow-through
+      const wBob = Math.sin(2 * th - 0.95);
+      const wLag = Math.sin(2 * th - 1.55);
+      applyWing(
+        wingL,
+        [3.2 * wBob * walkW, (4 - 3.5 * wBob) * walkW, (-4 + 9.5 * wBob) * walkW],
+        [0, 0, 8.5 * wLag * walkW],
+        [0, 0, 9.5 * wLag * walkW],
+        [0, 0, 11.0 * wLag * walkW],
+        10, 5
+      );
+      applyWing(
+        wingR,
+        [3.2 * wBob * walkW, (4 - 3.5 * wBob) * walkW, (-4 + 9.5 * wBob) * walkW],
+        [0, 0, 8.5 * wLag * walkW],
+        [0, 0, 9.5 * wLag * walkW],
+        [0, 0, 11.0 * wLag * walkW],
+        10, 5
+      );
 
-      // Silky flowing tail S-wave
+      // Lush flowing feline tail S-wave bending into turns!
       tail.forEach((b, i) => {
         const w = (i + 1) / tail.length;
-        addDeg(b, 2.5 * w * Math.sin(2 * th - i * 0.45) * walkW, (5.2 + 4.5 * w) * Math.sin(th - 0.35 - i * 0.5) * walkW, 0);
+        addDeg(
+          b,
+          4.2 * w * Math.sin(2 * th - i * 0.48) * walkW,
+          ((8.5 + 6.5 * w) * Math.sin(th - 0.35 - i * 0.52) - turnDeg * 0.35 * w) * walkW,
+          0
+        );
       });
     }
 
-    let tgtNeckExt = 0;
+    // 3. Sculpted Graceful Berry-Eating Animation (neck arches all the way DOWN to nibble berries!)
+    if (phase === 'eat') {
+      const dip = windowBell(u, 0.0, 0.22, 0.78, 1.0);
+      const nibble = Math.sin(u * Math.PI * 6.0) * windowBell(u, 0.20, 0.30, 0.72, 0.84);
+      const joy = windowBell(u, 0.76, 0.86, 0.94, 1.0);
+      tgtRootOff[1] += -0.032 * dip + 0.012 * joy;
+      tgtRootOff[2] +=  0.018 * dip;
+      addDeg(spine0, -6 * dip, 0, 0);
+      addDeg(spine2, 16 * dip + 3 * nibble, 0, 0);
+      addDeg(spine3, 24 * dip + 4 * nibble, 0, 0);
+      addDeg(neck0,  36 * dip + 7 * nibble - 8 * joy, 4 * Math.sin(u * 14) * dip, 0);
+      addDeg(neck1,  30 * dip + 6 * nibble - 6 * joy, 0, 0);
+      addDeg(head,  -20 * dip + 10 * nibble + 6 * joy, 6 * Math.sin(u * 12) * dip, 6 * Math.sin(u * 10) * dip);
+      // Happy wing flutters & rapid cat-tail wag while enjoying lunar berries!
+      const wf = Math.sin(clock * 11) * dip;
+      applyWing(wingL, [2 * wf, -6 * dip, 12 * dip + 8 * wf + 14 * joy], [0, 0, 8 * wf], [0, 0, 10 * wf], [0, 0, 12 * wf], 10, 5);
+      applyWing(wingR, [2 * wf, -6 * dip, 12 * dip + 8 * wf + 14 * joy], [0, 0, 8 * wf], [0, 0, 10 * wf], [0, 0, 12 * wf], 10, 5);
+      tail.forEach((b, i) => {
+        const w = (i + 1) / tail.length;
+        addDeg(b, 6 * w * dip, 14 * w * Math.sin(clock * 6.5 - i * 0.45) * dip, 0);
+      });
+    }
 
-    // 3. Takeoff -> True Soaring Dragon Flight (razor-straight stretched neck, tucked legs, wide sweeping wingbeats) -> Land
+    // 4. Takeoff -> Cinematic Soaring Dragon Flight (Power Beats <-> Thermal Glides + Spine Wave!) -> Land
     if (phase === 'takeoff') {
+      flyClock = 0;
       const crouch = windowBell(u, 0, 0.22, 0.32, 0.48);
       const air = smooth((u - 0.32) / 0.50);
       tgtNeckExt = 0.16 * air;
@@ -378,179 +543,182 @@ export function createMoonMotion(dragonScene) {
       const eL = Math.sin(flapPhase - 0.55);
       const wL = Math.sin(flapPhase - 1.05);
 
-      tgtRootOff[1] += -0.040 * crouch + 0.025 * air;
+      tgtRootOff[1] += -0.048 * crouch + 0.030 * air;
       applyFlightLegs(air, 0, sL, 54);
 
-      // Crouch anticipation -> full horizontal straight-arrow neck extension into soaring flight posture!
-      addDeg(spine0,  8 * crouch - 4 * air, 0, 0);
+      addDeg(spine0, 10 * crouch - 4 * air, 0, 0);
       addDeg(spine1,  0          + 8 * air, 0, 0);
-      addDeg(spine2, 10 * crouch + 18 * air, 0, 0);
-      addDeg(spine3,  4 * crouch + 32 * air, 0, 0);
-      addDeg(neck0,  12 * crouch + 40 * air, 0, 0);
+      addDeg(spine2, 12 * crouch + 18 * air, 0, 0);
+      addDeg(spine3,  6 * crouch + 32 * air, 0, 0);
+      addDeg(neck0,  14 * crouch + 40 * air, 0, 0);
       addDeg(neck1,   4 * crouch + 12 * air, 0, 0);
-      addDeg(head,  -16 * crouch - 102 * air, 0, 0);
+      addDeg(head,  -18 * crouch - 102 * air, 0, 0);
 
-      // Wings raise high during crouch, then sweep wide & powerfully down for liftoff!
       const sp = smooth((u - 0.14) / 0.40);
-      const sh = [lerp(0, -50 * air - 8 * sL, sp), lerp(10 * crouch, -4 - 9 * sL, sp), 14 * crouch + sp * (-24 + 34 * sL)];
-      const el = [lerp(0, -3 * eL, sp),            lerp(0, -8, sp),                     sp * (-18 + 20 * eL)];
-      const f0 = [0,                               lerp(0, -5, sp),                     sp * (-10 + 18 * wL)];
-      const f1 = [0,                               0,                                   sp * (-8 + 16 * wL)];
+      const sh = [lerp(0, -50 * air - 9 * sL, sp), lerp(12 * crouch, -4 - 10 * sL, sp), 16 * crouch + sp * (-24 + 36 * sL)];
+      const el = [lerp(0, -4 * eL, sp),            lerp(0, -8, sp),                      sp * (-18 + 24 * eL)];
+      const f0 = [0,                               lerp(0, -5, sp),                      sp * (-10 + 22 * wL)];
+      const f1 = [0,                               0,                                    sp * (-8 + 20 * wL)];
       applyWing(wingL, sh, el, f0, f1, lerp(8, 16, sp), 5);
       applyWing(wingR, sh, el, f0, f1, lerp(8, 16, sp), 5);
 
-      // Tail unfurls backward behind the body into a sleek rudder
       tail.forEach((b, i) => {
         const w = (i + 1) / tail.length;
         const uncurl = i <= 1 ? 8 * air : (i >= 3 && i <= 8 ? -24 * air : 0);
         const centerY = i === 0 ? 18 * air : (i === 1 ? 14 * air : 0);
-        addDeg(b, -8 * crouch + uncurl, centerY + 4 * w * Math.sin(flapPhase - i * 0.4), 0);
+        addDeg(b, -8 * crouch + uncurl, centerY + 5 * w * Math.sin(flapPhase - i * 0.4), 0);
       });
     }
 
     if (phase === 'fly') {
+      flyClock += dt;
       const d = clamp(dive, 0, 1);
-      const amp = 1 - 0.85 * d;
-      tgtNeckExt = 0.16 + 0.05 * d;
-      // Powerful, majestic dragon wingbeat cadence (4.4 rad/s -> ~0.70 beats/sec)
-      flapPhase += dt * (4.4 - 1.1 * d);
-      // Asymmetric avian beat: brisker power downstroke, fluid upstroke recovery
-      const sL = (Math.sin(flapPhase) + 0.18 * Math.sin(2 * flapPhase)) * amp;
-      const eL = Math.sin(flapPhase - 0.50) * amp;
-      const wL = Math.sin(flapPhase - 0.95) * amp;
+      // Alternating rhythm: ~4.8s powerful wingbeats <-> ~1.9s effortless outstretched thermal glide!
+      const glideCycle = (flyClock % 6.7) / 6.7;
+      const glide = windowBell(glideCycle, 0.62, 0.72, 0.90, 0.98) * (1 - d);
+      const amp = (1 - 0.85 * d) * (1 - 0.86 * glide);
+
+      tgtNeckExt = 0.16 + 0.05 * d + 0.02 * glide;
+      flapPhase += dt * lerp(4.6 - 1.1 * d, 1.4, glide);
+
+      // True avian stroke: brisker wide power downstroke, tucked elbow recovery on upstroke!
+      const rawSin = Math.sin(flapPhase);
+      const sL = (rawSin + 0.22 * Math.sin(2 * flapPhase)) * amp;
+      const eL = Math.sin(flapPhase - 0.52) * amp;
+      const wL = Math.sin(flapPhase - 0.98) * amp;
+      const upFold = Math.max(0, rawSin) * amp; // folds elbow & feathers neatly on upstroke!
       const fl = Math.sin(clock * 26) * d;
-      // Body rises as wings push DOWN (-sL)!
-      const bob = -Math.sin(flapPhase - 0.25) * amp;
-      const bankDeg = clamp(bank / DEG, -34, 34);
+      const windTip = Math.sin(clock * 7.5) * 3.5 * glide;
+      // Strong organic body surge UP as wings sweep powerfully DOWN!
+      const bob = -Math.sin(flapPhase - 0.22) * amp;
+      const bankDeg = clamp(bank / DEG, -36, 36);
 
-      tgtRootOff[1] += 0.020 + 0.026 * bob;
+      tgtRootOff[1] += 0.024 + 0.040 * bob;
 
-      // ALL 4 LEGS CLEANLY TUCKED BACK FLUSH ALONG BELLY & TAIL BASE!
-      // spineCompX = 56 cancels spine1(+8) + spine2(+18) + spine3(+32) forward lean on front legs!
+      // ALL 4 LEGS TIGHTLY TUCKED FLUSH ALONG BELLY & TAIL BASE
       applyFlightLegs(1.0 + 0.08 * d, 0, bob, 56 + 6 * d);
 
-      // TRUE RAZOR-STRAIGHT SOARING DRAGON NECK:
-      // Lower chest & neck base pitch strongly forward (spine1+2+3 = +58°, neck0 = +40°, neck1 = +12° -> +110° total!)
-      // eliminating the upright S-curve so her entire neck stretches horizontally straight ahead like a real flying dragon,
-      // while head counter-levels (-102°) straight along the flight path!
-      addDeg(spine0, -4 + 2.8 * bob,                 -bankDeg * 0.14, 0);
-      addDeg(spine1,  8 + 1.5 * bob + 2 * d,         -bankDeg * 0.14, 0);
-      addDeg(spine2, 18 - 2.6 * bob + 2 * d,         -bankDeg * 0.18, 0);
-      addDeg(spine3, 32 - 2.2 * bob + 2 * d,         -bankDeg * 0.18, 0);
-      addDeg(neck0,  40 - 3.0 * bob + 4 * d,         -bankDeg * 0.34, 0);
-      addDeg(neck1,  12 + 1.8 * bob + 3 * d,         -bankDeg * 0.28, 0);
-      addDeg(head, -102 + 2.2 * bob - 8 * d,         -bankDeg * 0.36, bankDeg * 0.28);
+      // RAZOR-STRAIGHT STRETCHED NECK + LIVING SPINE UNDULATION & SERPENTINE TURN CURVE!
+      addDeg(spine0, -4 + 5.8 * bob,                 -bankDeg * 0.24,  bankDeg * 0.12);
+      addDeg(spine1,  8 + 3.2 * bob + 2 * d,         -bankDeg * 0.22,  bankDeg * 0.08);
+      addDeg(spine2, 18 - 5.2 * bob + 2 * d,         -bankDeg * 0.26,  bankDeg * 0.06);
+      addDeg(spine3, 32 - 4.4 * bob + 2 * d,         -bankDeg * 0.24,  0);
+      addDeg(neck0,  40 - 4.2 * bob + 4 * d,         -bankDeg * 0.38,  bankDeg * 0.08);
+      addDeg(neck1,  12 + 2.6 * bob + 3 * d,         -bankDeg * 0.32,  bankDeg * 0.12);
+      addDeg(head, -102 + 2.8 * bob - 8 * d,         -bankDeg * 0.38,  bankDeg * 0.34);
 
-      // SYMMETRICAL WIDE, POWERFUL DRAGON WING STROKES!
-      // -50° on sh[0] compensates spine1+2+3 forward chest pitch cleanly so wings stay aerodynamically level!
+      // WIDE POWER WINGBEATS <-> MAJESTIC ARCHED THERMAL GLIDES <-> FALCON DIVE!
+      const shGlideZ = -20 + 3 * Math.sin(clock * 2.2);
       const sh = [
-        lerp(-50 - 8 * sL,  -56 + 2 * fl, d),       // compensated aerodynamic pitch twist
-        lerp(-4 - 9 * sL,   28, d),                 // natural rowing sweep (forward on downstroke, tucked back in dive)
-        lerp(-24 + 34 * sL, -24 + 3 * fl, d)        // full deep sweeping wingbeat below belly <-> soaring V above back!
+        lerp(lerp(-50 - 9 * sL, -46, glide), -56 + 2 * fl, d),
+        lerp(lerp(-4 - 11 * sL + 8 * upFold, -8, glide), 28, d),
+        lerp(lerp(-24 + 36 * sL, shGlideZ, glide), -24 + 3 * fl, d)
       ];
       const el = [
-        lerp(-3 * eL, -3, d),
-        lerp(-8, 18, d),                            // wide full wingspan in flight, falcon-tucked in dive
-        lerp(-18 + 20 * eL, -16 + 3 * fl, d)        // graceful outer-wing follow-through without inverting!
+        lerp(-4 * eL, -3, d),
+        lerp(lerp(-8 + 14 * upFold, -12, glide), 18, d),
+        lerp(lerp(-18 + 24 * eL, -16 + windTip * 0.5, glide), -16 + 3 * fl, d)
       ];
-      const f0 = [0, lerp(-5, 12, d), lerp(-10 + 18 * wL, -12 + 4 * fl, d)];
-      const f1 = [0, 0,               lerp(-8 + 16 * wL,  -10 + 4 * fl, d)];
+      const f0 = [0, lerp(-5 + 8 * upFold, 12, d), lerp(lerp(-10 + 22 * wL, -10 + windTip, glide), -12 + 4 * fl, d)];
+      const f1 = [0, 0,                            lerp(lerp(-8 + 20 * wL,  -8 + windTip * 1.4, glide), -10 + 4 * fl, d)];
       applyWing(wingL, sh, el, f0, f1, 16, 5);
       applyWing(wingR, sh, el, f0, f1, 16, 5);
 
-      // STREAMLINED CRESCENT TAIL: smoothly unfurls the upright hook into a long comet-like horizontal rudder!
+      // STREAMLINED CRESCENT TAIL WHIPPING IN COUNTER-PHASE & CURVING INTO TURNS!
       tail.forEach((b, i) => {
         const w = (i + 1) / tail.length;
         const baseCenterY = i === 0 ? 20 : (i === 1 ? 15 : (i === 2 ? 7 : 0));
         const uncurlX = i <= 1 ? 10 : (i >= 3 && i <= 8 ? -25 : 0);
-        const waveX = (-4.8 * w * Math.sin(flapPhase - 0.7 - i * 0.42)) * (1 - 0.7 * d);
-        const waveY = 4.2 * w * Math.sin(clock * 2.2 - i * 0.48) + bankDeg * 0.28 * w;
+        const waveX = (-7.2 * w * Math.sin(flapPhase - 0.65 - i * 0.44)) * (1 - 0.65 * d) * (1 - 0.55 * glide);
+        const waveY = 5.5 * w * Math.sin(clock * 2.3 - i * 0.48) + bankDeg * 0.42 * w;
         addDeg(b, uncurlX + waveX, baseCenterY + waveY, 0);
       });
     }
 
     if (phase === 'land') {
-      const flare = windowBell(u, 0.10, 0.36, 0.56, 0.78);
-      const reach = smooth(clamp((u - 0.30) / 0.34, 0, 1)) * (1 - smooth((u - 0.74) / 0.20));
-      const impact = windowBell(u, 0.68, 0.76, 0.84, 0.99);
+      const flare = windowBell(u, 0.08, 0.34, 0.56, 0.78);
+      const reach = smooth(clamp((u - 0.28) / 0.34, 0, 1)) * (1 - smooth((u - 0.74) / 0.20));
+      const impact = windowBell(u, 0.68, 0.76, 0.86, 0.99);
       const airW = 1 - smooth((u - 0.62) / 0.30);
       flapPhase += dt * 4.8 * (1 - 0.55 * smooth((u - 0.60) / 0.32));
       const brk = Math.sin(flapPhase) * airW;
 
       const stretchLeft = 1 - smooth((u - 0.08) / 0.54);
       tgtNeckExt = 0.16 * stretchLeft;
-      tgtRootOff[1] += 0.018 * flare - 0.038 * impact;
+      tgtRootOff[1] += 0.022 * flare - 0.044 * impact;
       applyFlightLegs(1 - smooth((u - 0.28) / 0.36), reach, brk, 56 * stretchLeft);
 
-      // Smoothly lift neck from horizontal flight back into proud upright landing flare!
       addDeg(spine1,  8 * stretchLeft, 0, 0);
-      addDeg(spine2, 18 * stretchLeft - 12 * flare + 8 * impact, 0, 0);
-      addDeg(spine3, 32 * stretchLeft - 6 * flare, 0, 0);
-      addDeg(neck0,  40 * stretchLeft + 6 * impact, 0, 0);
+      addDeg(spine2, 18 * stretchLeft - 14 * flare + 10 * impact, 0, 0);
+      addDeg(spine3, 32 * stretchLeft - 8 * flare, 0, 0);
+      addDeg(neck0,  40 * stretchLeft + 8 * impact, 0, 0);
       addDeg(neck1,  12 * stretchLeft, 0, 0);
-      addDeg(head, -102 * stretchLeft + 10 * flare - 6 * impact, 0, 0);
+      addDeg(head, -102 * stretchLeft + 12 * flare - 8 * impact, 0, 0);
 
-      // Strong wide braking wing flaps settling gently to rest
-      const sh = [-48 * stretchLeft - 10 * flare - 5 * brk, -12 * flare, (-20 + 28 * brk) * airW];
-      const el = [0, -6 * flare, (-14 + 18 * brk) * airW];
-      const f0 = [0, -4 * flare, (-8 + 16 * brk) * airW];
-      const f1 = [0, 0,          (-6 + 14 * brk) * airW];
+      const sh = [-48 * stretchLeft - 12 * flare - 6 * brk, -14 * flare, (-20 + 30 * brk) * airW];
+      const el = [0, -8 * flare, (-14 + 20 * brk) * airW];
+      const f0 = [0, -5 * flare, (-8 + 18 * brk) * airW];
+      const f1 = [0, 0,          (-6 + 16 * brk) * airW];
       applyWing(wingL, sh, el, f0, f1, lerp(8, 16, airW), 5);
       applyWing(wingR, sh, el, f0, f1, lerp(8, 16, airW), 5);
 
       tail.forEach((b, i) => {
         const baseCenterY = i === 0 ? 18 * airW : (i === 1 ? 14 * airW : 0);
         const uncurlX = i >= 3 && i <= 8 ? -22 * airW : 0;
-        addDeg(b, uncurlX + 5 * flare, baseCenterY, 0);
+        addDeg(b, uncurlX + 6 * flare, baseCenterY, 0);
       });
     }
 
-    // 4. Celestial Moonbeam / Starlight Spellcast
+    // 5. Dramatic Celestial Moonbeam Spellcast (coil -> rear-up wing flare -> starlight burst!)
     if (phase === 'cast') {
       const charge = windowBell(u, 0.0, 0.22, 0.28, 0.40);
-      const beam = windowBell(u, 0.26, 0.36, 0.76, 0.96);
-      const shimmer = Math.sin(clock * 20) * beam;
-      tgtRootOff[1] += -0.022 * charge + 0.022 * beam;
-      addDeg(spine0, 5 * charge - 6 * beam, 0, 0);
-      addDeg(spine2, 7 * charge - 8 * beam, 0, 0);
-      addDeg(spine3, 5 * charge - 6 * beam, 0, 0);
-      addDeg(neck0,  8 * charge - 10 * beam, 0, 0);
-      addDeg(neck1, -4 * charge + 6 * beam, 0, 0);
-      addDeg(head, -10 * charge + 6 * beam + 2.2 * shimmer, 0, 0);
-      // Wings flare majestically wide & high
-      applyWing(wingL, [-6 * beam, -12 * beam + 6 * charge, 14 * beam - 6 * charge + 3.5 * shimmer], [0, -8 * beam, -6 * beam], [0, -6 * beam, -4 * beam], [0, 0, 4 * shimmer], 14);
-      applyWing(wingR, [-6 * beam, -12 * beam + 6 * charge, 14 * beam - 6 * charge + 3.5 * shimmer], [0, -8 * beam, -6 * beam], [0, -6 * beam, -4 * beam], [0, 0, 4 * shimmer], 14);
+      const beam = windowBell(u, 0.25, 0.36, 0.74, 0.96);
+      const shimmer = Math.sin(clock * 22) * beam;
+      if (charge > 0.4) blinkVal = Math.max(blinkVal, charge * 0.85);
+      tgtRootOff[1] += -0.036 * charge + 0.032 * beam;
+      tgtRootOff[2] += -0.016 * charge + 0.014 * beam;
+      addDeg(spine0, 10 * charge - 12 * beam, 0, 0);
+      addDeg(spine1,  8 * charge - 8 * beam, 0, 0);
+      addDeg(spine2, 12 * charge - 14 * beam, 0, 0);
+      addDeg(spine3,  8 * charge - 10 * beam, 0, 0);
+      addDeg(neck0,  16 * charge - 14 * beam, 0, 0);
+      addDeg(neck1,  -8 * charge + 10 * beam, 0, 0);
+      addDeg(head,  -18 * charge + 8 * beam + 3.0 * shimmer, 0, 2.5 * shimmer);
+      // Wings coil tight during charge, then flare majestically WIDE & HIGH as starlight bursts!
+      applyWing(wingL, [-8 * beam + 6 * charge, -18 * beam + 10 * charge, 22 * beam - 12 * charge + 5 * shimmer], [0, -12 * beam, -10 * beam + 4 * shimmer], [0, -8 * beam, -6 * beam + 6 * shimmer], [0, 0, 8 * shimmer], 14, 5);
+      applyWing(wingR, [-8 * beam + 6 * charge, -18 * beam + 10 * charge, 22 * beam - 12 * charge + 5 * shimmer], [0, -12 * beam, -10 * beam + 4 * shimmer], [0, -8 * beam, -6 * beam + 6 * shimmer], [0, 0, 8 * shimmer], 14, 5);
       tail.forEach((b, i) => {
         const w = (i + 1) / tail.length;
-        addDeg(b, -10 * w * charge + 12 * w * beam, 10 * w * Math.sin(clock * 6 - i * 0.5) * beam, 0);
+        addDeg(b, -14 * w * charge + 18 * w * beam, 14 * w * Math.sin(clock * 7 - i * 0.5) * beam, 0);
       });
     }
 
-    // 5. Secondary feather plumes flutter
-    const windSpeed = isAirborne ? 11.0 : (isWalking ? 5.0 : 2.2);
-    const windAmp = isAirborne ? 11.0 : (isWalking ? 4.8 : 2.5) + 5.5 * castPower;
-    cheekPlumesL.forEach((b, i) => addDeg(b, windAmp * 0.4 * Math.sin(clock * windSpeed - i), windAmp * 0.45 * Math.cos(clock * windSpeed * 0.8 - i), -windAmp * 0.45 * Math.sin(clock * windSpeed)));
-    cheekPlumesR.forEach((b, i) => addDeg(b, windAmp * 0.4 * Math.sin(clock * windSpeed - i + 0.4), -windAmp * 0.45 * Math.cos(clock * windSpeed * 0.8 - i), windAmp * 0.45 * Math.sin(clock * windSpeed + 0.3)));
-    shoulderPlumesL.forEach((b, i) => addDeg(b, windAmp * 0.55 * Math.sin(clock * windSpeed - i * 0.7), 0, -windAmp * 0.35 * Math.sin(clock * windSpeed)));
-    shoulderPlumesR.forEach((b, i) => addDeg(b, windAmp * 0.55 * Math.sin(clock * windSpeed - i * 0.7 + 0.5), 0, windAmp * 0.35 * Math.sin(clock * windSpeed)));
-    hipPlumesL.forEach((b, i) => addDeg(b, windAmp * 0.45 * Math.sin(clock * windSpeed - i * 0.6), 0, 0));
-    hipPlumesR.forEach((b, i) => addDeg(b, windAmp * 0.45 * Math.sin(clock * windSpeed - i * 0.6 + 0.4), 0, 0));
+    // 6. Silky Secondary Feather Plumes Flutter
+    const windSpeed = isAirborne ? 11.5 : (isWalking ? 5.8 : 2.5);
+    const windAmp = isAirborne ? 12.5 : (isWalking ? 6.2 : 3.4) + 7.5 * castPower;
+    cheekPlumesL.forEach((b, i) => addDeg(b, windAmp * 0.45 * Math.sin(clock * windSpeed - i), windAmp * 0.5 * Math.cos(clock * windSpeed * 0.8 - i), -windAmp * 0.5 * Math.sin(clock * windSpeed)));
+    cheekPlumesR.forEach((b, i) => addDeg(b, windAmp * 0.45 * Math.sin(clock * windSpeed - i + 0.4), -windAmp * 0.5 * Math.cos(clock * windSpeed * 0.8 - i), windAmp * 0.5 * Math.sin(clock * windSpeed + 0.3)));
+    shoulderPlumesL.forEach((b, i) => addDeg(b, windAmp * 0.65 * Math.sin(clock * windSpeed - i * 0.7), 0, -windAmp * 0.4 * Math.sin(clock * windSpeed)));
+    shoulderPlumesR.forEach((b, i) => addDeg(b, windAmp * 0.65 * Math.sin(clock * windSpeed - i * 0.7 + 0.5), 0, windAmp * 0.4 * Math.sin(clock * windSpeed)));
+    hipPlumesL.forEach((b, i) => addDeg(b, windAmp * 0.5 * Math.sin(clock * windSpeed - i * 0.6), 0, 0));
+    hipPlumesR.forEach((b, i) => addDeg(b, windAmp * 0.5 * Math.sin(clock * windSpeed - i * 0.6 + 0.4), 0, 0));
 
-    // 6. Living Camera / Pointer Look-At across graceful 3-bone neck
+    // 7. Living Camera / Pointer Look-At (softened during curious/tailWatch idle acts so acts read clearly!)
+    const actSuppress = (phase === 'idle' && (idleAct === 'tailWatch' || idleAct === 'stretch')) ? 0.25 : 1.0;
     if ((phase === 'idle' || phase === 'walk') && lookWeight > 0.01) {
-      const yDeg = clamp(lookYaw / DEG, -42, 42) * lookWeight;
-      const pDeg = clamp(lookPitch / DEG, -20, 24) * lookWeight;
+      const yDeg = clamp(lookYaw / DEG, -44, 44) * lookWeight * actSuppress;
+      const pDeg = clamp(lookPitch / DEG, -22, 26) * lookWeight * actSuppress;
       addDeg(neck0, -pDeg * 0.24, yDeg * 0.26, 0);
       addDeg(neck1, -pDeg * 0.32, yDeg * 0.34, 0);
-      addDeg(head,  -pDeg * 0.44, yDeg * 0.40, yDeg * 0.12);
+      addDeg(head,  -pDeg * 0.44, yDeg * 0.40, yDeg * 0.14);
     }
 
-    // 7. Integrate 2nd-order damped springs
+    // 8. Integrate 2nd-order damped springs
     const sub = Math.max(1, Math.ceil(dt / 0.0167));
     const h = dt / sub;
     for (let s = 0; s < sub; s++) {
       for (let a = 0; a < 3; a++) {
-        const f = 144 * (tgtRootOff[a] - rootOff[a]) - 18.5 * rootVel[a];
+        const f = 144 * (tgtRootOff[a] - rootOff[a]) - 17.5 * rootVel[a];
         rootVel[a] += f * h; rootOff[a] += rootVel[a] * h;
       }
       for (let i = 0; i < ordered.length; i++) {
@@ -567,7 +735,6 @@ export function createMoonMotion(dragonScene) {
       const rRec = records.get(root);
       root.position.set(rRec.restPos.x + rootOff[0], rRec.restPos.y + rootOff[1], rRec.restPos.z + rootOff[2]);
     }
-    // Smooth aerodynamic telescopic neck extension in flight (smoothly retracts on ground)
     neckExtend += (tgtNeckExt - neckExtend) * (1 - Math.exp(-dt * 6.5));
     for (const nb of [neck0, neck1, head]) {
       const nRec = nb && records.get(nb);
@@ -578,49 +745,52 @@ export function createMoonMotion(dragonScene) {
       setWorldDelta(r, r.cur[0], r.cur[1], r.cur[2]);
     }
 
-    // 8. Anatomical Full-Leg 2-bone Walk-IK + Ground-Contact Clamping!
+    // 9. Full-Leg 2-bone Walk-IK + Living Ground-IK (keeps paws planted during weight-shifts, stretches & eating!)
     if (!isAirborne) {
       dragonScene.updateMatrixWorld(true);
       ik.inv.copy(dragonScene.matrixWorld).invert();
       const spK = clamp(smoothSpeed, 0.55, 1.25);
-      const stride = 0.058 * spK;
-      const liftFront = 0.032 * spK;
-      const liftHind  = 0.036 * spK;
+      const stride = 0.074 * spK;
+      const liftFront = 0.046 * spK;
+      const liftHind  = 0.050 * spK;
 
       for (const C of ikLegs) {
         if (walkW > 0.01) {
           const p = (gaitPhase + GAIT[C.id]) % 1;
           let zOff = 0, yOff = 0, pawCurl = 0;
           if (p < duty) {
-            // Stance: paw moves backward linearly at exact ground velocity (ZERO slip!)
             const s = p / duty;
             zOff = lerp(stride, -stride, s);
+            // Subtle toe roll-off right before liftoff!
+            pawCurl = 0.14 * smooth((s - 0.78) / 0.22);
           } else {
-            // Swing: smooth feline arc forward with natural wrist/paw tuck
             const sw = (p - duty) / (1 - duty);
             zOff = lerp(-stride, stride, smooth(sw));
             const arc = Math.sin(Math.PI * sw);
             yOff = (C.isFront ? liftFront : liftHind) * arc;
-            pawCurl = 0.28 * arc;
+            pawCurl = 0.52 * arc;
           }
           const tg = C.restW.clone();
-          // Smoothly blend from sculpted rest Z to symmetric walk Z center so left/right strides match!
           tg.z = lerp(C.restW.z, C.neutralZ, walkW) + zOff * walkW;
           tg.y = C.floorY + yOff * walkW;
           solveChainTarget(C, tg, pawCurl * walkW);
         } else {
-          // Keep paws cleanly planted on the floor during breathing / spellcast
-          ikPos(C.c, ik.W);
-          if (ik.W.y < C.floorY - 0.001) {
-            const tg = ik.W.clone();
+          // Ground-IK keeps all 4 paws planted smoothly as body shifts weight, stretches, eats, or lifts LF paw!
+          const tg = C.restW.clone();
+          let pCurl = 0;
+          if (C.id === 'LF' && idlePawLiftLF > 0.001) {
+            tg.y = C.floorY + idlePawLiftLF;
+            tg.z += idlePawZLF;
+            pCurl = idlePawCurlLF;
+          } else {
             tg.y = C.floorY;
-            solveChainTarget(C, tg, 0);
           }
+          solveChainTarget(C, tg, pCurl);
         }
       }
     }
 
-    return { gaitPhase, flapPhase };
+    return { gaitPhase, flapPhase, blink: blinkVal, idleAct };
   }
 
   function getMouthWorld(posOut = new T.Vector3(), dirOut = new T.Vector3()) {

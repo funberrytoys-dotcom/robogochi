@@ -401,13 +401,14 @@ async function main() {
     const lookYaw = inFront ? relYaw : 0;
     const lookPitch = inFront ? T.MathUtils.clamp(Math.atan2(ly, Math.max(1.2, Math.hypot(lx, lz))), -0.32, 0.38) : 0;
 
-    rig.update(dt, {
+    const mAnim = rig.update(dt, {
       phase: st.phase, age: st.age, limit: st.limit, u,
       stepDist: st.pos.distanceTo(st.prev),
       bank: st.bank, dive: st.dive,
       lookYaw, lookPitch, lookWeight: inFront ? 0.68 : 0,
       castPower: castGlow
     });
+    look.update({ blink: mAnim.blink });
 
     look.uniforms.castGlow.value += (castGlow - look.uniforms.castGlow.value) * (1 - Math.exp(-dt * 7));
     runeU.uPulse.value = look.uniforms.castGlow.value;

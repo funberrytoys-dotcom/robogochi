@@ -651,7 +651,7 @@ async function main(){
     const moonModel=moonGltf.scene;
     moonModel.traverse(n=>{if(n.isMesh){n.castShadow=true;n.frustumCulled=false}});
     const moonRig=createMoonMotion(moonModel);
-    moonRig.setStride(.56);
+    moonRig.setStride(.72);
     const moonLook=enhanceMoonLook(moonModel);
     moonLook.uniforms.cartoonMode=cartoonMode; // Live-synced with WoW / Cartoon switcher!
 
@@ -1487,6 +1487,7 @@ async function main(){
       M.age+=dt;M.runeU.uTime.value=clock;
       const mu=Math.min(1,M.age/M.limit);
       M.prevLocal.copy(M.local);
+      const prevMFacing=M.facing;
       let mCast=0,mDive=0;
       if(M.phase==='walk'||M.phase==='seek'){
         const k=smooth(mu);
@@ -1501,9 +1502,8 @@ async function main(){
         }
         M.height*=Math.exp(-dt*6);M.bank*=Math.exp(-dt*6);M.tilt*=Math.exp(-dt*6);
       }else if(M.phase==='eat'){
-        M.tilt=.14*Math.sin(Math.PI*mu);
         M.berries.scale.setScalar(Math.max(.001,1-smooth((mu-.25)/.65)));
-        M.height*=Math.exp(-dt*6);M.bank*=Math.exp(-dt*6);
+        M.height*=Math.exp(-dt*6);M.bank*=Math.exp(-dt*6);M.tilt*=Math.exp(-dt*6);
       }else if(M.phase==='takeoff'){
         M.height=.55*smooth((mu-.3)/.7);
       }else if(M.phase==='fly'){
@@ -1578,19 +1578,22 @@ async function main(){
       M.shadow.rotation.z=-M.facing;
       M.shadow.material.opacity=overMoon?Math.max(0,1-.55*Math.max(0,M.height)/2.4):0;
 
-      const mRigPhase=M.phase==='seek'?'walk':(M.phase==='eat'?'idle':M.phase);
+      const mRigPhase=M.phase==='seek'?'walk':M.phase;
+      const mTurnRate=dt>1e-4?Math.atan2(Math.sin(M.facing-prevMFacing),Math.cos(M.facing-prevMFacing))/dt:0;
       const mlx=camera.position.x-wx,mlz=camera.position.z-wz,mly=camera.position.y-(mgY+M.height+1.45);
       const mRel=Math.atan2(Math.sin(Math.atan2(mlx,mlz)-M.facing),Math.cos(Math.atan2(mlx,mlz)-M.facing));
       const mFront=Math.abs(mRel)<1.4;
-      M.rig.update(dt,{
+      const mAnim=M.rig.update(dt,{
         phase:mRigPhase,age:M.age,limit:M.limit,u:mu,
         stepDist:M.local.distanceTo(M.prevLocal),
+        turnRate:mTurnRate,
         bank:M.bank,dive:mDive,
         lookYaw:mFront?mRel:0,
         lookPitch:mFront?clamp(Math.atan2(mly,Math.max(1.2,Math.hypot(mlx,mlz))),-.3,.35):0,
         lookWeight:mFront?.65:0,
         castPower:mCast
       });
+      M.look.update({blink:mAnim.blink,skyState});
       M.look.uniforms.cartoonMode.value=cartoonMode.value;
       M.look.uniforms.castGlow.value+=(mCast-M.look.uniforms.castGlow.value)*(1-Math.exp(-dt*7));
       M.runeU.uPulse.value=M.look.uniforms.castGlow.value;
