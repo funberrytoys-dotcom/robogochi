@@ -25,19 +25,19 @@ export function createGuide({ award, onStepDone } = {}) {
   // ---- speech bubble ----
   const style = document.createElement('style');
   style.textContent = `
-    .say-bubble{position:fixed;left:0;top:0;z-index:30;pointer-events:none;max-width:min(64vw,260px);
-      padding:9px 14px;border-radius:18px;background:#fffaf0;color:#3b2a1a;font:700 15px/1.25 system-ui,sans-serif;
-      box-shadow:0 6px 18px rgba(20,12,4,.28);transform:translate(-50%,-100%) scale(.6);opacity:0;
-      transition:opacity .22s ease,transform .22s cubic-bezier(.3,1.6,.5,1);text-align:center;white-space:normal}
+    .say-bubble{position:fixed;left:0;top:0;z-index:30;pointer-events:none;width:max-content;max-width:min(64vw,250px);
+      padding:8px 14px 9px;border-radius:15px;text-align:center;white-space:normal;
+      font:700 15px/1.25 var(--serif,Georgia,serif);color:#fff6dc;text-shadow:0 1px 3px rgba(7,14,11,.8);
+      background:linear-gradient(180deg,rgba(42,31,22,.94) 0%,rgba(16,38,29,.95) 60%,rgba(22,17,13,.96) 100%);
+      border:1.5px solid rgba(214,167,84,.85);
+      box-shadow:0 8px 22px rgba(4,9,7,.55),inset 0 1px 0 rgba(255,238,186,.32),inset 0 0 14px rgba(108,245,194,.10);
+      transform:translate(-50%,-100%) scale(.6);opacity:0;transition:opacity .22s ease,transform .22s cubic-bezier(.3,1.6,.5,1)}
     .say-bubble.on{opacity:1;transform:translate(-50%,-100%) scale(1)}
-    .say-bubble::after{content:'';position:absolute;left:50%;bottom:-8px;margin-left:-8px;border:8px solid transparent;
-      border-top-color:#fffaf0;border-bottom:0}
-    .guide-arrow.up{border-top:0;border-bottom:18px solid #ffd76a;transform:translate(-50%,0)}
-    .guide-pulse{position:relative;z-index:2;outline:3px solid #ffe082;outline-offset:2px;animation:guidePulse 1.1s ease-in-out infinite}
-    @keyframes guidePulse{0%,100%{box-shadow:0 0 0 0 rgba(255,224,130,.95),0 0 14px 3px rgba(255,214,110,.7);outline-color:#ffe082}
-      50%{box-shadow:0 0 0 9px rgba(255,224,130,0),0 0 26px 8px rgba(255,214,110,.95);outline-color:#fff6d6}}
+    .say-bubble::before,.say-bubble::after{content:'';position:absolute;left:50%;border:solid transparent;border-bottom:0}
+    .say-bubble::before{bottom:-10px;margin-left:-10px;border-width:10px 10px 0;border-top-color:rgba(214,167,84,.9)}
+    .say-bubble::after{bottom:-7.5px;margin-left:-8px;border-width:8px 8px 0;border-top-color:#191510}
     .guide-arrow{position:fixed;z-index:1000;pointer-events:none;width:0;height:0;border-left:13px solid transparent;
-      border-right:13px solid transparent;border-top:18px solid #ffd76a;filter:drop-shadow(0 2px 4px rgba(40,20,0,.55));
+      border-right:13px solid transparent;border-top:18px solid var(--gold-bright,#ffe49e);filter:drop-shadow(0 2px 4px rgba(40,20,0,.55));
       transform:translate(-50%,-100%);animation:guideBob .8s ease-in-out infinite alternate;display:none}
     @keyframes guideBob{from{margin-top:-6px}to{margin-top:4px}}`;
   document.head.appendChild(style);
