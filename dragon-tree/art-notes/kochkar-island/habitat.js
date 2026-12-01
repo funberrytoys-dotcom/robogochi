@@ -100,7 +100,7 @@ export async function dressIsland(scene,plateau,plants,treePos,surface,data,othe
      const h=skyState.hour??19;
      nightBoost.value=(h>19.5||h<6.2)?1:0.25;
    }
-   moveFallsAndFlock(t);
+   moveFallsAndFlock(t,skyState);
    for(let i=0;i<count;i++){
      const [x,y,z,k]=origin[i];
      if(kinds[i]>.5){

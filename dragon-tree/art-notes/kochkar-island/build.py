@@ -59,13 +59,14 @@ weather=(sky/'courtyard_weather.gd').read_text('utf-8')
 raw=weather.split('const SKY_KEYS := [')[1].split('\n]')[0]
 pal=[json.loads(re.sub(r'Color\("(#[0-9a-fA-F]+)"\)',r'"\1"',p).replace(',\n\t}', '\n}')) for p in re.findall(r'\{[^{}]+\}',raw)]
 rng=np.random.default_rng(1983)
+N=384
 def smooth(k):
-    n=gaussian_filter(rng.normal(size=(256,256)),k,mode='wrap')
+    n=gaussian_filter(rng.normal(size=(N,N)),k,mode='wrap')
     return np.clip(.5+.20*n/n.std(),0,1)
-r=.73*smooth(9)+.19*smooth(4)+.08*smooth(1)
-seed=np.ones((256,256));seed[rng.integers(0,256,130),rng.integers(0,256,130)]=0
-dist=distance_transform_edt(np.tile(seed,(3,3)))[256:512,256:512]
-g=.45*r+.55*(1-np.clip(dist/25,0,1));b=smooth(4)
+r=.68*smooth(13)+.21*smooth(5.5)+.08*smooth(2.0)+.03*smooth(.8)
+seed=np.ones((N,N));seed[rng.integers(0,N,240),rng.integers(0,N,240)]=0
+dist=distance_transform_edt(np.tile(seed,(3,3)))[N:2*N,N:2*N]
+g=.45*r+.55*(1-np.clip(dist/34,0,1));b=smooth(5.5)
 noise=Image.fromarray((np.dstack((r,g,b,r*.65+b*.35))*255).astype('uint8'))
 out=io.BytesIO();noise.save(out,format='PNG')
 data={'shader':frag,'pal':pal,'noise':encode(out.getvalue()),'dragon':encode(light(here.parent/'kochkar-motion-1129/Kochkar.glb').read_bytes()),'plateau':encode(light(here/'plateau.glb').read_bytes())}
@@ -103,10 +104,12 @@ for key in ('fx-fireball','fx-fireburst','fx-flamethrower'):
     fp=here/'light'/(key+'.webp')
     if fp.exists():
         data[key]=encode(fp.read_bytes())
-for key in ('lighthouse','pier','flag','lantern','tent','arch','chest','statue','tower','crystal'):
+for key in ('lighthouse','pier','flag','lantern','tent','arch','chest','statue','eagle','tower','crystal'):
     fp=here/'light'/f'decor-{key}.glb'
     if fp.exists():
         data['decor_'+key]=encode(fp.read_bytes())
+if (here/'light'/'island-spire.glb').exists():
+    data['island_spire']=encode((here/'light'/'island-spire.glb').read_bytes())
 for key in ['roar','grumble','purr']:
     data[key]=encode((here/('kochkar-'+key+'.mp3')).read_bytes())
 for f in sorted((here/'baby-voice').glob('baby-*.mp3')):

@@ -52,11 +52,16 @@ export function islandNavigation(surface,objects){
  }
  function berry(stand,heading,reach=1.24){
    const p=stand.clone(),dir=new Vector2();
+   const allObs=blockers.concat(dynamic);
    for(let i=0;i<16;i++){
      const a=heading+(i%2?-1:1)*Math.ceil(i/2)*Math.PI/8;dir.set(Math.sin(a),Math.cos(a));
      p.copy(stand).addScaledVector(dir,reach);
-     if(surface(p.x,p.y)>minFloor&&!blockers.some(b=>Math.hypot(p.x-b.x,p.y-b.z)<b.r+.20))return p.clone();
+     if(surface(p.x,p.y)>minFloor&&!allObs.some(b=>Math.hypot(p.x-b.x,p.y-b.z)<b.r+.28))return p.clone();
    }return stand.clone();
+ }
+ function pushOut(p){
+   if(valid(p.x,p.y))return p;
+   return nearest(p).p.clone();
  }
  function guardCamera(camera,target){
    const {x,z}=camera.position;
@@ -69,5 +74,5 @@ export function islandNavigation(surface,objects){
    }
    camera.lookAt(target);
  }
- return {setDynamic,valid,clear,path,height:(x,z)=>cells.get(key(x,z))?.h??-8,nearest:p=>nearest(p).p.clone(),berry,guardCamera};
+ return {setDynamic,valid,clear,path,pushOut,height:(x,z)=>cells.get(key(x,z))?.h??-8,nearest:p=>nearest(p).p.clone(),berry,guardCamera};
 }

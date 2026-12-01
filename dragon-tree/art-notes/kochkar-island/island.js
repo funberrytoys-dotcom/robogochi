@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js';
 import {makeWeather} from './weather.js';
 import {makeVoice} from './voice.js';
 import {dressIsland} from './habitat.js';
@@ -15,6 +16,7 @@ import {enhanceMoonLook} from '../moon-elder/moon-look.js';
 import {createUpgrades} from './upgrades.js';
 import {createBuilder} from './builder.js';
 import {createTreeTricks} from './tree-tricks.js';
+import {createDewIsland,DEW_COST} from './dew-island.js';
 import {createEgg} from './egg.js';
 import {createGuide} from './guide.js';
 
@@ -129,10 +131,11 @@ async function main(){
 
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(38,1,.07,180),controls=new OrbitControls(camera,canvas);
   const gltf=new GLTFLoader(),read=k=>gltf.parseAsync(b64bytes(data[k]).buffer,'');
-  const decorKeys=['lighthouse','pier','flag','lantern','tent','arch','chest','statue','tower','crystal'];
-  const [dragon,land,treeModel,rockModel,sky,ridge,fork,grassM,fernM,flowerM,bushM,baby,moonGltf,...decorRaw]=await Promise.all([
+  const decorKeys=['lighthouse','pier','flag','lantern','tent','arch','chest','statue','eagle','tower','crystal'];
+  const [dragon,land,treeModel,rockModel,sky,ridge,fork,grassM,fernM,flowerM,bushM,baby,moonGltf,spireGltf,...decorRaw]=await Promise.all([
     read('dragon'),read('plateau'),read('elderTree'),read('rock'),makeWeather(scene,data,isMobile),
     read('ridge'),read('fork'),read('grass'),read('fern'),read('flower'),read('bush'),data.baby?read('baby'):null,data.moon?read('moon'):null,
+    data.island_spire?read('island_spire'):null,
     ...decorKeys.map(k=>data['decor_'+k]?read('decor_'+k):null)
   ]);
   const decorModels={};
@@ -141,7 +144,7 @@ async function main(){
   // the difference does not show). Five 2K maps alone took over 100 MB of GPU memory.
   if(isMobile){
     const done=new Set(),small=new Map(),cap=1024;
-    for(const g of [dragon,land,treeModel,rockModel,ridge,fork,grassM,fernM,flowerM,bushM,baby,moonGltf,...decorRaw])g?.scene?.traverse(n=>{
+    for(const g of [dragon,land,treeModel,rockModel,ridge,fork,grassM,fernM,flowerM,bushM,baby,moonGltf,spireGltf,...decorRaw])g?.scene?.traverse(n=>{
       if(!n.isMesh)return;for(const m of [].concat(n.material))for(const key in m){const tx=m[key];
         if(!tx||!tx.isTexture||done.has(tx))continue;done.add(tx);const im=tx.image;if(!im||!(im.width>cap))continue;
         let c=small.get(im);   // textures can share one picture
@@ -165,6 +168,8 @@ async function main(){
   const surfaceFast=cachedHeight(surface);
 
   const moonTreeRaw=moonGltf?treeModel.scene.clone(true):null;
+  const dewTreeRaw=treeModel.scene.clone(true);
+  const dewBabyRaw=baby?cloneSkinned(baby.scene):null;
   const tree=sized(treeModel.scene,3.65,'y',true);
   const treePos=new T.Vector2(-2.55,.10);
   tree.position.set(treePos.x,surface(treePos.x,treePos.y)-.04,treePos.y);
@@ -173,7 +178,9 @@ async function main(){
   scene.add(tree);
 
   const islandProto=sized(ridge.scene,10,'x',false);
-  const moveMotes=await dressIsland(scene,plateau,plants,treePos,surface,data,[islandProto,sized(fork.scene,10,'x',false)],isMobile);
+  const forkProto=sized(fork.scene,10,'x',false);
+  const spireProto=spireGltf?.scene?sized(spireGltf.scene,10,'x',false):islandProto;
+  const moveMotes=await dressIsland(scene,plateau,plants,treePos,surface,data,[islandProto,forkProto],isMobile);
   const rock=sized(rockModel.scene,1.15,'x',true);
   const obstacles=[{object:tree,radius:.58}];
   for(const [x,z,scale,angle] of [[-2.1,-1.25,1.2,.5],[-2.65,-.6,.62,2.2],[2.36,-.96,.95,1],[2.66,-.64,.45,4],[-1.85,1.25,.41,2],[1.75,1.15,.48,1.9]]){
@@ -483,7 +490,9 @@ async function main(){
     if(stSleepBtn)stSleepBtn.textContent=isMoon?'🕊 Отправить в полёт':'💤 Уложить спать';
   }
   if(bondPill&&statsSheet){
-    bondPill.onclick=()=>{voice.start();statsSheet.hidden=false;renderStatsUI()};
+    const openStats=()=>{voice.start();statsSheet.hidden=false;renderStatsUI()};
+    bondPill.onclick=openStats;
+    document.querySelector('.crest-card')?.addEventListener('click',e=>{if(!e.target.closest('#bond-pill'))openStats()});
     statsSheet.addEventListener('click',e=>{if(e.target===statsSheet)statsSheet.hidden=true});
   }
   if(closeStats&&statsSheet)closeStats.onclick=()=>{statsSheet.hidden=true};
@@ -701,7 +710,7 @@ async function main(){
     // What the Moon dragon must keep clear of (island-local x/z, radius, height it reaches): the tree and the rocks
     const moonAvoid=[{x:-2.45,z:.15,r:1.35,rFly:2.8,top:4.4},...moonRockOffsets.map(([rx,rz,sc])=>({x:rx,z:rz,r:.42+.5*sc,top:.95*sc}))];
     moonNeighbor={
-      avoid:moonAvoid,
+      avoid:[...moonAvoid],baseAvoid:moonAvoid,
       center:moonCenter,baseY:moonBaseY,surface:cachedHeight(moonSurface),
       isle:moonIsle,tree:moonTree,treePos:moonTreePos,heart:moonHeart,
       motes:{geo:mmGeo,coords:mmCoords,orig:mmOrig,pts:mmPts},
@@ -743,7 +752,7 @@ async function main(){
       desiredFacing=null;aimYaw=0;aimPitch=0;
       if(gameType){
         if(activeIsland==='moon')switchIsland('kochkar',0);
-        pending=false;berries.visible=false;feed.disabled=false;feed.textContent='Дать ягоды';
+        pending=false;berries.visible=false;feed.disabled=false;feed.textContent='Ягоды';
         burial.value=0;phase='idle';age=0;limit=99;
         const narrow=innerWidth/innerHeight<.85;
         if(gameType==='echo'){
@@ -794,14 +803,42 @@ async function main(){
     },
     islandProto,
     plateau,
+    islandShapes:{plateau,ridge:islandProto,fork:forkProto,spire:spireProto},
     decorModels,
     games,
     voice,
     tweakStats,
     getActiveIsland:()=>activeIsland,
     upgrades,
-    onDecorChanged:(isle,list)=>{if(isle==='kochkar'){nav.setDynamic(list)}}
+    onDecorChanged:(isle,list)=>{
+      if(isle==='kochkar'){
+        nav.setDynamic(list);
+        if(!['fly','takeoff','land'].includes(phase)){
+          const safe=nav.pushOut(pos);
+          if(safe.distanceTo(pos)>.05)pos.copy(safe);
+        }
+      }else if(isle==='moon'&&moonNeighbor){
+        const mc=moonNeighbor.center;
+        const localDecor=list.map(d=>({x:d.x-mc.x,z:d.z-mc.z,r:d.r,top:d.top}));
+        moonNeighbor.avoid=[...moonNeighbor.baseAvoid,...localDecor];
+      }
+    }
   });
+
+  const dewIsland=createDewIsland({
+    scene,plateau,treeModelRaw:dewTreeRaw,babyModelRaw:dewBabyRaw,rockProto:rock,hueShift,games,voice,tweakStats
+  });
+  const dewTabBtn=document.querySelector('#dew-tab-btn');
+  function syncDewTab(){
+    if(!dewTabBtn)return;
+    dewTabBtn.innerHTML=`<span class="it-ico">💧</span><span class="it-lbl">${dewIsland.isOwned()?'Росинка':`✦ ${DEW_COST}`}</span>`;
+    dewTabBtn.title=dewIsland.isOwned()?'Остров стихии воды — малыш Росинка':`Открыть новый остров и яйцо Росинки за ${DEW_COST} ✦ Искр`;
+  }
+  syncDewTab();
+  document.querySelector('#dew-spray-btn')?.addEventListener('click',()=>{voice.start();dewIsland.breath()});
+  document.querySelector('#dew-fly-btn')?.addEventListener('click',()=>{voice.start();dewIsland.fly()});
+  document.querySelector('#dew-walk-btn')?.addEventListener('click',()=>{voice.start();dewIsland.walk()});
+  document.querySelector('#dew-feed-btn')?.addEventListener('click',()=>{voice.start();dewIsland.feed()});
 
   const treeBloom={value:0};
   const treeTricks=createTreeTricks({
@@ -813,57 +850,105 @@ async function main(){
     games,
     voice,
     tweakStats,
+    getStats:k=>k==='moon'?moonStats:stats,
     getActiveIsland:()=>activeIsland,
     getCozyScore:k=>builder.cozyScore(k),
     onBloomChange:v=>{treeBloom.value=v},
     onIgniteLights:k=>builder.igniteAllLights(k),
-    onRunTrick(id,isleKey){
+    onTrickFeedback(kind,id,isleKey,mastery=1){
       const isM=isleKey==='moon'&&moonNeighbor;
+      const base=isM?moonNeighbor.carrier.position.clone():carrier.position.clone();
+      const headPt=base.clone().add(new T.Vector3(0,1.15,0));
+      if(kind==='ready'){
+        if(!isM&&!['sleep','dig'].includes(phase)){start('idle',8);mood.textContent='Внимательно слушает команды…';}
+        games.burst(headPt,0xffe088,10,1.6,.8);
+      }else if(kind==='perfect'){
+        if(!isM)trickFX.hopT=0;
+        games.burst(headPt,0x6cf5c2,24,2.6,1.05);
+        games.shockwave(headPt,0xffe48a,4.8,false);
+        guide.say('Идеально! ✨',1.5);
+      }else if(kind==='good'){
+        games.burst(headPt,0xffd878,14,1.9,.85);
+        guide.say('Почти получилось!',1.4);
+      }else if(kind==='miss'){
+        if(!isM)puff(1.1);
+        games.burst(headPt,0xb8b0a8,10,1.3,.7);
+        guide.say('Кхе-кхе… попробую ещё!',1.8);
+      }else if(kind==='rankup'){
+        pulseHeart.boost(1.7);
+        games.burst(headPt,0xffe48a,42,3.5,1.3);
+        games.burst(headPt,0x6cf5c2,28,2.8,1.15);
+        games.shockwave(headPt,0xffe48a,8.2,false);
+        guide.say(`Ура! Ур. ${mastery} освоен!`,3.2);
+      }
+    },
+    onRunTrick(id,isleKey,mastery=1,clumsy=false){
+      const isM=isleKey==='moon'&&moonNeighbor;
+      const mScale=0.55+mastery*0.18;
+      const base=isM?moonNeighbor.carrier.position.clone():carrier.position.clone();
+      if(clumsy&&!isM){
+        puff(1.2);start('grumble',1.6);
+        mood.textContent='Старается повторить трюк (нужно ещё потренироваться!)';
+        return;
+      }
       if(id==='bow'){
         if(isM){startMoon('cast',1.8);voice.play('purr');}
         else{start('purr',2.4);trickFX.hopT=0;}
-        mood.textContent='Трюк: Поклон и Урчание!';
+        games.burst(base.clone().add(new T.Vector3(0,1.0,0)),0xffd878,Math.round(14*mScale),2.2*mScale,1.0);
+        mood.textContent=`Трюк (★${mastery}): Поклон и Урчание!`;
+      }else if(id==='flame'){
+        if(isM){castMoon();}else{triggerFlameBreath();}
+        if(mastery>=4)games.shockwave(base.clone().add(new T.Vector3(0,1.0,0)),0xffb648,6.5,false);
+        mood.textContent=`Трюк (★${mastery}): Дыхание Пламени!`;
+      }else if(id==='fireball'){
+        if(isM){castMoon();}else{triggerFireball();}
+        if(mastery>=4)games.burst(base.clone().add(new T.Vector3(0,1.5,0)),0xffc864,26,2.8,1.15);
+        mood.textContent=`Трюк (★${mastery}): Огненный Шар!`;
       }else if(id==='catch'){
-        const origin=isM?moonNeighbor.carrier.position.clone().add(new T.Vector3(0,1.2,0)):carrier.position.clone().add(new T.Vector3(0,1.0,0));
-        const high=origin.clone().add(new T.Vector3(Math.sin(isM?moonNeighbor.facing:facing)*1.2,2.1,Math.cos(isM?moonNeighbor.facing:facing)*1.2));
-        games.burst(high,0xff6e9c,18,2.2,.95);
-        games.shockwave(high,0xffd27a,5.2,false);
+        const high=base.clone().add(new T.Vector3(Math.sin(isM?moonNeighbor.facing:facing)*1.2,2.1,Math.cos(isM?moonNeighbor.facing:facing)*1.2));
+        games.burst(high,0xff6e9c,Math.round(16*mScale),2.2*mScale,.95);
+        games.shockwave(high,0xffd27a,4.5+mastery*0.5,false);
         voice.play('berry');
         if(isM){startMoon('cast',2.0);}else{trickFX.hopT=0;start('purr',2.2);}
-        tweakStats({satiety:16},isleKey);
-        mood.textContent='Трюк: Ловля ягоды на лету!';
+        tweakStats({satiety:12+mastery*2},isleKey);
+        mood.textContent=`Трюк (★${mastery}): Ловля ягоды на лету!`;
       }else if(id==='salute'){
-        const base=isM?moonNeighbor.carrier.position.clone():carrier.position.clone();
-        const cols=[0xffb648,0x66f5be,0xd888ff];
+        const cols=[0xffb648,0x66f5be,0xd888ff,0x72e8ff,0xff7ea8].slice(0,Math.min(5,2+Math.ceil(mastery/2)));
         cols.forEach((col,i)=>setTimeout(()=>{
-          const skyPt=base.clone().add(new T.Vector3((i-1)*1.8,3.6+(i%2)*.9,(i-1)*.8));
+          const skyPt=base.clone().add(new T.Vector3((i-(cols.length-1)/2)*1.5,3.5+(i%2)*.9,(i%2-.5)*.9));
           games.launchFireball(base.clone().add(new T.Vector3(0,1.2,0)),skyPt,()=>{
-            games.burst(skyPt,col,32,3.4,1.25);
-            games.shockwave(skyPt,col,7.2,false);
+            games.burst(skyPt,col,Math.round(24*mScale),3.0*mScale,1.2);
+            games.shockwave(skyPt,col,6.2+mastery*0.5,false);
             voice.play('hit',i+2);
           },col);
-        },i*240));
+        },i*220));
         if(isM)startMoon('cast',2.2);else triggerFireball();
-        mood.textContent='Трюк: Тройной стихийный салют!';
+        mood.textContent=`Трюк (★${mastery}): Огненный салют!`;
       }else if(id==='roll'){
         trickFX.rollT=0;
         if(isM){flyMoon();}else{if(phase!=='fly')start('takeoff',.85);}
         voice.play('wing');voice.play('win');
-        mood.textContent='Трюк: Небесная бочка 360°!';
+        mood.textContent=`Трюк (★${mastery}): Небесная бочка 360°!`;
       }else if(id==='festival'){
         if(isM)castMoon();else triggerFlameBreath();
         voice.play('win');
-        mood.textContent='Трюк: Праздничное сияние острова!';
+        mood.textContent=`Трюк (★${mastery}): Зажечь все огни!`;
       }else if(id==='dive'){
         if(isM){flyMoon();}else{start('takeoff',1.0);}
         voice.play('roar');
-        mood.textContent='Трюк: Соколиное пике с рёвом!';
+        mood.textContent=`Трюк (★${mastery}): Соколиное пике с рёвом!`;
       }
     }
   });
   builder.setTreeTricks(treeTricks);
   games.setBonusProvider({
     rewardMultiplier:()=>treeTricks.rewardMultiplier(activeIsland),
+    careMultiplier:()=>{
+      const bag=activeIsland==='moon'?moonStats:stats;
+      if(bag.satiety>=50&&bag.mood>=50)return 1.2;
+      if(bag.satiety<35)return 0.7;
+      return 1.0;
+    },
     hasTrick:id=>treeTricks.hasTrick(id),
     hasPier:()=>builder.hasPier(activeIsland)
   });
@@ -937,12 +1022,12 @@ async function main(){
   function backToEgg(){
     egg.reset();eggMode=true;try{localStorage.setItem('toysberry.kochkar.hatched','0')}catch{}
     if(stageKey!=='baby')useStage('baby');markStage();
-    pending=false;berries.visible=false;feed.disabled=false;feed.textContent='Дать ягоды';burial.value=0;
+    pending=false;berries.visible=false;feed.disabled=false;feed.textContent='Ягоды';burial.value=0;
     pos.copy(eggSpot);pose.visible=false;start('egg',99);guide.reset();
   }
   // While the egg waits, the care buttons only hint at tapping it.
   document.addEventListener('click',e=>{
-    if(eggMode&&e.target.closest?.('#games-btn,#fire-btn,#flame-btn,#sleep-btn,#feed,#st-feed-btn,#st-sleep-btn')){e.stopPropagation();e.preventDefault();eggHint()}
+    if(eggMode&&e.target.closest?.('#games-btn,#tricks-btn,#sleep-btn,#feed,#st-feed-btn,#st-sleep-btn')){e.stopPropagation();e.preventDefault();eggHint()}
   },true);
 
   function decide(){
@@ -969,11 +1054,11 @@ async function main(){
       case 'seek':start('eat',2.35);break;
       case 'eat':{
         berries.visible=false;const b=upgrades.bonuses();
-        games.award(5,8);tweakStats({satiety:24*b.feedBonus,health:6*b.feedBonus,mood:12,flame:8});
+        games.award(0,8,true);tweakStats({satiety:24*b.feedBonus,health:6*b.feedBonus,mood:12,flame:8});
         pulseHeart.boost(.55);start('purr',2.6);
         guide.complete('feed');guide.say(['Ням! Спасибо!','Вкуснятина!','Ещё бы ягодку…'][Math.floor(Math.random()*3)]);break;
       }
-      case 'purr':pending=false;feed.disabled=false;feed.textContent='Дать ягоды';start('idle',2);break;
+      case 'purr':pending=false;feed.disabled=false;feed.textContent='Ягоды';start('idle',2);break;
       case 'walk':case 'grumble':case 'angry':case 'fire':start('idle',2+Math.random()*1.4);break;
       default:decide();
     }
@@ -981,7 +1066,7 @@ async function main(){
 
   feed.onclick=()=>{
     if(pending||games.isActive())return;
-    voice.start();pending=true;feed.disabled=true;feed.textContent='Ягоды на острове';
+    voice.start();pending=true;feed.disabled=true;feed.textContent='В пути…';
     const direction=fromYaw();mealStand.copy(nav.nearest(pos.clone().addScaledVector(direction,.64*scale/3.55)));
     const spot=nav.berry(mealStand,facing,1.24*scale/3.55);
     berries.position.set(spot.x,surface(spot.x,spot.y),spot.y);berries.scale.setScalar(1);berries.visible=true;
@@ -1002,7 +1087,7 @@ async function main(){
     voice.play('fireball');
     pendingFire={kind:'fireball',wait:.22};
     pulseHeart.boost(.45);
-    games.award(3,4);
+    games.award(0,4,true);
     tweakStats({mood:8,energy:-5,flame:-7});
   }
   function triggerFlameBreath(){
@@ -1018,11 +1103,15 @@ async function main(){
     voice.play('roar');
     pendingFire={kind:'breath',wait:.24};
     pulseHeart.boost(.62);
-    games.award(4,5);
+    games.award(0,5,true);
     tweakStats({mood:11,energy:-7,flame:-10});
   }
-  if(fireBtn)fireBtn.onclick=triggerFireball;
-  if(flameBtn)flameBtn.onclick=triggerFlameBreath;
+  const tricksSheet=document.querySelector('#tricks-sheet');
+  const openTricks=()=>{if(games.isActive())return;voice.start();treeTricks.openTricksSheet()};
+  document.querySelector('#tricks-btn')?.addEventListener('click',openTricks);
+  document.querySelector('#moon-tricks-btn')?.addEventListener('click',openTricks);
+  document.querySelector('#close-tricks')?.addEventListener('click',()=>{if(tricksSheet)tricksSheet.hidden=true});
+  tricksSheet?.addEventListener('click',e=>{if(e.target===tricksSheet)tricksSheet.hidden=true});
 
   if(sleepBtn){
     sleepBtn.onclick=()=>{
@@ -1073,7 +1162,7 @@ async function main(){
     voice.play('wing');
     startMoon('takeoff',1.1);
     tweakStats({mood:8,energy:-6},'moon');
-    games.award(2,3);
+    games.award(0,3,true);
   }
   function castMoon(){
     if(!moonNeighbor||games.isActive())return;
@@ -1084,7 +1173,7 @@ async function main(){
     voice.play('chime',treeChime++);
     startMoon('cast',2.2);
     moonNeighbor.heart.boost(1.1);
-    games.award(3,4);
+    games.award(0,4,true);
     tweakStats({mood:10,flame:12,energy:-4},'moon');
   }
   function walkMoon(){
@@ -1150,6 +1239,17 @@ async function main(){
       }
       return;
     }
+    if(activeIsland==='dew'&&dewIsland){
+      const dc=dewIsland.center,dy=dewIsland.baseY;
+      const d=narrow?13.2:11.6;
+      if(camPresetIdx===1){
+        const cp=dewIsland.isHatched()?dewIsland.carrier.position:dewIsland.eggGroup.position;
+        setCameraGoal(new T.Vector3(cp.x+3.8,cp.y+1.85,cp.z+4.2),new T.Vector3(cp.x,cp.y+.65,cp.z));
+      }else{
+        setCameraGoal(new T.Vector3(dc.x+.52*d,dy+.20*d+.35,dc.z+.82*d),new T.Vector3(dc.x,dy+(narrow?-.12:.25),dc.z));
+      }
+      return;
+    }
     if(camPresetIdx===0){
       const d=narrow?14.2:12.7;
       setCameraGoal(new T.Vector3(.62*d,.16*d+.20,.76*d),new T.Vector3(0,narrow?-.32:.14,0));
@@ -1170,14 +1270,27 @@ async function main(){
   function switchIsland(which,preset=0){
     if(which==='moon'&&!moonNeighbor)return;
     if(games.isActive())return;
+    if(which==='dew'){
+      if(!dewIsland.isOwned()){
+        if(!dewIsland.buy()){
+          hint.textContent=`Нужно ${DEW_COST} ✦ Искр, чтобы открыть Остров Росинки (у тебя ${games.progress().sparks} ✦)`;
+          return;
+        }
+        syncDewTab();
+      }
+    }
     builder.stopPlacing();
-    activeIsland=which==='moon'?'moon':'kochkar';
+    activeIsland=which==='moon'?'moon':which==='dew'?'dew':'kochkar';
     document.body.classList.toggle('island-moon',activeIsland==='moon');
+    document.body.classList.toggle('island-dew',activeIsland==='dew');
     islandBtns.forEach(b=>b.classList.toggle('active',b.dataset.island===activeIsland));
-    if(titleEl)titleEl.textContent=activeIsland==='moon'?'Лунная':stage.title;
+    if(titleEl)titleEl.textContent=activeIsland==='moon'?'Лунная':activeIsland==='dew'?'Росинка':stage.title;
     if(activeIsland==='moon'){
       mood.textContent=moonNames[moonNeighbor.phase]||moonNames.idle;
       hint.textContent='Нажми на Лунную, её Древо или кнопки внизу';
+    }else if(activeIsland==='dew'){
+      mood.textContent=dewIsland.isHatched()?'Малыш Росинка играет у водопада':'Лазурное яйцо светится!';
+      hint.textContent=dewIsland.isHatched()?'Нажми «🫧 Брызги», «🕊 Полёт» или «🫐 Ягоды»':'Постучи по лазурному яйцу три раза!';
     }else{
       mood.textContent=names[phase]||names.idle;
       hint.textContent=eggMode?'Постучи по яйцу три раза':'Нажми на Древо или открой ✦ Игры';
@@ -1239,6 +1352,27 @@ async function main(){
       builder.handleTap(petRay);
       return;
     }
+    // Tap directly on Dew Island (Egg / Baby Dew Dragon / Island)!
+    if(dewIsland){
+      if(activeIsland==='dew'&&!dewIsland.isHatched()&&petRay.intersectObject(dewIsland.eggGroup,true).length){
+        const r=dewIsland.tapEgg();
+        if(r==='hatched'){
+          mood.textContent='Вылупился стихийный малыш Росинка!';
+          hint.textContent='Нажми «🫧 Брызги», «🕊 Полёт» или «🫐 Ягоды»';
+        }else if(r){
+          mood.textContent=['','Лазурное яйцо засветилось!','Брызги пробиваются сквозь скорлупу…'][Math.min(2,r)];
+        }
+        return;
+      }
+      if(activeIsland==='dew'&&dewIsland.isHatched()&&dewIsland.model&&petRay.intersectObject(dewIsland.model,true).length){
+        dewIsland.breath();
+        return;
+      }
+      if(activeIsland!=='dew'&&petRay.intersectObject(dewIsland.isle,true).length){
+        switchIsland('dew',0);
+        return;
+      }
+    }
     // Tap directly on Moon Dragon, her Lunar Heart Tree, or her Moon Island!
     if(moonNeighbor){
       if(petRay.intersectObject(moonNeighbor.model,true).length){
@@ -1255,7 +1389,7 @@ async function main(){
         const hp=moonNeighbor.heart.worldPos(new T.Vector3());
         games.burst(hp,0xd4a6ff,16,2.2,.95);
         games.shockwave(hp,0xffe494,5.4,false);
-        games.award(1,2);
+        games.award(0,2,true);
         tweakStats({flame:14,mood:8,energy:6,health:3},'moon');
         return;
       }
@@ -1275,7 +1409,7 @@ async function main(){
       if(petTaps.length>=4){petTaps=[];start('angry',3.15);mood.textContent='Рычит понарошку — играет!';guide.say('Р-р-р! Я грозный!',2.4);return}
       if(phase!=='purr')start('purr',2.4);
       games.burst(carrier.position.clone().add(new T.Vector3(0,.7*scale/3.55+.35,0)),0xff8fb1,10,1.4,.7);
-      tweakStats({mood:6});games.award(1,1,true);
+      tweakStats({mood:6});games.award(0,2,true);
       if(!guide.complete('pet'))guide.say(['Мрр!','Ещё погладь!','Щекотно!'][Math.floor(Math.random()*3)],2.2);
       else guide.say('Мрр! Как приятно!',2.6);
       return;
@@ -1288,7 +1422,7 @@ async function main(){
       const hp=pulseHeart.worldPos(new T.Vector3());
       games.burst(hp,0xffca66,14,2.1,.95);
       games.shockwave(hp,0xffd070,5.2,false);
-      games.award(1,2);
+      games.award(0,2,true);
       tweakStats({flame:14,mood:6,health:3});
     }
   });
@@ -1460,6 +1594,12 @@ async function main(){
       }
       const mFloor=M.surface(camera.position.x,camera.position.z);
       if(mFloor>mc.y-.6)camera.position.y=Math.max(camera.position.y,mFloor+.38);
+    }else if(activeIsland==='dew'&&dewIsland&&!games.isActive()){
+      const dc=dewIsland.center,dy=dewIsland.baseY;
+      const tgt=camPresetIdx===1?(dewIsland.isHatched()?dewIsland.carrier.position:dewIsland.eggGroup.position):new T.Vector3(dc.x,dy+.25,dc.z);
+      const want=new T.Vector3(tgt.x,tgt.y+(camPresetIdx===1?.65:0),tgt.z);
+      const d=want.sub(controls.target).multiplyScalar(1-Math.exp(-dt*2.6));
+      controls.target.add(d);camera.position.add(d);
     }else if(camPresetIdx===1&&!games.isActive()){
       // Portrait view keeps following the dragon (a small baby would otherwise walk out of frame).
       const k=Math.pow(scale/3.55,.8),follow=new T.Vector3(pos.x,groundY+height+(innerWidth/innerHeight<.85?.76:.92)*k,pos.y);
@@ -1586,6 +1726,15 @@ async function main(){
       if(baby&&!eggMode&&STAGE_ORDER.indexOf(want)>STAGE_ORDER.indexOf(stageKey)&&!games.isActive()&&['idle','walk','grumble','purr'].includes(phase))evolve(want);
       try{localStorage.setItem(STATS_KEY,JSON.stringify(stats))}catch{}
       renderStatsUI();
+      // Autonomous proud repeat of learned tricks (Rank 2+) when idle!
+      if(!eggMode&&activeIsland==='kochkar'&&!games.isActive()&&!treeTricks.isTraining()&&!guide.active()&&phase==='idle'&&clock>interactionUntil+26){
+        const pick=treeTricks.pickAutoTrick();
+        if(pick){
+          interactionUntil=clock+34;
+          treeTricks.performTrick(pick.id,false,true);
+          guide.say(Math.random()<.5?'Смотри, чему ты меня научил!':'Повторяю наш трюк! ✨',3.0);
+        }
+      }
     }
 
     if(!['sleep','dig','wake'].includes(phase)){
@@ -1737,11 +1886,11 @@ async function main(){
         else if(M.phase==='seek')startMoon('eat',2.2);
         else if(M.phase==='eat'){
           M.berries.visible=false;M.pendingMeal=false;
-          if(moonFeedBtn){moonFeedBtn.disabled=false;moonFeedBtn.textContent='🫐 Ягоды'}
+          if(moonFeedBtn){moonFeedBtn.disabled=false;moonFeedBtn.textContent='Ягоды'}
           voice.play('berry');
           M.heart.boost(.9);
           games.burst(M.carrier.position.clone().add(new T.Vector3(0,1.2,0)),0xffe296,18,2.2,.9);
-          games.award(5,8);
+          games.award(0,8,true);
           tweakStats({satiety:24,health:6,mood:14,flame:10},'moon');
           startMoon('cast',1.8);
         }else if(M.phase==='idle'){
@@ -1814,10 +1963,14 @@ async function main(){
     upgrades.update(dt,clock);
     builder.update(dt,clock,skyState);
     treeTricks.update(dt,clock);
+    dewIsland.update(dt,clock,skyState);
 
     if(activeIsland==='moon'&&moonNeighbor&&!games.isActive()){
       mood.textContent=moonNames[moonNeighbor.phase]||moonNames.idle;
       if(clock>6)hint.textContent='Твой Лунный остров · Нажми на Древо, Лунную или кнопки внизу';
+    }else if(activeIsland==='dew'&&dewIsland&&!games.isActive()){
+      mood.textContent=dewIsland.isHatched()?'Малыш Росинка резвится у водопада':'Лазурное яйцо ждёт тебя';
+      hint.textContent=dewIsland.isHatched()?'Нажми «🫧 Брызги», «🕊 Полёт» или «🫐 Ягоды»':'Постучи по лазурному яйцу три раза!';
     }else if(eggMode)hint.textContent=egg.taps?'Ещё! Постучи по яйцу':'Постучи по яйцу три раза';
     else if(guide.active()&&!games.isActive())hint.textContent=guide.hint();
     else if(clock>10&&!games.isActive()){
@@ -1882,6 +2035,58 @@ async function main(){
   // the Heart Tree's leaves turn from green to cherry-blossom pink while treeBloom is 1
   hueShift(tree,treeBloom,{from:.3,to:.93,width:.14,sat:1.25});
 
+  // ---- Photo-Postcard Mode (📷 clean framed snapshot + PNG save / Share!) ----
+  {
+    const photoBtn=document.querySelector('#photo-btn');
+    const photoSheet=document.querySelector('#photo-sheet');
+    const photoPrev=document.querySelector('#photo-preview');
+    const photoSave=document.querySelector('#photo-save');
+    const photoShare=document.querySelector('#photo-share');
+    const photoClose=document.querySelector('#close-photo');
+    let lastPhotoUrl='';
+    function snapPostcard(){
+      voice.start();voice.play('chime',5);
+      renderer.render(scene,camera);
+      const src=renderer.domElement;
+      const out=document.createElement('canvas');
+      out.width=src.width;out.height=src.height;
+      const cx=out.getContext('2d');
+      cx.drawImage(src,0,0);
+      // Warm golden painterly vignette border + title crest
+      const pad=Math.round(Math.min(out.width,out.height)*.024);
+      cx.strokeStyle='rgba(246,210,122,0.85)';cx.lineWidth=Math.max(3,Math.round(pad*.25));
+      cx.strokeRect(pad,pad,out.width-pad*2,out.height-pad*2);
+      const fs=Math.max(20,Math.round(out.height*.046));
+      cx.font=`700 ${fs}px Georgia,"Times New Roman",serif`;
+      cx.fillStyle='rgba(12,24,18,0.62)';
+      const tag=`Древо Драконов · ${titleEl?.textContent||'Кочкарь'}`;
+      const tw=cx.measureText(tag).width+fs*1.2;
+      const bx=pad*1.7,by=out.height-pad*1.7-fs*1.45;
+      cx.beginPath();cx.roundRect?.(bx,by,tw,fs*1.4,fs*.7);cx.fill();
+      cx.fillStyle='#ffe8a8';cx.fillText(tag,bx+fs*.6,by+fs*.98);
+      lastPhotoUrl=out.toDataURL('image/png');
+      if(photoPrev)photoPrev.src=lastPhotoUrl;
+      if(photoSheet)photoSheet.hidden=false;
+    }
+    if(photoBtn)photoBtn.onclick=snapPostcard;
+    if(photoClose)photoClose.onclick=()=>{if(photoSheet)photoSheet.hidden=true};
+    if(photoSheet)photoSheet.addEventListener('click',e=>{if(e.target===photoSheet)photoSheet.hidden=true});
+    if(photoSave)photoSave.onclick=()=>{
+      if(!lastPhotoUrl)return;
+      const a=document.createElement('a');a.href=lastPhotoUrl;a.download='dragon-tree-postcard.png';a.click();
+    };
+    if(photoShare)photoShare.onclick=async()=>{
+      if(!lastPhotoUrl)return;
+      try{
+        if(window.AndroidApp?.share){window.AndroidApp.share('Древо Драконов',lastPhotoUrl);return}
+        const blob=await (await fetch(lastPhotoUrl)).blob();
+        const file=new File([blob],'dragon-tree-postcard.png',{type:'image/png'});
+        if(navigator.canShare?.({files:[file]})){await navigator.share({title:'Древо Драконов',files:[file]});return}
+      }catch{}
+      photoSave?.click();
+    };
+  }
+
   if(location.search.includes('qa=1'))window.koa={
     bounds(){carrier.updateMatrixWorld(true);skin.computeBoundingBox();const box=skin.boundingBox.clone().applyMatrix4(skin.matrixWorld);return {ground:groundY,root:carrier.position.y,low:box.min.y,high:box.max.y,local:pose.position.toArray(),bind:skin.bindMode};},
     step(s,render=true){manual=true;for(let left=s;left>1e-8;left-=1/30)tick(Math.min(left,1/30));controls.update();if(isMobile)renderer.shadowMap.needsUpdate=true;if(render)renderer.render(scene,camera);return this.status()},
@@ -1890,6 +2095,7 @@ async function main(){
     upgrades,
     builder,
     treeTricks,
+    dewIsland,
     tuck:rig.tuck,
     flex:rig.legFlex,
     get dragon(){return pose.children[0]},
@@ -1906,10 +2112,10 @@ async function main(){
     // Filming helpers (trailer): drive the story and the camera directly.
     tapEgg(){if(eggMode)eggTap();return egg.taps},
     place(x,z,f){pos.set(x,z);prevPos.copy(pos);facing=f;desiredFacing=null;route=[];},
-    clearFeed(){pending=false;berries.visible=false;feed.disabled=false;feed.textContent='Дать ягоды'},
+    clearFeed(){pending=false;berries.visible=false;feed.disabled=false;feed.textContent='Ягоды'},
     hatchNow(){if(eggMode)hatch()},
     eggReset(){backToEgg()},
-    feedNow(){feed.click()},fireNow(){fireBtn?.onclick?.()},breathNow(){flameBtn?.onclick?.()},sleepNow(){sleepBtn?.onclick?.()},
+    feedNow(){feed.click()},fireNow(){triggerFireball()},breathNow(){triggerFlameBreath()},sleepNow(){sleepBtn?.onclick?.()},
     evolveTo(k){evolve(k)},
     cam(p,t){camGoal=null;camera.position.set(...p);controls.target.set(...t);controls.update();camera.lookAt(...t)},
     where(){return {pos:[pos.x,groundY,pos.y],facing,height:carrier.position.y,tree:[treePos.x,treePos.y],egg:[eggSpot.x,eggSpot.y],heart:pulseHeart.worldPos(new T.Vector3()).toArray()}},

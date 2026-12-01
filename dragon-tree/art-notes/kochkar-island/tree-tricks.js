@@ -4,40 +4,47 @@ const TREE_KEY = 'toysberry.hearttree.v1';
 const TRICK_KEY = 'toysberry.tricks.v1';
 
 export const TREE_LEVELS = [
-  { lv: 1,  name: 'Молодой росток',      cost: 0,   harvest: 6,  rewardMult: 1.00, scale: 1.00, desc: 'Тёплое Сердце в дупле · пассивный урожай 6 ✦' },
-  { lv: 2,  name: 'Живые корни',         cost: 18,  harvest: 9,  rewardMult: 1.05, scale: 1.03, desc: 'Светлячки у корней · +15% сытости от ягод' },
-  { lv: 3,  name: 'Древо Дружбы',        cost: 30,  harvest: 12, rewardMult: 1.10, scale: 1.06, desc: '3 парящих рунных кристалла + гнёздышко · открывает средние трюки' },
-  { lv: 4,  name: 'Поющее Древо',        cost: 45,  harvest: 15, rewardMult: 1.15, scale: 1.09, desc: 'Золотой рунный круг у корней · +15% Искр в мини-играх' },
-  { lv: 5,  name: 'Древо Архипелага',    cost: 65,  harvest: 19, rewardMult: 1.20, scale: 1.12, desc: 'Светящиеся бутоны-фонарики · 🌱 Семя соседних островов' },
-  { lv: 6,  name: 'Древо Хранителя',     cost: 90,  harvest: 24, rewardMult: 1.25, scale: 1.15, desc: '6 орбитальных кристаллов · открывает Высшие трюки дракона' },
-  { lv: 7,  name: 'Древо Ветров',        cost: 120, harvest: 29, rewardMult: 1.28, scale: 1.18, desc: 'Золотой рунный венец над кроной · +28% к наградам' },
-  { lv: 8,  name: 'Звёздная Крона',      cost: 160, harvest: 35, rewardMult: 1.32, scale: 1.21, desc: '🌈 Открывает магию «Цветение и Звездопад» на острове!' },
-  { lv: 9,  name: 'Древний Исполин',     cost: 210, harvest: 41, rewardMult: 1.36, scale: 1.24, desc: 'Двойное сияние Сердца · парящие золотые лепестки' },
-  { lv: 10, name: 'Мировое Древо Сердца',cost: 280, harvest: 50, rewardMult: 1.45, scale: 1.27, desc: 'Двойная корона созвездий · +45% ко всем Искрам и урожаю!' }
+  { lv: 1,  name: 'Молодой росток',      cost: 0,   harvest: 5,  rewardMult: 1.00, scale: 1.00, desc: 'Тёплое Сердце в дупле · урожай 5 ✦ каждые 5 мин' },
+  { lv: 2,  name: 'Живые корни',         cost: 30,  harvest: 8,  rewardMult: 1.05, scale: 1.03, desc: 'Светлячки у корней · +15% сытости от ягод' },
+  { lv: 3,  name: 'Древо Дружбы',        cost: 60,  harvest: 12, rewardMult: 1.10, scale: 1.06, desc: '3 парящих рунных кристалла + гнёздышко · открывает средние трюки' },
+  { lv: 4,  name: 'Поющее Древо',        cost: 100, harvest: 16, rewardMult: 1.15, scale: 1.09, desc: 'Золотой рунный круг у корней · +15% Искр в мини-играх' },
+  { lv: 5,  name: 'Древо Архипелага',    cost: 150, harvest: 22, rewardMult: 1.20, scale: 1.12, desc: 'Светящиеся бутоны-фонарики · открывает погоду Древа' },
+  { lv: 6,  name: 'Древо Хранителя',     cost: 220, harvest: 28, rewardMult: 1.25, scale: 1.15, desc: '6 орбитальных кристаллов · открывает Высшие трюки дракона' },
+  { lv: 7,  name: 'Древо Ветров',        cost: 310, harvest: 36, rewardMult: 1.28, scale: 1.18, desc: 'Золотой рунный венец над кроной · +28% к наградам' },
+  { lv: 8,  name: 'Звёздная Крона',      cost: 420, harvest: 45, rewardMult: 1.32, scale: 1.21, desc: '🌈 Открывает магию «Цветение и Звездопад» на острове!' },
+  { lv: 9,  name: 'Древний Исполин',     cost: 560, harvest: 56, rewardMult: 1.36, scale: 1.24, desc: 'Двойное сияние Сердца · парящие золотые лепестки' },
+  { lv: 10, name: 'Мировое Древо Сердца',cost: 750, harvest: 70, rewardMult: 1.45, scale: 1.27, desc: 'Двойная корона созвездий · +45% ко всем Искрам и урожаю!' }
 ];
 
 export const TRICK_DEFS = [
-  { id: 'bow',       icon: '🐾', title: 'Поклон и Урчание',      cost: 0,  minTree: 1, desc: 'Ласковый поклон с золотым облаком искр (+15% к настроению)', bonus: '+15% настроения' },
-  { id: 'catch',     icon: '🫐', title: 'Ловля ягоды на лету',   cost: 14, minTree: 1, desc: 'Подпрыгивает и ловит светящуюся ягоду пастью в воздухе',     bonus: '+25% сытости от ягод' },
-  { id: 'salute',    icon: '🎆', title: 'Огненный салют',        cost: 22, minTree: 2, desc: 'Тройной праздничный залп стихийных искр в небо над островом', bonus: '+15% очков в Мишенях' },
-  { id: 'roll',      icon: '🌀', title: 'Небесная бочка 360°',   cost: 32, minTree: 3, desc: 'Взмывает в воздух и крутит идеальную бочку со шлейфом звёзд', bonus: '×1.5 в Кольцах Ветра' },
-  { id: 'festival',  icon: '🏮', title: 'Зажечь все огни',       cost: 45, minTree: 4, desc: 'Мощный импульс зажигает Древо, гирлянды и все фонари разом!', bonus: '+20% урожая Древа' },
-  { id: 'dive',      icon: '🦅', title: 'Соколиное пике с рёвом',cost: 60, minTree: 6, desc: 'Стремительное пикирование со сложенными крыльями и громовой рёв', bonus: '+20% к Искрам' }
+  { id: 'bow',      icon: '🐾', title: 'Поклон и Урчание',       cost: 0,   minTree: 1, steps: ['Присесть', 'Наклон', 'Мурр!'],       desc: 'Ласковый поклон с золотым облаком искр',                bonus: '+15% настроения' },
+  { id: 'flame',    icon: '🔥', title: 'Дыхание Пламени',        cost: 25,  minTree: 1, steps: ['Глубокий вдох', 'Жар в груди', 'Пламя!'], desc: 'Учится выдыхать ровную струю золотого огня',            bonus: '+15% к теплу Древа' },
+  { id: 'fireball', icon: '☄️', title: 'Огненный Шар',           cost: 40,  minTree: 1, steps: ['Прицел', 'Сгусток огня', 'Залп!'],   desc: 'Запускает пылающий огненный шар высоко в небо',         bonus: '+15% очков в Мишенях' },
+  { id: 'catch',    icon: '🫐', title: 'Ловля ягоды на лету',    cost: 65,  minTree: 1, steps: ['Подброс', 'Прыжок', 'Хвать!'],       desc: 'Подпрыгивает и ловит светящуюся ягоду пастью в воздухе', bonus: '+25% сытости от ягод' },
+  { id: 'salute',   icon: '🎆', title: 'Огненный салют',         cost: 95,  minTree: 2, steps: ['Искра I', 'Искра II', 'Салют!'],     desc: 'Тройной праздничный залп стихийных искр в небо',        bonus: '+18% Искр в играх' },
+  { id: 'roll',     icon: '🌀', title: 'Небесная бочка 360°',    cost: 140, minTree: 3, steps: ['Разбег', 'Взлёт', 'Бочка 360°!'],    desc: 'Взмывает в воздух и крутит идеальную бочку со звёздами', bonus: '×1.5 в Кольцах Ветра' },
+  { id: 'festival', icon: '🏮', title: 'Зажечь все огни',        cost: 195, minTree: 4, steps: ['Зов Сердца', 'Волна', 'Сияние!'],    desc: 'Зажигает Древо, гирлянды и все фонари на острове разом', bonus: '+20% урожая Древа' },
+  { id: 'dive',     icon: '🦅', title: 'Соколиное пике с рёвом', cost: 260, minTree: 6, steps: ['Высота', 'Сложить крылья', 'Рёв!'],  desc: 'Стремительное пикирование и могучий громовой рёв',       bonus: '+20% ко всем Искрам' }
 ];
 
-const HARVEST_INTERVAL_MS = 45000; // Harvest ripens every 45s (and accumulates offline!)
+export const MASTERY_RANKS = ['Неизучен', 'Новичок', 'Ученик', 'Умелец', 'Мастер', 'Грандмастер'];
+export const MASTERY_XP_NEED = [0, 40, 80, 140, 220, 0]; // 480 total XP from Lv1 -> Lv5!
+const TRAIN_COOLDOWN_MS = 25000;
+const TRAIN_ENERGY_COST = 12;
+
+const HARVEST_INTERVAL_MS = 300000; // Harvest ripens every 5 minutes (real idle growth!)
 
 function loadTreeState() {
   try {
     const raw = JSON.parse(localStorage.getItem(TREE_KEY) || '{}');
     const norm = s => ({
       level: Math.min(10, Math.max(1, Number(s?.level) || 1)),
-      lastHarvest: Number(s?.lastHarvest) || (Date.now() - HARVEST_INTERVAL_MS),
+      lastHarvest: Number(s?.lastHarvest) || Date.now(),
       aura: typeof s?.aura === 'string' ? s.aura : (s?.blessing ? 'aurora' : 'off')
     });
     return { kochkar: norm(raw?.kochkar), moon: norm(raw?.moon) };
   } catch {
-    const now = Date.now() - HARVEST_INTERVAL_MS;
+    const now = Date.now();
     return {
       kochkar: { level: 1, lastHarvest: now, aura: 'off' },
       moon: { level: 1, lastHarvest: now, aura: 'off' }
@@ -51,15 +58,22 @@ function loadTricks() {
     const out = {};
     for (const t of TRICK_DEFS) {
       const r = raw[t.id];
+      const unlocked = t.cost === 0 ? true : Boolean(r?.unlocked);
       out[t.id] = {
-        unlocked: t.cost === 0 ? true : Boolean(r?.unlocked),
-        mastery: Math.min(3, Math.max(0, Number(r?.mastery) || (t.cost === 0 ? 1 : 0)))
+        unlocked,
+        mastery: Math.min(5, Math.max(unlocked ? 1 : 0, Number(r?.mastery) || (unlocked ? 1 : 0))),
+        xp: Math.max(0, Number(r?.xp) || 0),
+        lastTrain: Number(r?.lastTrain) || 0,
+        reps: Number(r?.reps) || 0
       };
     }
     return out;
   } catch {
     const out = {};
-    for (const t of TRICK_DEFS) out[t.id] = { unlocked: t.cost === 0, mastery: t.cost === 0 ? 1 : 0 };
+    for (const t of TRICK_DEFS) {
+      const unlocked = t.cost === 0;
+      out[t.id] = { unlocked, mastery: unlocked ? 1 : 0, xp: 0, lastTrain: 0, reps: 0 };
+    }
     return out;
   }
 }
@@ -74,8 +88,8 @@ function makeGlowTex(c0, c1) {
 
 export function createTreeTricks(ctx) {
   const {
-    scene, islands, games, voice, tweakStats, getActiveIsland,
-    getCozyScore, onRunTrick, onBloomChange, onIgniteLights
+    scene, islands, games, voice, tweakStats, getStats, getActiveIsland,
+    getCozyScore, onRunTrick, onTrickFeedback, onBloomChange, onIgniteLights
   } = ctx;
 
   const treeState = loadTreeState();
@@ -257,7 +271,7 @@ export function createTreeTricks(ctx) {
   }
 
   function getHarvestInfo(isleKey = getActiveIsland()) {
-    const st = treeState[isleKey];
+    const st = treeState[isleKey] || treeState.kochkar;
     const def = TREE_LEVELS[st.level - 1];
     const cozy = getCozyScore ? getCozyScore(isleKey) : 0;
     const cozyMult = 1 + Math.floor(cozy / 50) * 0.12 + (tricks.festival?.unlocked ? 0.20 : 0);
@@ -270,10 +284,11 @@ export function createTreeTricks(ctx) {
   }
 
   function collectHarvest(isleKey = getActiveIsland()) {
-    const info = getHarvestInfo(isleKey);
+    const k = treeState[isleKey] ? isleKey : 'kochkar';
+    const info = getHarvestInfo(k);
     if (!info.ready) return 0;
-    const cfg = islands[isleKey];
-    treeState[isleKey].lastHarvest = Date.now();
+    const cfg = islands[k];
+    treeState[k].lastHarvest = Date.now();
     saveTree();
     games.award(info.amount, Math.round(info.amount * 0.6));
     voice.play('win');
@@ -340,36 +355,213 @@ export function createTreeTricks(ctx) {
     prog.sparks -= def.cost;
     st.unlocked = true;
     st.mastery = 1;
+    st.xp = 0;
+    st.lastTrain = 0;
     saveTricks();
-    games.award(0, 16, false);
+    games.award(0, 18, false);
     voice.play('win');
     return true;
   }
 
-  function performTrick(trickId, closeModal = true) {
+  function performTrick(trickId, closeModal = true, silentReward = false) {
     const def = TRICK_DEFS.find(t => t.id === trickId);
     const st = tricks[trickId];
     if (!def || !st || !st.unlocked) return false;
-    if (st.mastery < 3) {
-      st.mastery += 1;
+    st.reps = (st.reps || 0) + 1;
+    // Repeating a trick on command gives a tiny +2 XP muscle-memory nudge (so real training stays essential!)
+    if (!silentReward && st.mastery < 5) {
+      addTrickXp(trickId, 2);
+    } else {
       saveTricks();
     }
     if (closeModal) {
-      const sheet = document.querySelector('#upgrade-sheet');
-      if (sheet) sheet.hidden = true;
+      const upgSheet = document.querySelector('#upgrade-sheet');
+      if (upgSheet) upgSheet.hidden = true;
+      const trkSheet = document.querySelector('#tricks-sheet');
+      if (trkSheet) trkSheet.hidden = true;
     }
     const isleKey = getActiveIsland();
     if (trickId === 'festival' && onIgniteLights) onIgniteLights(isleKey);
     onRunTrick?.(trickId, isleKey, st.mastery);
-    games.award(4, 10, false);
-    tweakStats({ mood: 14, energy: -4 }, isleKey);
+    if (!silentReward) {
+      games.award(0, 5, true); // Repeating tricks builds Bond & Mood, no free Sparks!
+      tweakStats({ mood: 8, energy: -2 }, isleKey);
+    }
     return true;
+  }
+
+  function addTrickXp(trickId, amount) {
+    const st = tricks[trickId];
+    if (!st || !st.unlocked || st.mastery >= 5) return { leveledUp: false, mastery: st?.mastery || 0 };
+    st.xp += amount;
+    let leveledUp = false;
+    while (st.mastery < 5 && st.xp >= MASTERY_XP_NEED[st.mastery]) {
+      st.xp -= MASTERY_XP_NEED[st.mastery];
+      st.mastery += 1;
+      leveledUp = true;
+    }
+    if (st.mastery >= 5) st.xp = 0;
+    saveTricks();
+    return { leveledUp, mastery: st.mastery };
+  }
+
+  // =========================================================================
+  // INTERACTIVE 3-STEP 3D RHYTHM TRAINING DRILL (Long-Term Trick Mastery!)
+  // =========================================================================
+  let trainSession = null; // { trickId, step, totalXp, hits, pos, dir, speed, zoneCenter, zoneHalf }
+  const trainBar = document.querySelector('#train-bar');
+  const trainTitle = document.querySelector('#train-title');
+  const trainStepLbl = document.querySelector('#train-step');
+  const trainPips = document.querySelector('#train-pips');
+  const trainCursor = document.querySelector('#train-cursor');
+  const trainZone = document.querySelector('#train-zone');
+  const trainHitBtn = document.querySelector('#train-hit');
+  const trainCancelBtn = document.querySelector('#train-cancel');
+
+  function stopTraining() {
+    trainSession = null;
+    if (trainBar) trainBar.hidden = true;
+    document.body.classList.remove('in-train');
+  }
+
+  function refreshTrainUI() {
+    if (!trainSession || !trainBar) return;
+    const def = TRICK_DEFS.find(t => t.id === trainSession.trickId);
+    const st = tricks[trainSession.trickId];
+    if (trainTitle) trainTitle.textContent = `${def.icon} ${def.title} · Ур. ${st.mastery}/5`;
+    const stepName = def.steps?.[trainSession.step] || `Шаг ${trainSession.step + 1}`;
+    if (trainStepLbl) trainStepLbl.textContent = `Команда ${trainSession.step + 1}/3: «${stepName}»`;
+    if (trainPips) {
+      trainPips.innerHTML = [0, 1, 2].map(i => {
+        const cls = i < trainSession.step ? (trainSession.hits[i] ? 'tp-ok' : 'tp-miss') : (i === trainSession.step ? 'tp-now' : '');
+        return `<span class="train-pip ${cls}"></span>`;
+      }).join('');
+    }
+    if (trainZone) {
+      trainZone.style.left = `${(trainSession.zoneCenter - trainSession.zoneHalf) * 100}%`;
+      trainZone.style.width = `${trainSession.zoneHalf * 200}%`;
+    }
+  }
+
+  function startTraining(trickId) {
+    const def = TRICK_DEFS.find(t => t.id === trickId);
+    const st = tricks[trickId];
+    if (!def || !st || !st.unlocked || st.mastery >= 5) return false;
+    const isleKey = getActiveIsland();
+    const curStats = getStats ? getStats(isleKey) : { energy: 100 };
+    if ((curStats?.energy ?? 100) < TRAIN_ENERGY_COST) {
+      voice.play('grumble');
+      const hintEl = document.querySelector('#hint');
+      if (hintEl) hintEl.textContent = '💤 Дракон устал — уложи его спать или угости ягодами перед тренировкой!';
+      return false;
+    }
+    const cdLeft = Math.ceil((TRAIN_COOLDOWN_MS - (Date.now() - (st.lastTrain || 0))) / 1000);
+    if (cdLeft > 0) {
+      voice.play('grumble');
+      const hintEl = document.querySelector('#hint');
+      if (hintEl) hintEl.textContent = `⏳ Дай дракону передохнуть после трюка (${cdLeft} с)`;
+      return false;
+    }
+    // Close sheets & open live 3D training drill!
+    const upgSheet = document.querySelector('#upgrade-sheet');
+    if (upgSheet) upgSheet.hidden = true;
+    const trkSheet = document.querySelector('#tricks-sheet');
+    if (trkSheet) trkSheet.hidden = true;
+
+    const lv = st.mastery;
+    trainSession = {
+      trickId,
+      step: 0,
+      totalXp: 0,
+      hits: [],
+      pos: 0.08,
+      dir: 1,
+      speed: 0.85 + lv * 0.22, // Higher ranks move faster -> genuine skill curve!
+      zoneCenter: 0.44 + Math.random() * 0.24,
+      zoneHalf: Math.max(0.085, 0.165 - lv * 0.017) // Narrower sweet-spot at higher ranks!
+    };
+    if (trainBar) trainBar.hidden = false;
+    document.body.classList.add('in-train');
+    refreshTrainUI();
+    voice.play('chime', 1);
+    onTrickFeedback?.('ready', trickId, isleKey);
+    return true;
+  }
+
+  function handleTrainTap() {
+    if (!trainSession) return;
+    const s = trainSession;
+    const isleKey = getActiveIsland();
+    const dist = Math.abs(s.pos - s.zoneCenter);
+    let gained = 4, quality = 'miss';
+    if (dist <= s.zoneHalf * 0.58) {
+      gained = 18; quality = 'perfect';
+      voice.play('chime', 4);
+    } else if (dist <= s.zoneHalf * 1.18) {
+      gained = 10; quality = 'good';
+      voice.play('chime', 2);
+    } else {
+      gained = 4; quality = 'miss';
+      voice.play('grumble');
+    }
+    s.totalXp += gained;
+    s.hits.push(quality !== 'miss');
+    onTrickFeedback?.(quality, s.trickId, isleKey);
+    s.step += 1;
+
+    if (s.step >= 3) {
+      const id = s.trickId;
+      const total = s.totalXp;
+      const goodCount = s.hits.filter(Boolean).length;
+      const st = tricks[id];
+      st.lastTrain = Date.now();
+      const { leveledUp, mastery } = addTrickXp(id, total);
+      tweakStats({ energy: -TRAIN_ENERGY_COST, mood: goodCount >= 2 ? 14 : 6 }, isleKey);
+      const earnedSparks = goodCount + (leveledUp ? 12 : 0);
+      games.award(earnedSparks, 8 + goodCount * 4, earnedSparks === 0);
+      stopTraining();
+      if (id === 'festival' && onIgniteLights) onIgniteLights(isleKey);
+      onRunTrick?.(id, isleKey, mastery, goodCount === 0);
+      const def = TRICK_DEFS.find(t => t.id === id);
+      const hintEl = document.querySelector('#hint');
+      if (leveledUp) {
+        voice.play('win');
+        if (hintEl) hintEl.textContent = `🎉 Новый ранг трюка «${def.title}»: ${MASTERY_RANKS[mastery]} (★${mastery}/5)! +${earnedSparks} ✦`;
+        onTrickFeedback?.('rankup', id, isleKey, mastery);
+      } else {
+        const need = MASTERY_XP_NEED[mastery] || 0;
+        const left = Math.max(0, need - st.xp);
+        if (hintEl) hintEl.textContent = `🎯 Тренировка +${total} XP${earnedSparks ? ` · +${earnedSparks} ✦` : ''}! До «${MASTERY_RANKS[mastery + 1] || 'Мастер'}» осталось ${left} XP`;
+      }
+      return;
+    }
+    // Prepare next rhythm step with slightly faster speed & fresh sweet spot
+    s.speed += 0.16;
+    s.zoneCenter = 0.28 + Math.random() * 0.44;
+    refreshTrainUI();
+  }
+
+  trainHitBtn?.addEventListener('click', () => { voice.start(); handleTrainTap(); });
+  trainCancelBtn?.addEventListener('click', () => { stopTraining(); });
+
+  function pickAutoTrick() {
+    // Autonomous repeat pool: tricks trained to at least Rank 2 (Ученик+)!
+    const learned = TRICK_DEFS.filter(d => tricks[d.id]?.unlocked && tricks[d.id]?.mastery >= 2);
+    if (!learned.length) return null;
+    // Higher mastery tricks are more likely to be proudly shown off!
+    const weighted = [];
+    for (const d of learned) {
+      const w = tricks[d.id].mastery;
+      for (let i = 0; i < w; i++) weighted.push(d);
+    }
+    return weighted[Math.floor(Math.random() * weighted.length)];
   }
 
   function rewardMultiplier(isleKey = getActiveIsland()) {
     const def = TREE_LEVELS[(treeState[isleKey]?.level || 1) - 1];
     let mul = def.rewardMult;
-    if (tricks.dive?.unlocked) mul += 0.20;
+    if (tricks.dive?.unlocked && tricks.dive.mastery >= 3) mul += 0.20;
+    else if (tricks.dive?.unlocked) mul += 0.10;
     return mul;
   }
 
@@ -418,11 +610,20 @@ export function createTreeTricks(ctx) {
   function renderTricksTab(container, isleKey, onRefresh) {
     const sparks = games.progress().sparks;
     const maxTreeLv = Math.max(treeState.kochkar.level, treeState.moon.level);
+    const curStats = getStats ? getStats(isleKey) : { energy: 100 };
+    const energy = Math.round(curStats?.energy ?? 100);
+    const now = Date.now();
     for (const def of TRICK_DEFS) {
       const st = tricks[def.id];
       const treeOk = maxTreeLv >= def.minTree;
       const canUnlock = !st.unlocked && treeOk && sparks >= def.cost;
-      const stars = [0, 1, 2].map(i => `<span class="up-pip${i < st.mastery ? ' on' : ''}">★</span>`).join('');
+      const stars = [0, 1, 2, 3, 4].map(i => `<span class="up-pip${i < st.mastery ? ' on' : ''}">★</span>`).join('');
+      const need = MASTERY_XP_NEED[st.mastery] || 0;
+      const pct = st.mastery >= 5 ? 100 : (need ? Math.min(100, Math.round((st.xp / need) * 100)) : 0);
+      const cdLeft = Math.max(0, Math.ceil((TRAIN_COOLDOWN_MS - (now - (st.lastTrain || 0))) / 1000));
+      const canTrain = st.unlocked && st.mastery < 5 && cdLeft === 0 && energy >= TRAIN_ENERGY_COST;
+      const rankLabel = MASTERY_RANKS[st.mastery] || 'Новичок';
+
       const card = document.createElement('article');
       card.className = 'upg-card';
       card.innerHTML = `
@@ -430,24 +631,70 @@ export function createTreeTricks(ctx) {
           <div class="upg-ico">${def.icon}</div>
           <div class="upg-copy">
             <div class="upg-head"><h3>${def.title}</h3><span class="up-pips">${stars}</span></div>
-            <p class="upg-desc">${def.desc}<br/><b>Бонус:</b> ${def.bonus}${!treeOk && !st.unlocked ? `<br/><span style="color:#ffae7a">Требуется Древо Ур. ${def.minTree}</span>` : ''}</p>
+            <p class="upg-desc">
+              ${def.desc}<br/>
+              <b>Бонус (Ур. 3+):</b> ${def.bonus}
+              ${!treeOk && !st.unlocked ? `<br/><span style="color:#ffae7a">Требуется Древо Ур. ${def.minTree}</span>` : ''}
+            </p>
+            ${st.unlocked ? `
+              <div class="trk-xp-row">
+                <div class="trk-xp-head"><span>${rankLabel} · Ур. ${st.mastery}/5</span><span>${st.mastery >= 5 ? 'Максимум ★' : `${st.xp} / ${need} XP`}</span></div>
+                <div class="trk-xp-track"><div class="trk-xp-fill" style="width:${pct}%"></div></div>
+              </div>
+            ` : ''}
           </div>
         </div>
-        <div class="upg-foot">
-          <span class="upg-lv">${st.unlocked ? (st.mastery >= 3 ? 'Мастер трюка!' : `Обучение ${st.mastery}/3`) : (treeOk ? 'Готов к обучению' : `Древо Ур. ${def.minTree}`)}</span>
-          <button type="button" class="upg-buy" ${st.unlocked ? '' : (canUnlock ? '' : 'disabled')}>
-            ${st.unlocked ? (st.mastery < 3 ? 'Тренировать ▶' : 'Выполнить ▶') : `Выучить · ✦ ${def.cost}`}
-          </button>
+        <div class="upg-foot" style="gap:6px;flex-wrap:wrap">
+          ${st.unlocked ? `
+            <button type="button" class="sky-chip trk-show-btn">▶ Показать</button>
+            <button type="button" class="upg-buy trk-train-btn" ${canTrain ? '' : 'disabled'}>
+              ${st.mastery >= 5 ? 'Грандмастер ★5' : (cdLeft > 0 ? `⏳ Отдых ${cdLeft} с` : (energy < TRAIN_ENERGY_COST ? '💤 Нужна энергия' : `🎯 Тренировать (-${TRAIN_ENERGY_COST}⚡)`))}
+            </button>
+          ` : `
+            <span class="upg-lv">${treeOk ? 'Новый урок' : `Древо Ур. ${def.minTree}`}</span>
+            <button type="button" class="upg-buy trk-unlock-btn" ${canUnlock ? '' : 'disabled'}>Открыть урок · ✦ ${def.cost}</button>
+          `}
         </div>`;
-      const btn = card.querySelector('.upg-buy');
-      if (btn) {
-        btn.onclick = () => {
-          if (st.unlocked) performTrick(def.id, true);
-          else if (unlockTrick(def.id)) onRefresh();
-        };
-      }
+
+      card.querySelector('.trk-show-btn')?.addEventListener('click', () => {
+        voice.start();
+        performTrick(def.id, true, false);
+      });
+      card.querySelector('.trk-train-btn')?.addEventListener('click', () => {
+        voice.start();
+        startTraining(def.id);
+      });
+      card.querySelector('.trk-unlock-btn')?.addEventListener('click', () => {
+        voice.start();
+        if (unlockTrick(def.id)) onRefresh();
+      });
       container.append(card);
     }
+  }
+
+  function renderTricksSheet() {
+    const list = document.querySelector('#tricks-list');
+    if (!list) return;
+    const isleKey = getActiveIsland();
+    const prog = games.progress();
+    const curStats = getStats ? getStats(isleKey) : { energy: 100 };
+    const learnedCnt = TRICK_DEFS.filter(d => tricks[d.id]?.unlocked).length;
+    const masteredCnt = TRICK_DEFS.filter(d => tricks[d.id]?.mastery >= 5).length;
+    const spEl = document.querySelector('#tricks-sparks');
+    if (spEl) spEl.textContent = `✦ ${prog.sparks}`;
+    const metaEl = document.querySelector('#tricks-meta');
+    if (metaEl) {
+      metaEl.innerHTML = `<span>🎪 Изучено: <b>${learnedCnt}/${TRICK_DEFS.length}</b> · Грандмастер: <b>${masteredCnt}</b></span><span>⚡ Энергия: <b>${Math.round(curStats?.energy ?? 100)}%</b></span>`;
+    }
+    list.innerHTML = '';
+    renderTricksTab(list, isleKey, renderTricksSheet);
+  }
+
+  function openTricksSheet() {
+    const sheet = document.querySelector('#tricks-sheet');
+    if (!sheet) return;
+    renderTricksSheet();
+    sheet.hidden = false;
   }
 
   const harvestPill = document.querySelector('#harvest-pill');
@@ -464,6 +711,13 @@ export function createTreeTricks(ctx) {
   let hudTick = 0;
 
   function update(dt, t) {
+    // Animate live 3D trick training rhythm cursor smoothly!
+    if (trainSession) {
+      trainSession.pos += trainSession.dir * trainSession.speed * dt;
+      if (trainSession.pos >= 0.96) { trainSession.pos = 0.96; trainSession.dir = -1; }
+      else if (trainSession.pos <= 0.04) { trainSession.pos = 0.04; trainSession.dir = 1; }
+      if (trainCursor) trainCursor.style.left = `${trainSession.pos * 100}%`;
+    }
     hudTick += dt;
     if (hudTick > 0.6) {
       hudTick = 0;
@@ -472,6 +726,9 @@ export function createTreeTricks(ctx) {
         harvestPill.hidden = !cur.ready;
         if (cur.ready) harvestPill.textContent = `✨ Урожай +${cur.amount} ✦`;
       }
+      // Refresh cooldown timers live if the Tricks Sheet is currently open!
+      const trkSheet = document.querySelector('#tricks-sheet');
+      if (trkSheet && !trkSheet.hidden) renderTricksSheet();
     }
     for (const k of ['kochkar', 'moon']) {
       const info = getHarvestInfo(k);
@@ -515,9 +772,16 @@ export function createTreeTricks(ctx) {
     toggleBlessing,
     unlockTrick,
     performTrick,
+    startTraining,
+    stopTraining,
+    isTraining: () => Boolean(trainSession),
+    pickAutoTrick,
+    openTricksSheet,
+    renderTricksSheet,
     getHarvestInfo,
     rewardMultiplier,
     hasTrick: id => Boolean(tricks[id]?.unlocked),
+    trickMastery: id => tricks[id]?.mastery || 0,
     treeLevel: (k = getActiveIsland()) => treeState[k]?.level || 1,
     renderTreeTab,
     renderTricksTab,

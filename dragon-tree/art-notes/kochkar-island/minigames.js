@@ -24,7 +24,7 @@ function makeGlowTex(inner,mid,outer){
   return new T.CanvasTexture(c);
 }
 
-const GAME_COSTS={fire:0,forage:0,echo:0,fireflies:20,fishing:30,rings:35,mosaic:45,storm:60};
+const GAME_COSTS={fire:0,forage:0,echo:0,fireflies:35,fishing:55,rings:80,mosaic:110,storm:145};
 
 function loadProgress(){
   try{
@@ -283,7 +283,7 @@ export function createMiniGames(ctx){
 
   function renderProgressUI(){
     if(els.bondPill){
-      els.bondPill.innerHTML=`<span class="bp-lvl">Ур. ${bondLevel()} · ${bondTitle()}</span><span class="bp-sparks" title="Искры Сердца">✦ ${progress.sparks}</span><span class="bp-more">▾</span>`;
+      els.bondPill.innerHTML=`<span class="bp-lvl">Ур. ${bondLevel()}<span class="bp-title"> · ${bondTitle()}</span></span><span class="bp-sparks" title="Искры Сердца">✦ ${progress.sparks}</span><span class="bp-more">▾</span>`;
     }
     const sheetSparks=document.querySelector('#games-sparks');
     if(sheetSparks)sheetSparks.textContent=`✦ ${progress.sparks}`;
@@ -374,11 +374,13 @@ export function createMiniGames(ctx){
 
   function finishGame(type,score,headline,sparksEarned,bondEarned,isWin=true){
     const mult=bonusProvider?.rewardMultiplier?.()||1;
-    const finalSparks=Math.max(4,Math.round(sparksEarned*mult));
+    const care=bonusProvider?.careMultiplier?.()||1;
+    // Honest economy: 0 score -> 0 Sparks! Well-fed & happy dragon grants +20%, hungry dragon -30%!
+    const finalSparks=score>0?Math.max(1,Math.round(sparksEarned*mult*care)):0;
     const prevBest=progress.best[type]||0;
     const isRecord=score>prevBest;
     if(isRecord)progress.best[type]=score;
-    award(finalSparks,bondEarned);
+    award(finalSparks,score>0?bondEarned:0);
     if(isWin){
       voice.play('win');
       pulseHeart.boost(1.45);
@@ -396,7 +398,9 @@ export function createMiniGames(ctx){
     if(els.resultCard){
       els.resTitle.textContent=headline;
       els.resScore.textContent=`Счёт: ${score}`+(isRecord?' · Новый рекорд!':'');
-      els.resReward.textContent=`+${finalSparks} ✦ Искр`+(mult>1.02?` (×${mult.toFixed(2)} Древо)`:'')+` · +${bondEarned} Дружбы`;
+      const careNote=care>1.05?' · Забота +20%!':(care<0.95?' · Голоден (−30%)':'');
+      const treeNote=mult>1.02?` (×${mult.toFixed(2)} Древо)`:'';
+      els.resReward.textContent=finalSparks>0?`+${finalSparks} ✦ Искр${treeNote} · +${bondEarned} Дружбы${careNote}`:'Набери очки, чтобы заработать Искры ✦';
       els.resAgain.onclick=()=>startGame(type);
       els.resultCard.hidden=false;
     }

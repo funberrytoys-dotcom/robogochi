@@ -4,28 +4,29 @@ const BUILDER_KEY = 'toysberry.islands.builder.v1';
 
 export const PLOT_DEFS = [
   { id: 'pier',  icon: '⚓', title: 'Небесный пирс',       cost: 12, desc: 'Воздушный причал: нужен для полётов в гости и приёма драконов друзей, для маяка, рыбалки и гирлянды от Древа!' },
-  { id: 'east',  icon: '🏝️', title: 'Восточный участок',   cost: 16, desc: 'Новый парящий участок с друидским мостиком (+2 места под декор)' },
-  { id: 'west',  icon: '🏔️', title: 'Западный утёс',       cost: 20, desc: 'Второй скальный участок с мостиком за Древом (+2 места под декор)' },
-  { id: 'north', icon: '🌊', title: 'Северная терраса',    cost: 28, desc: 'Высокая терраса с водопадом в облака (+2 видовых места на вершине)' }
+  { id: 'east',  icon: '🏝️', title: 'Восточный участок',   cost: 36, desc: 'Новый парящий участок с друидским мостиком (+2 места под декор)' },
+  { id: 'west',  icon: '🏔️', title: 'Западный утёс',       cost: 56, desc: 'Второй скальный участок с мостиком за Древом (+2 места под декор)' },
+  { id: 'north', icon: '🌊', title: 'Северная терраса',    cost: 84, desc: 'Высокая терраса с водопадом в облака (+2 видовых места на вершине)' }
 ];
 
 export const DECOR_DEFS = [
-  { id: 'flag',       icon: '🚩', title: 'Флажок-вымпел',      cost: 8,  height: 1.95, cozy: 10, desc: 'Праздничный флажок на высоком флагштоке — трепещет на ветру' },
-  { id: 'lantern',    icon: '🏮', title: 'Старинный фонарь',   cost: 10, height: 1.25, cozy: 12, desc: 'Латунный фонарь на столбе с тёплым сиянием в сумерках' },
-  { id: 'chest',      icon: '📦', title: 'Сундук сокровищ',    cost: 12, height: 0.72, cozy: 14, desc: 'Сундук хранителя с мерцающим золотым светом' },
-  { id: 'tent',       icon: '🏕️', title: 'Уютный шатёр',       cost: 14, height: 1.42, cozy: 18, desc: 'Походный шатёр путешественника с тёплым огоньком у входа' },
-  { id: 'lighthouse', icon: '🗼', title: 'Небесный маяк',      cost: 15, height: 2.55, cozy: 25, desc: 'Башня-маяк с вращающимся золотым лучом над облаками!' },
-  { id: 'crystal',    icon: '🔮', title: 'Самоцветная друза',  cost: 16, height: 1.35, cozy: 22, desc: 'Кластер поющих кристаллов с мягким магическим свечением' },
-  { id: 'arch',       icon: '💎', title: 'Кристальная арка',   cost: 20, height: 2.35, cozy: 30, desc: 'Волшебная арка с руническим сиянием и кристаллами' },
-  { id: 'tower',      icon: '🏰', title: 'Сторожевая башня',   cost: 22, height: 2.45, cozy: 32, desc: 'Каменная башенка стража с тёплым огоньком на шпиле' },
-  { id: 'fountain',   icon: '⛲', title: 'Фонтан Звёздной Росы',cost: 24, height: 1.65, cozy: 36, desc: 'Двухъярусный друидский фонтан с живыми бьющими струями воды!' },
-  { id: 'statue',     icon: '🐺', title: 'Статуя Хранителя',   cost: 28, height: 2.15, cozy: 42, desc: 'Величественная статуя древнего Волка-Хранителя на рунном постаменте' }
+  { id: 'flag',       icon: '🚩', title: 'Флажок-вымпел',        cost: 20,  height: 1.95, cozy: 10, desc: 'Праздничный флажок на высоком флагштоке — трепещет на ветру' },
+  { id: 'lantern',    icon: '🏮', title: 'Старинный фонарь',     cost: 26,  height: 1.25, cozy: 12, desc: 'Латунный фонарь на столбе с тёплым сиянием в сумерках' },
+  { id: 'chest',      icon: '📦', title: 'Сундук сокровищ',      cost: 34,  height: 0.72, cozy: 14, desc: 'Сундук хранителя с мерцающим золотым светом' },
+  { id: 'tent',       icon: '🏕️', title: 'Уютный шатёр',         cost: 42,  height: 1.42, cozy: 18, desc: 'Походный шатёр путешественника с тёплым огоньком у входа' },
+  { id: 'lighthouse', icon: '🗼', title: 'Небесный маяк',        cost: 58,  height: 2.55, cozy: 25, desc: 'Башня-маяк с вращающимся золотым лучом над облаками!' },
+  { id: 'crystal',    icon: '🔮', title: 'Самоцветная друза',    cost: 64,  height: 1.35, cozy: 22, desc: 'Кластер поющих кристаллов с мягким магическим свечением' },
+  { id: 'arch',       icon: '💎', title: 'Кристальная арка',     cost: 76,  height: 2.35, cozy: 30, desc: 'Волшебная арка с руническим сиянием и кристаллами' },
+  { id: 'tower',      icon: '🏛️', title: 'Колонна Друидов',      cost: 86,  height: 2.25, cozy: 32, desc: 'Древняя каменная колонна с парящим светящимся кристаллом' },
+  { id: 'fountain',   icon: '⛲', title: 'Мшистый Фонтан Росы',  cost: 96,  height: 1.65, cozy: 36, desc: 'Сказочный друидский фонтан во мху с живыми бьющими струями воды!' },
+  { id: 'statue',     icon: '🗿', title: 'Мшистый Страж-Дракон', cost: 110, height: 1.85, cozy: 38, desc: 'Каменный крылатый дракончик во мху — древний хранитель рощи' },
+  { id: 'eagle',      icon: '🦅', title: 'Статуя Орла во мху',   cost: 125, height: 1.95, cozy: 42, desc: 'Величественная мшистая статуя Небесного Орла с золотой аурой' }
 ];
 
 export const GARLAND_DEFS = [
-  { id: 'pier',  icon: '✨', title: 'Гирлянда: Древо → Пирс',   cost: 10, desc: 'Тёплые огоньки и цветные флажки от Сердца Древа прямо до причала' },
-  { id: 'east',  icon: '🎏', title: 'Гирлянда: Древо → Восток', cost: 12, desc: 'Праздничная лента фонариков и вымпелов над восточным мостиком' },
-  { id: 'crown', icon: '🌟', title: 'Праздничный звёздный свод', cost: 14, desc: 'Двойные гирлянды к западному утёсу и северной террасе' }
+  { id: 'pier',  icon: '✨', title: 'Гирлянда: Древо → Пирс',   cost: 24, desc: 'Тёплые огоньки и цветные флажки от Сердца Древа прямо до причала' },
+  { id: 'east',  icon: '🎏', title: 'Гирлянда: Древо → Восток', cost: 32, desc: 'Праздничная лента фонариков и вымпелов над восточным мостиком' },
+  { id: 'crown', icon: '🌟', title: 'Праздничный звёздный свод', cost: 44, desc: 'Двойные гирлянды к западному утёсу и северной террасе' }
 ];
 
 // Build slots in local island coordinates (dx, dz, dyOffset, plotReq, label, rotY)
@@ -42,11 +43,31 @@ const SLOT_BLUEPRINTS = [
   { id: 'north_side', dx:  1.55, dz: -5.35, dy: 0,    req: 'north', label: 'Северная терраса (уступ)',   rot: -0.4 }
 ];
 
+export const SHAPE_DEFS = [
+  { id: 'plateau', icon: '🌿', title: 'Мшистое плато',   cost: 28, desc: 'Широкое зелёное плато — идеально срастается в единый континент' },
+  { id: 'ridge',   icon: '⛰️', title: 'Скальный хребет', cost: 32, desc: 'Вытянутый острый мыс — крути на любой угол для уникального силуэта' },
+  { id: 'fork',    icon: '🔱', title: 'Утёс-развилка',   cost: 38, desc: 'Двойной полуостров-вилка с бухтой — крутые контуры как в Biplanes' },
+  { id: 'terrace', icon: '🏝️', title: 'Широкий мыс',     cost: 44, desc: 'Длинная зелёная терраса-полуостров для маяков, фонтанов и садов' },
+  { id: 'spire',   icon: '🏔️', title: 'Скальный пик',    cost: 50, desc: 'Высокая драматичная скала-шпиль из Biplanes для водопадов' }
+];
+
+const DOCK_ANCHORS = [
+  { id: 'dock_e',  ang: 0.05, label: 'Восточный край' },
+  { id: 'dock_se', ang: 0.88, label: 'Юго-восток' },
+  { id: 'dock_s',  ang: 1.62, label: 'Южный мыс' },
+  { id: 'dock_sw', ang: 2.38, label: 'Юго-запад' },
+  { id: 'dock_w',  ang: 3.12, label: 'Западный край' },
+  { id: 'dock_nw', ang: 3.90, label: 'Северо-запад' },
+  { id: 'dock_n',  ang: 4.68, label: 'Северный край' },
+  { id: 'dock_ne', ang: 5.45, label: 'Северо-восток' }
+];
+
 function defaultIslandState() {
   return {
     plots: { pier: false, east: false, west: false, north: false },
     garlands: { pier: false, east: false, crown: false },
-    slots: {}
+    slots: {},
+    chunks: []
   };
 }
 
@@ -56,7 +77,17 @@ function loadState() {
     const normIsle = s => ({
       plots: { pier: Boolean(s?.plots?.pier), east: Boolean(s?.plots?.east), west: Boolean(s?.plots?.west), north: Boolean(s?.plots?.north) },
       garlands: { pier: Boolean(s?.garlands?.pier), east: Boolean(s?.garlands?.east), crown: Boolean(s?.garlands?.crown) },
-      slots: (s?.slots && typeof s.slots === 'object') ? { ...s.slots } : {}
+      slots: (s?.slots && typeof s.slots === 'object') ? { ...s.slots } : {},
+      chunks: Array.isArray(s?.chunks) ? s.chunks.map(c => ({
+        id: String(c.id || 'dock_e'),
+        shape: String(c.shape || 'plateau'),
+        dist: Number(c.dist) || 4.35,
+        rot: Number(c.rot) || 0,
+        scale: Number(c.scale) || 0.50,
+        dy: Number(c.dy) || 0,
+        waterfall: Boolean(c.waterfall),
+        bridge: Boolean(c.bridge)
+      })) : []
     });
     const unlocked = { flag: true };
     for (const d of DECOR_DEFS) {
@@ -125,25 +156,39 @@ function makeBeamTex() {
 }
 
 export function createBuilder(ctx) {
-  const { scene, islands, islandProto, plateau, decorModels, games, voice, tweakStats, getActiveIsland, upgrades } = ctx;
+  const { scene, islands, islandProto, plateau, islandShapes = {}, decorModels, games, voice, tweakStats, getActiveIsland, upgrades } = ctx;
+  const shapesMap = {
+    plateau: islandShapes.plateau || plateau || islandProto,
+    ridge:   islandShapes.ridge   || islandProto,
+    fork:    islandShapes.fork    || islandProto,
+    terrace: islandShapes.plateau || plateau || islandProto,
+    spire:   islandShapes.spire   || islandProto
+  };
+  // Share the main plateau's world-space tri-planar mossy-grass & slate-cliff shader so fused chunks blend seamlessly!
+  let plateauMat = null;
+  if (plateau) plateau.traverse(n => { if (!plateauMat && n.isMesh && n.material) plateauMat = n.material; });
+  let moonPlateauMat = null;
+  if (plateauMat) {
+    moonPlateauMat = plateauMat.clone();
+    moonPlateauMat.onBeforeCompile = plateauMat.onBeforeCompile;
+    moonPlateauMat.color.multiply(new T.Color(0.84, 0.80, 1.15));
+    moonPlateauMat.emissive = new T.Color(0x181230);
+    moonPlateauMat.emissiveIntensity = 0.22;
+  }
   const state = loadState();
 
-  // Ensure new players start with generous Sparks (68) so they can immediately expand & decorate!
-  const prog = games.progress();
-  if (prog.sparks < 68 && !localStorage.getItem('toysberry.builder.gift.v1')) {
-    games.award(68 - prog.sparks, 0, true);
-    try { localStorage.setItem('toysberry.builder.gift.v1', '1'); } catch {}
-  }
+  // No free Spark handouts on boot — every Spark is earned honestly!
 
   const root = new T.Group(); root.name = 'IslandBuilderRoot'; scene.add(root);
   const islandGroups = {
-    kochkar: { plots: new T.Group(), decor: new T.Group(), garlands: new T.Group(), pads: new T.Group() },
-    moon:    { plots: new T.Group(), decor: new T.Group(), garlands: new T.Group(), pads: new T.Group() }
+    kochkar: { plots: new T.Group(), chunks: new T.Group(), decor: new T.Group(), garlands: new T.Group(), pads: new T.Group() },
+    moon:    { plots: new T.Group(), chunks: new T.Group(), decor: new T.Group(), garlands: new T.Group(), pads: new T.Group() }
   };
   for (const k of Object.keys(islandGroups)) {
     const g = islandGroups[k];
-    root.add(g.plots, g.decor, g.garlands, g.pads);
+    root.add(g.plots, g.chunks, g.decor, g.garlands, g.pads);
   }
+  const chunkRay = new T.Raycaster(), downVec = new T.Vector3(0, -1, 0);
 
   // Shared materials
   const barkMat  = new T.MeshStandardMaterial({ color: 0x4c3424, roughness: 0.92 });
@@ -155,14 +200,57 @@ export function createBuilder(ctx) {
 
   const animItems = []; // rotating lighthouse beams, fluttering flags, twinkling garland bulbs, pulsing pads
   const popIns = [];
-  const padMeshes = []; // raycastable placement rings when in placement mode
+  const padMeshes = []; // raycastable placement rings when in decor OR sculpt mode
   let placingDecorId = null;
+  let sculptMode = false;
+  let sculptShape = 'ridge';
+  let selectedChunkId = null;
 
-  // Compute exact world position of any build slot on an island
+  function chunkCenterPos(isleKey, ch) {
+    const cfg = islands[isleKey];
+    const anc = DOCK_ANCHORS.find(a => a.id === ch.id) || DOCK_ANCHORS[0];
+    const wx = cfg.center.x + Math.cos(anc.ang) * ch.dist;
+    const wz = cfg.center.z + Math.sin(anc.ang) * ch.dist;
+    const wy = cfg.baseY + (ch.dy || 0);
+    return new T.Vector3(wx, wy, wz);
+  }
+
+  function getAllOpenSlots(isleKey) {
+    const st = state.islands[isleKey];
+    const base = SLOT_BLUEPRINTS.filter(s => !s.req || st.plots[s.req]);
+    const custom = (st.chunks || []).map(ch => {
+      const anc = DOCK_ANCHORS.find(a => a.id === ch.id) || DOCK_ANCHORS[0];
+      const sh = SHAPE_DEFS.find(x => x.id === ch.shape);
+      return {
+        id: 'chunk_' + ch.id,
+        chunkId: ch.id,
+        dx: Math.cos(anc.ang) * ch.dist,
+        dz: Math.sin(anc.ang) * ch.dist,
+        dy: 0,
+        req: null,
+        label: `${sh?.icon || '🪨'} ${anc.label}`,
+        rot: ch.rot
+      };
+    });
+    return [...base, ...custom];
+  }
+
+  // Compute exact world position of any build slot on an island (with live 3D raycast for custom chunks!)
   function slotWorldPos(isleKey, slot) {
     const cfg = islands[isleKey];
     const c = cfg.center;
     const wx = c.x + slot.dx, wz = c.z + slot.dz;
+    if (slot.chunkId) {
+      const grp = islandGroups[isleKey]?.chunks;
+      if (grp) {
+        grp.updateMatrixWorld(true);
+        chunkRay.set(new T.Vector3(wx, cfg.baseY + 8, wz), downVec);
+        const hit = chunkRay.intersectObject(grp, true)[0];
+        if (hit) return new T.Vector3(wx, hit.point.y, wz);
+      }
+      const ch = state.islands[isleKey]?.chunks?.find(x => x.id === slot.chunkId);
+      return new T.Vector3(wx, cfg.baseY + (ch?.dy || 0), wz);
+    }
     let wy = cfg.baseY;
     if (!slot.req) {
       const sy = cfg.surface(wx, wz);
@@ -390,45 +478,61 @@ export function createBuilder(ctx) {
       grp.add(aura, pt);
       animItems.push({ kind: 'bulb', sprite: aura, phase: Math.random() * 6.28 });
     } else if (decorId === 'tower') {
-      const topGlow = new T.Sprite(new T.SpriteMaterial({ map: warmGlow, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0.9 }));
-      topGlow.position.set(0, def.height * 0.78, 0.18); topGlow.scale.setScalar(1.05);
-      const pt = new T.PointLight(0xffca68, 1.8, 6.2, 1.8);
-      pt.position.set(0, def.height * 0.78, 0.2);
-      grp.add(topGlow, pt);
-      animItems.push({ kind: 'bulb', sprite: topGlow, phase: Math.random() * 6.28 });
-    } else if (decorId === 'statue') {
-      // Raise Wolf Guardian statue onto a sculpted Druid stone pedestal with golden rune ring!
-      if (grp.children[0]) grp.children[0].position.y = 0.42;
-      const pedMat = new T.MeshStandardMaterial({ color: isMoon ? 0x5c5878 : 0x666c72, roughness: 0.84, metalness: 0.12 });
-      const base = new T.Mesh(new T.CylinderGeometry(0.68, 0.82, 0.42, 8), pedMat);
-      base.position.y = 0.21; base.castShadow = base.receiveShadow = true;
-      const rune = new T.Mesh(
-        new T.RingGeometry(0.76, 0.88, 24),
-        new T.MeshBasicMaterial({ color: isMoon ? 0xd09aff : 0xffd272, transparent: true, opacity: 0.68, side: T.DoubleSide, blending: T.AdditiveBlending, depthWrite: false })
+      // Ancient Druid Column crowned with a hovering glowing crystal!
+      const crys = new T.Mesh(
+        new T.OctahedronGeometry(0.24, 0),
+        new T.MeshStandardMaterial({ color: isMoon ? 0xdca4ff : 0x62f5c0, emissive: isMoon ? 0x8640e8 : 0x1ea870, emissiveIntensity: 1.25, roughness: 0.18 })
       );
-      rune.rotation.x = -Math.PI / 2; rune.position.y = 0.04;
-      const aura = new T.Sprite(new T.SpriteMaterial({ map: isMoon ? moonGlow : warmGlow, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0.65 }));
-      aura.position.set(0, 1.45, 0); aura.scale.setScalar(1.8);
-      grp.add(base, rune, aura);
+      crys.scale.set(0.75, 1.45, 0.75);
+      crys.position.set(0, def.height + 0.38, 0);
+      const topGlow = new T.Sprite(new T.SpriteMaterial({ map: isMoon ? moonGlow : warmGlow, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0.9 }));
+      topGlow.position.copy(crys.position); topGlow.scale.setScalar(1.35);
+      const pt = new T.PointLight(isMoon ? 0xc88cff : 0x6ef5c8, 1.7, 6.2, 1.8);
+      pt.position.copy(crys.position);
+      grp.add(crys, topGlow, pt);
+      animItems.push({ kind: 'beacon', mesh: crys, speed: 1.4 });
+      animItems.push({ kind: 'bulb', sprite: topGlow, phase: Math.random() * 6.28 });
+    } else if (decorId === 'statue' || decorId === 'eagle') {
+      // Mossy fairy-tale stone guardian statue (Gargoyle Dragon / Eagle) grounded into the island moss!
+      if (grp.children[0]) {
+        grp.children[0].position.y -= 0.05;
+        grp.children[0].traverse(n => {
+          if (!n.isMesh || !n.material) return;
+          const mats = Array.isArray(n.material) ? n.material : [n.material];
+          const cloned = mats.map(m => {
+            if (!m.isMeshStandardMaterial) return m;
+            const c = m.clone();
+            c.color.multiplyScalar(1.38);
+            c.emissive = new T.Color(isMoon ? 0x1e1836 : 0x182616);
+            c.emissiveIntensity = 0.32;
+            c.roughness = Math.min(c.roughness ?? 0.85, 0.82);
+            return c;
+          });
+          n.material = Array.isArray(n.material) ? cloned : cloned[0];
+        });
+      }
+      const aura = new T.Sprite(new T.SpriteMaterial({ map: isMoon ? moonGlow : warmGlow, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0.45 }));
+      aura.position.set(0, def.height * 0.72, 0); aura.scale.setScalar(1.55);
+      grp.add(aura);
       animItems.push({ kind: 'bulb', sprite: aura, phase: Math.random() * 6.28 });
     } else if (decorId === 'fountain') {
-      // Sculpted 2-Tier Starlight Dew Fountain with animated arcing 3D water jets & shimmering droplets!
-      const stMat = new T.MeshStandardMaterial({ color: isMoon ? 0x6a688c : 0x768088, roughness: 0.78, metalness: 0.14 });
-      const rimMat = new T.MeshStandardMaterial({ color: isMoon ? 0xb99aff : 0xe4c272, roughness: 0.36, metalness: 0.55 });
+      // Warm Mossy Druid Dew Fountain using the island's own seamless moss-slate stone material!
+      const stMat = (isMoon && moonPlateauMat) ? moonPlateauMat : (plateauMat || new T.MeshStandardMaterial({ color: 0x5c7258, roughness: 0.88 }));
+      const rimMat = new T.MeshStandardMaterial({ color: isMoon ? 0xb99aff : 0xdcb464, roughness: 0.42, metalness: 0.45 });
       const poolMat = new T.MeshStandardMaterial({
-        color: isMoon ? 0x90d8ff : 0x68e4ff,
-        emissive: isMoon ? 0x3b68cc : 0x1a98c8,
-        emissiveIntensity: 0.68, roughness: 0.12, metalness: 0.15, transparent: true, opacity: 0.88
+        color: isMoon ? 0x90d8ff : 0x56f0d2,
+        emissive: isMoon ? 0x3b68cc : 0x1aa89c,
+        emissiveIntensity: 0.72, roughness: 0.12, metalness: 0.15, transparent: true, opacity: 0.88
       });
-      const basin = new T.Mesh(new T.CylinderGeometry(0.95, 0.76, 0.36, 16), stMat);
+      const basin = new T.Mesh(new T.CylinderGeometry(0.95, 0.78, 0.36, 14), stMat);
       basin.position.y = 0.18; basin.castShadow = basin.receiveShadow = true;
-      const basinRim = new T.Mesh(new T.TorusGeometry(0.93, 0.065, 8, 20), rimMat);
+      const basinRim = new T.Mesh(new T.TorusGeometry(0.93, 0.068, 8, 20), rimMat);
       basinRim.rotation.x = Math.PI / 2; basinRim.position.y = 0.36;
       const pool1 = new T.Mesh(new T.CylinderGeometry(0.86, 0.86, 0.06, 16), poolMat);
       pool1.position.y = 0.33;
-      const col1 = new T.Mesh(new T.CylinderGeometry(0.20, 0.28, 0.78, 10), stMat);
+      const col1 = new T.Mesh(new T.CylinderGeometry(0.20, 0.30, 0.78, 9), stMat);
       col1.position.y = 0.68;
-      const tier2 = new T.Mesh(new T.CylinderGeometry(0.54, 0.32, 0.22, 14), stMat);
+      const tier2 = new T.Mesh(new T.CylinderGeometry(0.54, 0.32, 0.22, 12), stMat);
       tier2.position.y = 1.06;
       const pool2 = new T.Mesh(new T.CylinderGeometry(0.47, 0.47, 0.05, 14), poolMat);
       pool2.position.y = 1.15;
@@ -466,6 +570,44 @@ export function createBuilder(ctx) {
       animItems.push({ kind: 'fountain', drops, spire, mist });
     }
     return grp;
+  }
+
+  function makeShapeChunk(ch, isleKey) {
+    const isMoon = isleKey === 'moon';
+    const pos = chunkCenterPos(isleKey, ch);
+    const g = new T.Group();
+    g.position.copy(pos);
+    g.rotation.y = ch.rot;
+    const proto = shapesMap[ch.shape] || shapesMap.plateau;
+    const rock = proto.clone(true);
+    if (ch.shape === 'terrace') {
+      rock.scale.set(rock.scale.x * ch.scale * 1.38, rock.scale.y * ch.scale * 0.88, rock.scale.z * ch.scale * 0.78);
+    } else {
+      rock.scale.multiplyScalar(ch.scale);
+    }
+    rock.position.set(0, 0.04, 0);
+    const useSeamlessTerrain = ch.shape !== 'spire';
+    rock.traverse(n => {
+      if (!n.isMesh) return;
+      n.receiveShadow = true;
+      n.castShadow = false;
+      if (useSeamlessTerrain && plateauMat) {
+        n.material = isMoon && moonPlateauMat ? moonPlateauMat : plateauMat;
+      } else if (isMoon && n.material?.isMeshStandardMaterial) {
+        const m = n.material.clone();
+        m.color.multiply(new T.Color(0.84, 0.80, 1.15));
+        m.emissive = new T.Color(0x181230);
+        m.emissiveIntensity = 0.22;
+        n.material = m;
+      }
+    });
+    g.add(rock);
+    if (ch.waterfall) {
+      const fall = new T.Mesh(new T.PlaneGeometry(0.55, 5.8), waterMat);
+      fall.position.set(0, -2.9, ch.scale * 3.8);
+      g.add(fall);
+    }
+    return g;
   }
 
   function clearGroup(g) {
@@ -508,10 +650,27 @@ export function createBuilder(ctx) {
       grp.plots.add(north, makeBridge(bFrom, bTo, isMoon));
     }
 
-    // 2. Rebuild Placed Decorations on all unlocked slots
+    // 1b. Rebuild Custom Fused Biplanes-Style Island Rock Chunks (seamless tri-planar mossy rock!)
+    clearGroup(grp.chunks);
+    for (const ch of (st.chunks || [])) {
+      const chunkObj = makeShapeChunk(ch, isleKey);
+      grp.chunks.add(chunkObj);
+      if (ch.bridge) {
+        const anc = DOCK_ANCHORS.find(a => a.id === ch.id) || DOCK_ANCHORS[0];
+        const bFrom = new T.Vector3(c.x + Math.cos(anc.ang) * 3.4, cfg.baseY, c.z + Math.sin(anc.ang) * 3.4);
+        const bTo = new T.Vector3(c.x + Math.cos(anc.ang) * Math.max(3.9, ch.dist - 0.9), cfg.baseY + (ch.dy || 0), c.z + Math.sin(anc.ang) * Math.max(3.9, ch.dist - 0.9));
+        grp.chunks.add(makeBridge(bFrom, bTo, isMoon));
+      }
+      if (popNew && popNew === 'chunk_' + ch.id) {
+        chunkObj.scale.setScalar(0.01);
+        popIns.push({ group: chunkObj, t: 0 });
+      }
+    }
+    grp.chunks.updateMatrixWorld(true);
+
+    // 2. Rebuild Placed Decorations on all unlocked + custom chunk slots!
     clearGroup(grp.decor);
-    for (const slot of SLOT_BLUEPRINTS) {
-      if (slot.req && !st.plots[slot.req]) continue;
+    for (const slot of getAllOpenSlots(isleKey)) {
       const decorId = st.slots[slot.id];
       if (!decorId) continue;
       const obj = makeDecorObject(decorId, isleKey);
@@ -575,21 +734,55 @@ export function createBuilder(ctx) {
     rebuildPads();
   }
 
-  // Build glowing 3D placement rings on every available slot of the active island when placing a decor!
+  // Build glowing 3D placement rings for EITHER decor placement OR Biplanes-style rock chunk sculpting!
   function rebuildPads() {
     padMeshes.length = 0;
     for (const k of Object.keys(islandGroups)) clearGroup(islandGroups[k].pads);
-    if (!placingDecorId) return;
+    for (let i = animItems.length - 1; i >= 0; i--) {
+      if (animItems[i].isle === 'pad') animItems.splice(i, 1);
+    }
+    if (!placingDecorId && !sculptMode) return;
     const isleKey = getActiveIsland();
     const cfg = islands[isleKey];
     if (!cfg) return;
     const st = state.islands[isleKey];
     const grp = islandGroups[isleKey].pads;
     const isMoon = isleKey === 'moon';
-    const ringCol = isMoon ? 0xd9a8ff : 0xffe07a;
 
-    for (const slot of SLOT_BLUEPRINTS) {
-      if (slot.req && !st.plots[slot.req]) continue;
+    if (sculptMode) {
+      for (const anc of DOCK_ANCHORS) {
+        const existing = (st.chunks || []).find(x => x.id === anc.id);
+        const isSel = selectedChunkId === anc.id;
+        const dist = existing ? existing.dist : 4.45;
+        const wx = cfg.center.x + Math.cos(anc.ang) * dist;
+        const wz = cfg.center.z + Math.sin(anc.ang) * dist;
+        const wy = cfg.baseY + (existing?.dy || 0) + 0.16;
+        const ringCol = isSel ? 0xffe466 : (existing ? 0x62f5c0 : 0x68d4ff);
+        const pad = new T.Group();
+        pad.position.set(wx, wy, wz);
+        const ring = new T.Mesh(
+          new T.RingGeometry(0.55, 0.82, 24),
+          new T.MeshBasicMaterial({ color: ringCol, transparent: true, opacity: isSel ? 0.98 : 0.82, side: T.DoubleSide, depthWrite: false })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        const hit = new T.Mesh(
+          new T.CylinderGeometry(1.15, 1.15, 1.4, 12),
+          new T.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false })
+        );
+        hit.position.y = 0.45;
+        hit.userData = { dockId: anc.id, isleKey, isSculpt: true };
+        const halo = new T.Sprite(new T.SpriteMaterial({ map: isMoon ? moonGlow : warmGlow, color: ringCol, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: isSel ? 0.95 : 0.72 }));
+        halo.position.y = 0.52; halo.scale.setScalar(isSel ? 1.75 : 1.35);
+        pad.add(ring, hit, halo);
+        grp.add(pad);
+        padMeshes.push(hit);
+        animItems.push({ kind: 'pad', mesh: ring, halo, isle: 'pad', phase: anc.ang * 2 });
+      }
+      return;
+    }
+
+    const ringCol = isMoon ? 0xd9a8ff : 0xffe07a;
+    for (const slot of getAllOpenSlots(isleKey)) {
       const wp = slotWorldPos(isleKey, slot);
       const pad = new T.Group();
       pad.position.set(wp.x, wp.y + 0.08, wp.z);
@@ -598,7 +791,6 @@ export function createBuilder(ctx) {
         new T.MeshBasicMaterial({ color: ringCol, transparent: true, opacity: 0.88, side: T.DoubleSide, depthWrite: false })
       );
       ring.rotation.x = -Math.PI / 2;
-      // Invisible taller hit-cylinder so tapping on phone/desktop is super effortless!
       const hit = new T.Mesh(
         new T.CylinderGeometry(0.75, 0.75, 0.9, 12),
         new T.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false })
@@ -679,8 +871,8 @@ export function createBuilder(ctx) {
   function placeDecorOnSlot(slotId, decorId, isleKey = getActiveIsland()) {
     const st = state.islands[isleKey];
     if (!st) return false;
-    const slot = SLOT_BLUEPRINTS.find(s => s.id === slotId);
-    if (!slot || (slot.req && !st.plots[slot.req])) return false;
+    const slot = getAllOpenSlots(isleKey).find(s => s.id === slotId);
+    if (!slot) return false;
     if (decorId) {
       if (!state.unlocked[decorId]) return false;
       st.slots[slotId] = decorId;
@@ -697,6 +889,118 @@ export function createBuilder(ctx) {
     return true;
   }
 
+  // ---- Freeform Biplanes-Style Rock Chunk Sculpting API (dock, rotate, scale, lift, swap!) ----
+  const sculptBar = document.querySelector('#sculpt-bar');
+  const sculptTitle = document.querySelector('#sculpt-title');
+  const sculptControls = document.querySelector('#sculpt-controls');
+
+  function addOrSelectChunk(dockId, shapeId = sculptShape, isleKey = getActiveIsland()) {
+    const st = state.islands[isleKey];
+    if (!st) return false;
+    if (!st.chunks) st.chunks = [];
+    let ch = st.chunks.find(x => x.id === dockId);
+    if (!ch) {
+      const def = SHAPE_DEFS.find(s => s.id === shapeId) || SHAPE_DEFS[0];
+      if (!spend(def.cost)) return false;
+      const anc = DOCK_ANCHORS.find(a => a.id === dockId) || DOCK_ANCHORS[0];
+      ch = { id: dockId, shape: def.id, dist: 4.35, rot: Number((anc.ang + 0.4).toFixed(2)), scale: 0.50, dy: -0.05, waterfall: false, bridge: false };
+      st.chunks.push(ch);
+      saveState(state);
+      selectedChunkId = dockId;
+      rebuildIsland(isleKey, 'chunk_' + dockId);
+      celebrate(chunkCenterPos(isleKey, ch).add(new T.Vector3(0, 0.6, 0)), isleKey);
+    } else {
+      selectedChunkId = dockId;
+      rebuildPads();
+    }
+    renderSculptBar();
+    renderUI();
+    return true;
+  }
+
+  function tweakChunk(dockId, delta = {}, isleKey = getActiveIsland()) {
+    const st = state.islands[isleKey];
+    const ch = st?.chunks?.find(x => x.id === dockId);
+    if (!ch) return false;
+    if (delta.rot !== undefined) ch.rot = (ch.rot + delta.rot + Math.PI * 2) % (Math.PI * 2);
+    if (delta.dist !== undefined) ch.dist = T.MathUtils.clamp(ch.dist + delta.dist, 3.25, 6.85);
+    if (delta.scale !== undefined) ch.scale = T.MathUtils.clamp(ch.scale + delta.scale, 0.34, 0.85);
+    if (delta.dy !== undefined) ch.dy = T.MathUtils.clamp(ch.dy + delta.dy, -0.75, 1.35);
+    if (delta.cycleShape) {
+      const idx = SHAPE_DEFS.findIndex(s => s.id === ch.shape);
+      ch.shape = SHAPE_DEFS[(idx + 1) % SHAPE_DEFS.length].id;
+    }
+    if (delta.shape) ch.shape = delta.shape;
+    if (delta.waterfall) ch.waterfall = !ch.waterfall;
+    if (delta.bridge) ch.bridge = !ch.bridge;
+    saveState(state);
+    voice.play('pop', 1);
+    rebuildIsland(isleKey, false);
+    renderSculptBar();
+    renderUI();
+    return true;
+  }
+
+  function removeChunk(dockId, isleKey = getActiveIsland()) {
+    const st = state.islands[isleKey];
+    if (!st?.chunks) return false;
+    const idx = st.chunks.findIndex(x => x.id === dockId);
+    if (idx < 0) return false;
+    st.chunks.splice(idx, 1);
+    delete st.slots['chunk_' + dockId];
+    if (selectedChunkId === dockId) selectedChunkId = st.chunks[0]?.id || null;
+    saveState(state);
+    rebuildIsland(isleKey, false);
+    renderSculptBar();
+    renderUI();
+    return true;
+  }
+
+  function renderSculptBar() {
+    if (!sculptBar) return;
+    if (!sculptMode) { sculptBar.hidden = true; return; }
+    sculptBar.hidden = false;
+    const isleKey = getActiveIsland();
+    const ch = state.islands[isleKey]?.chunks?.find(x => x.id === selectedChunkId);
+    const shDef = SHAPE_DEFS.find(s => s.id === (ch?.shape || sculptShape)) || SHAPE_DEFS[0];
+    if (sculptTitle) {
+      if (ch) {
+        const deg = Math.round((ch.rot * 180 / Math.PI) % 360);
+        sculptTitle.textContent = `${shDef.icon} ${shDef.title} · ${deg}° · ${Math.round(ch.scale * 100)}%`;
+      } else {
+        sculptTitle.textContent = `Нажми на голубой круг вокруг острова, чтобы пристыковать: ${shDef.icon} ${shDef.title} (✦ ${shDef.cost})`;
+      }
+    }
+    if (sculptControls) sculptControls.hidden = !ch;
+  }
+
+  function startSculpting(shapeId = 'ridge', preselectDockId = null) {
+    placingDecorId = null;
+    if (placeBar) placeBar.hidden = true;
+    sculptMode = true;
+    sculptShape = shapeId;
+    const isleKey = getActiveIsland();
+    selectedChunkId = preselectDockId || (state.islands[isleKey]?.chunks?.slice(-1)[0]?.id || null);
+    const upgSheet = document.querySelector('#upgrade-sheet');
+    if (upgSheet) upgSheet.hidden = true;
+    rebuildPads();
+    renderSculptBar();
+  }
+
+  document.querySelector('#sc-rot-l')?.addEventListener('click', () => selectedChunkId && tweakChunk(selectedChunkId, { rot: -Math.PI / 6 }));
+  document.querySelector('#sc-rot-r')?.addEventListener('click', () => selectedChunkId && tweakChunk(selectedChunkId, { rot: Math.PI / 6 }));
+  document.querySelector('#sc-in')?.addEventListener('click', () => selectedChunkId && tweakChunk(selectedChunkId, { dist: -0.45 }));
+  document.querySelector('#sc-out')?.addEventListener('click', () => selectedChunkId && tweakChunk(selectedChunkId, { dist: 0.45 }));
+  document.querySelector('#sc-down')?.addEventListener('click', () => selectedChunkId && tweakChunk(selectedChunkId, { dy: -0.22 }));
+  document.querySelector('#sc-up')?.addEventListener('click', () => selectedChunkId && tweakChunk(selectedChunkId, { dy: 0.22 }));
+  document.querySelector('#sc-sm')?.addEventListener('click', () => selectedChunkId && tweakChunk(selectedChunkId, { scale: -0.07 }));
+  document.querySelector('#sc-lg')?.addEventListener('click', () => selectedChunkId && tweakChunk(selectedChunkId, { scale: 0.07 }));
+  document.querySelector('#sc-shape')?.addEventListener('click', () => selectedChunkId && tweakChunk(selectedChunkId, { cycleShape: true }));
+  document.querySelector('#sc-fall')?.addEventListener('click', () => selectedChunkId && tweakChunk(selectedChunkId, { waterfall: true }));
+  document.querySelector('#sc-bridge')?.addEventListener('click', () => selectedChunkId && tweakChunk(selectedChunkId, { bridge: true }));
+  document.querySelector('#sc-del')?.addEventListener('click', () => selectedChunkId && removeChunk(selectedChunkId));
+  document.querySelector('#sc-done')?.addEventListener('click', () => stopPlacing());
+
   // Live 3D Click-to-Place mode!
   const placeBar = document.querySelector('#place-bar');
   const placeTitle = document.querySelector('#place-title');
@@ -705,6 +1009,9 @@ export function createBuilder(ctx) {
   function startPlacing(decorId) {
     const def = DECOR_DEFS.find(d => d.id === decorId);
     if (!def || !state.unlocked[decorId]) return;
+    sculptMode = false;
+    selectedChunkId = null;
+    if (sculptBar) sculptBar.hidden = true;
     placingDecorId = decorId;
     const upgSheet = document.querySelector('#upgrade-sheet');
     if (upgSheet) upgSheet.hidden = true;
@@ -715,17 +1022,24 @@ export function createBuilder(ctx) {
 
   function stopPlacing() {
     placingDecorId = null;
+    sculptMode = false;
+    selectedChunkId = null;
     if (placeBar) placeBar.hidden = true;
+    if (sculptBar) sculptBar.hidden = true;
     rebuildPads();
   }
   if (placeDoneBtn) placeDoneBtn.onclick = stopPlacing;
 
   function handleTap(raycaster) {
-    if (!placingDecorId || !padMeshes.length) return false;
+    if ((!placingDecorId && !sculptMode) || !padMeshes.length) return false;
     const hits = raycaster.intersectObjects(padMeshes, false);
     if (!hits.length) return false;
-    const { slotId, isleKey } = hits[0].object.userData;
-    placeDecorOnSlot(slotId, placingDecorId, isleKey);
+    const ud = hits[0].object.userData;
+    if (ud.isSculpt) {
+      addOrSelectChunk(ud.dockId, sculptShape, ud.isleKey);
+      return true;
+    }
+    placeDecorOnSlot(ud.slotId, placingDecorId, ud.isleKey);
     return true;
   }
 
@@ -743,12 +1057,13 @@ export function createBuilder(ctx) {
     const st = state.islands[isleKey];
     if (!st) return 0;
     const plots = Object.values(st.plots).filter(Boolean).length;
+    const chunks = (st.chunks || []).length;
     const garlands = Object.values(st.garlands).filter(Boolean).length;
     const decorPts = Object.values(st.slots).reduce((acc, id) => {
       const def = DECOR_DEFS.find(d => d.id === id);
       return acc + (def?.cozy || 10);
     }, 0);
-    return plots * 20 + garlands * 15 + decorPts;
+    return plots * 20 + chunks * 18 + garlands * 15 + decorPts;
   }
 
   function cozyTitle(score) {
@@ -785,7 +1100,8 @@ export function createBuilder(ctx) {
 
   function renderUI() {
     if (!upgList) return;
-    const isleKey = getActiveIsland();
+    const rawKey = getActiveIsland();
+    const isleKey = state.islands[rawKey] ? rawKey : 'kochkar';
     const isMoon = isleKey === 'moon';
     const st = state.islands[isleKey];
     const sparks = games.progress().sparks;
@@ -800,6 +1116,37 @@ export function createBuilder(ctx) {
     upgList.innerHTML = '';
 
     if (activeTab === 'plots') {
+      const scCard = document.createElement('article');
+      scCard.className = 'upg-card';
+      scCard.style.gridColumn = '1 / -1';
+      const chunks = st.chunks || [];
+      scCard.innerHTML = `
+        <div class="upg-top">
+          <div class="upg-ico">🧩</div>
+          <div class="upg-copy">
+            <div class="upg-head"><h3>Конструктор формы острова (как в Biplanes!)</h3><span class="up-pips"><span class="up-pip on">Стыков: ${chunks.length}/8</span></span></div>
+            <p class="upg-desc">Стыкуй разные формы скал по всему периметру, <b>крути на любой угол</b>, меняй размер, высоту и добавляй водопады! На каждой скале открывается место под декор.</p>
+          </div>
+        </div>
+        <div class="slot-chips" id="shape-picks"></div>`;
+      const picks = scCard.querySelector('#shape-picks');
+      for (const sh of SHAPE_DEFS) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'sky-chip';
+        b.textContent = `${sh.icon} ${sh.title} · ✦ ${sh.cost}`;
+        b.title = sh.desc;
+        b.onclick = () => startSculpting(sh.id, null);
+        picks.append(b);
+      }
+      if (chunks.length) {
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button'; editBtn.className = 'upg-buy';
+        editBtn.textContent = `↺ Крутить / настроить скалы (${chunks.length})`;
+        editBtn.onclick = () => startSculpting(chunks[0].shape, chunks[0].id);
+        picks.append(editBtn);
+      }
+      upgList.append(scCard);
+
       for (const def of PLOT_DEFS) {
         const built = st.plots[def.id];
         const canBuy = !built && sparks >= def.cost;
@@ -824,7 +1171,7 @@ export function createBuilder(ctx) {
         upgList.append(card);
       }
     } else if (activeTab === 'decor') {
-      const openSlots = SLOT_BLUEPRINTS.filter(s => !s.req || st.plots[s.req]);
+      const openSlots = getAllOpenSlots(isleKey);
       for (const def of DECOR_DEFS) {
         const unlocked = Boolean(state.unlocked[def.id]);
         const canBuy = !unlocked && sparks >= def.cost;
@@ -981,8 +1328,12 @@ export function createBuilder(ctx) {
       stopPlacing(); renderUI();
       if (upgSheet) upgSheet.hidden = false;
     },
-    isPlacing: () => Boolean(placingDecorId),
+    isPlacing: () => Boolean(placingDecorId || sculptMode),
     startPlacing,
+    startSculpting,
+    addOrSelectChunk,
+    tweakChunk,
+    removeChunk,
     stopPlacing,
     buyPlot,
     buyGarland,

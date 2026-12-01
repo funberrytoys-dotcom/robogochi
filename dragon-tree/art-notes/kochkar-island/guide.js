@@ -8,11 +8,11 @@ const KEY = 'toysberry.kochkar.guide.v1';
 const SEEN = 'toysberry.kochkar.lastSeen';
 
 const STEPS = [
-  { id: 'feed',  hint: 'Малыш проголодался — нажми «Ягоды»',      target: '#feed',      say: 'Я голодный! Дашь ягодку?' },
-  { id: 'pet',   hint: 'Погладь малыша — коснись его пальцем',     target: null,         say: 'Погладь меня!' },
+  { id: 'feed',  reward: 3, hint: 'Малыш проголодался — нажми «Ягоды»',      target: '#feed',      say: 'Я голодный! Дашь ягодку?' },
+  { id: 'pet',   reward: 3, hint: 'Погладь малыша — коснись его пальцем',     target: null,         say: 'Погладь меня!' },
   // a target list: the first one that is on screen gets the arrow (inside an open sheet, its button)
-  { id: 'game',  hint: 'Поиграй с ним — открой «✦ Игры»',          target: ['#games-sheet:not([hidden]) .gc-play[data-game="fire"]', '#games-btn'], say: 'Давай поиграем!' },
-  { id: 'build', hint: 'Построй Небесный пирс — нажми «Остров»',   target: ['#upgrade-sheet:not([hidden]) #upg-list .upg-buy', '#upg-btn'], say: 'Построим мне пирс?' },
+  { id: 'game',  reward: 6, hint: 'Поиграй с ним — открой «✦ Игры»',          target: ['#games-sheet:not([hidden]) .gc-play[data-game="fire"]', '#games-btn'], say: 'Давай поиграем!' },
+  { id: 'build', reward: 10, hint: 'Построй Небесный пирс — нажми «Остров»',  target: ['#upgrade-sheet:not([hidden]) #upg-list .upg-buy', '#upg-btn'], say: 'Построим мне пирс?' },
 ];
 const DONE_SAY = 'Ура! Теперь это наш дом!';
 
@@ -75,8 +75,8 @@ export function createGuide({ award, onStepDone } = {}) {
     if (!s || s.id !== id) return false;
     step++; save();
     onStepDone?.(id, step >= STEPS.length);
-    if (step >= STEPS.length) { light(null); award?.(20); say(DONE_SAY, 4); }
-    else { award?.(5); askedAt = clockNow + 2.6; }   // the next request comes after a short pause
+    if (step >= STEPS.length) { light(null); award?.(s.reward || 10); say(DONE_SAY, 4); }
+    else { award?.(s.reward || 3); askedAt = clockNow + 2.6; }   // exact milestone Sparks earned for real first steps!
     return true;
   }
 
@@ -118,7 +118,7 @@ export function createGuide({ award, onStepDone } = {}) {
         arrow.classList.toggle('up', below);
         arrow.style.display = 'block'; arrow.style.left = (r.left + r.width / 2) + 'px'; arrow.style.top = (below ? r.bottom + 8 : r.top - 8) + 'px';
       } else arrow.style.display = 'none';
-      const sheet = document.querySelector('#games-sheet:not([hidden]),#upgrade-sheet:not([hidden]),#stats-sheet:not([hidden])');
+      const sheet = document.querySelector('#games-sheet:not([hidden]),#tricks-sheet:not([hidden]),#upgrade-sheet:not([hidden]),#stats-sheet:not([hidden])');
       const show = clock < bubbleUntil && head && !busy && !sheet;
       bubble.classList.toggle('on', Boolean(show));
       if (show) bubble.style.left = head.x + 'px', bubble.style.top = (head.y - 14) + 'px';

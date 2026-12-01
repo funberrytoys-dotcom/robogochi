@@ -8,9 +8,9 @@ export const UPGRADE_DEFS=[
     icon:'🏝️',
     title:'Расширение острова',
     levels:[
-      {name:'Восточная терраса',cost:12,desc:'Парящая скала с друидским мостиком и фонарями'},
-      {name:'Западный кристальный утёс',cost:24,desc:'Вторая парящая терраса с лианами и рунами'},
-      {name:'Великий архипелаг',cost:42,desc:'Расширение плато, северный балкон и водопад'}
+      {name:'Восточная терраса',cost:35,desc:'Парящая скала с друидским мостиком и фонарями'},
+      {name:'Западный кристальный утёс',cost:75,desc:'Вторая парящая терраса с лианами и рунами'},
+      {name:'Великий архипелаг',cost:140,desc:'Расширение плато, северный балкон и водопад'}
     ]
   },
   {
@@ -18,9 +18,9 @@ export const UPGRADE_DEFS=[
     icon:'🌳',
     title:'Сердце Древа',
     levels:[
-      {name:'Живые руны коры',cost:10,desc:'Древо растёт, вокруг кроны парят 3 кристалла'},
-      {name:'Цветущая крона',cost:22,desc:'Светящиеся бутоны-фонарики и усиленная аура'},
-      {name:'Великое Древо Жизни',cost:38,desc:'Золотой венец друидов и 6 духовных кристаллов'}
+      {name:'Живые руны коры',cost:30,desc:'Древо растёт, вокруг кроны парят 3 кристалла'},
+      {name:'Цветущая крона',cost:70,desc:'Светящиеся бутоны-фонарики и усиленная аура'},
+      {name:'Великое Древо Жизни',cost:135,desc:'Золотой венец друидов и 6 духовных кристаллов'}
     ]
   },
   {
@@ -28,9 +28,9 @@ export const UPGRADE_DEFS=[
     icon:'🛏️',
     title:'Гнездо отдыха',
     levels:[
-      {name:'Мшистая лежанка',cost:10,desc:'Уютный венок ветвей и мягкого мха для сна'},
-      {name:'Тёплый очаг камней',cost:20,desc:'Тлеющие янтарные камни греют больное крыло'},
-      {name:'Кристальный шатёр',cost:36,desc:'Арка из живых лиан и аметистовых кристаллов'}
+      {name:'Мшистая лежанка',cost:25,desc:'Уютный венок ветвей и мягкого мха для сна'},
+      {name:'Тёплый очаг камней',cost:60,desc:'Тлеющие янтарные камни греют больное крыло'},
+      {name:'Кристальный шатёр',cost:120,desc:'Арка из живых лиан и аметистовых кристаллов'}
     ]
   },
   {
@@ -38,9 +38,9 @@ export const UPGRADE_DEFS=[
     icon:'🫐',
     title:'Поляна ягод и огня',
     levels:[
-      {name:'Ягодные кусты',cost:10,desc:'Волшебные кусты с сияющими лесными ягодами'},
-      {name:'Чаша изобилия',cost:20,desc:'Каменная чаша с ягодами и тёплыми фонариками'},
-      {name:'Алтарь Пламени',cost:36,desc:'Древняя жаровня с живым огнём и обелисками'}
+      {name:'Ягодные кусты',cost:25,desc:'Волшебные кусты с сияющими лесными ягодами'},
+      {name:'Чаша изобилия',cost:60,desc:'Каменная чаша с ягодами и тёплыми фонариками'},
+      {name:'Алтарь Пламени',cost:120,desc:'Древняя жаровня с живым огнём и обелисками'}
     ]
   }
 ];
@@ -82,13 +82,7 @@ export function createUpgrades(ctx){
   const levels=loadLevels();
   const root=new T.Group();root.name='IslandUpgradesRoot';scene.add(root);
 
-  // Give brand-new players a generous starter Spark gift (36 Sparks) so upgrades can be enjoyed right away!
-  const prog=games.progress();
-  const totalStart=levels.island+levels.tree+levels.nest+levels.feast;
-  if(totalStart===0&&prog.sparks<36&&!localStorage.getItem('toysberry.kochkar.gift.v1')){
-    games.award(36-prog.sparks,0,true);
-    try{localStorage.setItem('toysberry.kochkar.gift.v1','1')}catch{}
-  }
+  // Clean economy: players start at 0 Sparks and earn every Spark honestly!
 
   // Shared lightweight stylized Druid materials
   const barkMat=new T.MeshStandardMaterial({color:0x4b3324,roughness:.92});
