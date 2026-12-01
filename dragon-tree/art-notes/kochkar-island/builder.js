@@ -526,6 +526,17 @@ export function createBuilder(ctx) {
       }
     }
 
+    // Placed decor blocks the dragon's way (and the camera)
+    if (ctx.onDecorChanged) {
+      const list = grp.decor.children.map(o => {
+        const s0 = o.scale.x; o.scale.setScalar(1); o.updateMatrixWorld(true);   // a just-placed item is still popping in
+        const box = new T.Box3().setFromObject(o), size = box.getSize(new T.Vector3());
+        o.scale.setScalar(s0); o.updateMatrixWorld(true);
+        return { x: o.position.x - c.x, z: o.position.z - c.z, r: Math.max(0.18, 0.45 * Math.max(size.x, size.z)), top: box.max.y };
+      });
+      ctx.onDecorChanged(isleKey, list);
+    }
+
     // 3. Rebuild 3D Hanging Fairy-Light & Pennant Garlands!
     clearGroup(grp.garlands);
     const treeTop = new T.Vector3(cfg.treePos.x + 0.35, cfg.baseY + 2.55, cfg.treePos.y + 0.15);

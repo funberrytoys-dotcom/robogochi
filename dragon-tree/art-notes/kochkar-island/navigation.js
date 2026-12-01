@@ -11,17 +11,25 @@ export function islandNavigation(surface,objects){
  for(let j=-half;j<=half;j++)for(let i=-half;i<=half;i++){
    const p=new Vector2(i*step,j*step);cells.set(key(p.x,p.y),{p,h:surface(p.x,p.y),id:key(p.x,p.y)});
  }
+ // things built later (decor from the island shop) block the way too; set with setDynamic()
+ let dynamic=[];
  function valid(x,z){
    if(Math.abs(x)>4.6||Math.abs(z)>4.2)return false;
    for(const b of blockers)if(Math.hypot(x-b.x,z-b.z)<b.r+body)return false;
+   for(const b of dynamic)if(Math.hypot(x-b.x,z-b.z)<b.r+body*.6)return false;
    const h=cells.get(key(x,z))?.h??-8;if(h<minFloor)return false;
    for(let i=0;i<12;i++){
      const a=i*Math.PI/6,y=cells.get(key(x+body*Math.cos(a),z+body*Math.sin(a)))?.h??-8;
      if(y<minFloor||Math.abs(y-h)>.27)return false;
    }return true;
  }
- const open=Array.from(cells.values()).filter(c=>valid(c.p.x,c.p.y));
+ let open=Array.from(cells.values()).filter(c=>valid(c.p.x,c.p.y));
  if(!open.length)throw Error('Нет безопасной площадки для Кочкаря');
+ function setDynamic(list){
+   dynamic=list.filter(b=>Math.abs(b.x)<6&&Math.abs(b.z)<6);
+   const next=Array.from(cells.values()).filter(c=>valid(c.p.x,c.p.y));
+   if(next.length>20)open=next;else{dynamic=[];open=Array.from(cells.values()).filter(c=>valid(c.p.x,c.p.y))}
+ }
  function clear(a,b){const dist=a.distanceTo(b),n=Math.max(1,Math.ceil(dist/.10));
    for(let i=0;i<=n;i++){const t=i/n;if(!valid(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t))return false}return true;
  }
@@ -54,12 +62,12 @@ export function islandNavigation(surface,objects){
    const {x,z}=camera.position;
    const ground=cells.get(key(x,z))?.h;
    if(ground!==undefined&&ground>minFloor)camera.position.y=Math.max(camera.position.y,ground+.32);
-   for(const b of blockers){
+   for(const b of blockers.concat(dynamic)){
      if(camera.position.y>b.top+.16)continue;
      const d=Math.hypot(x-b.x,z-b.z),r=b.r+.24;
      if(d<r&&d>.001){camera.position.x=b.x+(x-b.x)*r/d;camera.position.z=b.z+(z-b.z)*r/d;}
    }
    camera.lookAt(target);
  }
- return {valid,clear,path,height:(x,z)=>cells.get(key(x,z))?.h??-8,nearest:p=>nearest(p).p.clone(),berry,guardCamera};
+ return {setDynamic,valid,clear,path,height:(x,z)=>cells.get(key(x,z))?.h??-8,nearest:p=>nearest(p).p.clone(),berry,guardCamera};
 }

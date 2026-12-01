@@ -1,3 +1,4 @@
+import {b64bytes} from './bytes.js';
 // The old drake has a breath layer, ElevenLabs voiced throat with 60 Hz jaw envelope,
 // layered earth-digging & cozy snore-purr, body impacts, and musical mini-game chimes.
 export function makeVoice(data){
@@ -44,11 +45,11 @@ export function makeVoice(data){
       for(let i=0;i<a.length;i++){last=(last+.11*(Math.random()*2-1))/1.075;a[i]=last*2.7;}
       for(const key of ['roar','grumble','purr','baby-purr','baby-grumble','baby-roar','baby-hatch','baby-yawn']){
         if(!data[key])continue;
-        const b=Uint8Array.from(atob(data[key]),c=>c.charCodeAt(0));
+        const b=b64bytes(data[key]);
         loading[key]=ctx.decodeAudioData(b.buffer).then(v=>{decoded[key]=v;envelopes[key]=buildEnvelope(v);return v}).catch(()=>null);
       }
       if(data.bgm){
-        const b=Uint8Array.from(atob(data.bgm),c=>c.charCodeAt(0));
+        const b=b64bytes(data.bgm);
         loading.bgm=ctx.decodeAudioData(b.buffer).then(v=>{decoded.bgm=v;startBgm();return v}).catch(()=>null);
       }
     }

@@ -138,7 +138,7 @@ export function enhanceMoonLook(dragonScene, rawColorTex = null) {
               outgoingLight += kEyeMask * eyeOpen * (diffuseColor.rgb * vec3(0.22, 0.45, 1.15) * 0.36 + vec3(1.0, 0.98, 0.95) * eyeSpec * 0.62);
 
               // Subtle celestial gold glow on crescent horns & tail moon (blazing bright during Starlight Cast!)
-              outgoingLight += kGoldMask * vec3(0.95, 0.76, 0.28) * (0.08 + 1.05 * castGlow);
+              outgoingLight += kGoldMask * vec3(0.95, 0.76, 0.28) * (0.08 + 0.5 * castGlow);   // stronger washed the feathers out to white
               #include <opaque_fragment>`
             );
       };

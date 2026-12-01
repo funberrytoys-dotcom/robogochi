@@ -381,6 +381,7 @@ export function createDragonMotion(dragonScene, opts = {}) {
         const sink = soleSink(L, drop);
         if (sink <= 2e-4) break;
         for (const C of L.chains) solveChain(C, sink * weight);
+        if (sink < 0.004) break;   // a small lift lands close enough in one pass (saves skinning the sole again)
       }
     }
   }

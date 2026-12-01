@@ -122,7 +122,7 @@ export function createMiniGames(ctx){
   const flameStreams=[];
   const projectiles=[];
   const sparkGeo=new T.OctahedronGeometry(.055,0);
-  const ringGeo=new T.RingGeometry(.16,.24,32);
+  const ringGeo=new T.RingGeometry(.2,.24,48);   // thin: grown 5x a thick ring reads as a white bubble
   const _pA=new T.Vector3(),_pB=new T.Vector3(),_dirV=new T.Vector3(),_lookV=new T.Vector3();
 
   // Dynamic point light for active fireballs / explosions

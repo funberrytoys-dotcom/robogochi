@@ -8,6 +8,7 @@ import {heartwood} from './heart.js';
 import {islandNavigation} from './navigation.js';
 import {createMiniGames} from './minigames.js';
 import {createDragonMotion} from './dragon-motion.js';
+import {b64bytes} from './bytes.js';
 import {enhanceDragonLook} from './dragon-look.js';
 import {createMoonMotion} from '../moon-elder/moon-motion.js';
 import {enhanceMoonLook} from '../moon-elder/moon-look.js';
@@ -103,10 +104,20 @@ vec3 rgbOf(vec3 c){vec3 p=abs(fract(c.xxx+vec3(1.,2./3.,1./3.))*6.-3.);return c.
   });
 }
 
+// Ground height looked up every frame: raycasting the whole island mesh each time is expensive on phones,
+// so heights are sampled once on a fine grid (cached as they are first needed) and blended between samples.
+function cachedHeight(fn,step=.05){
+  const m=new Map(),g=(a,b)=>{const k=a*65536+b;let v=m.get(k);if(v===undefined){v=fn(a*step,b*step);m.set(k,v)}return v};
+  return (x,z)=>{const fx=x/step,fz=z/step,i=Math.floor(fx),j=Math.floor(fz),u=fx-i,w=fz-j;
+    const a=g(i,j),b=g(i+1,j),c=g(i,j+1),d=g(i+1,j+1);
+    if(Math.min(a,b,c,d)<-7||Math.max(a,b,c,d)-Math.min(a,b,c,d)>.25)return fn(x,z);   // island edge or a step: exact
+    return (a*(1-u)+b*u)*(1-w)+(c*(1-u)+d*u)*w};
+}
+
 async function main(){
   const isMobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(matchMedia('(pointer:coarse)').matches&&innerWidth<900);
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:isMobile?'default':'high-performance'});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,isMobile?1.25:1.75));
+  renderer.setPixelRatio(Math.min(devicePixelRatio,isMobile?1.25:1.75));   // adapted at run time in frame()
   renderer.outputColorSpace=T.SRGBColorSpace;
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.06;
@@ -116,7 +127,7 @@ async function main(){
   if(isMobile)renderer.shadowMap.autoUpdate=false;
 
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(38,1,.07,180),controls=new OrbitControls(camera,canvas);
-  const gltf=new GLTFLoader(),read=k=>gltf.parseAsync(Uint8Array.from(atob(data[k]),c=>c.charCodeAt(0)).buffer,'');
+  const gltf=new GLTFLoader(),read=k=>gltf.parseAsync(b64bytes(data[k]).buffer,'');
   const decorKeys=['lighthouse','pier','flag','lantern','tent','arch','chest','statue','tower','crystal'];
   const [dragon,land,treeModel,rockModel,sky,ridge,fork,grassM,fernM,flowerM,bushM,baby,moonGltf,...decorRaw]=await Promise.all([
     read('dragon'),read('plateau'),read('elderTree'),read('rock'),makeWeather(scene,data,isMobile),
@@ -125,6 +136,18 @@ async function main(){
   ]);
   const decorModels={};
   decorKeys.forEach((k,i)=>{if(decorRaw[i]?.scene)decorModels[k]=decorRaw[i].scene});
+  // Phones: 2K textures are cut to 1K before they reach the GPU (a quarter of the video memory; on a phone screen
+  // the difference does not show). Five 2K maps alone took over 100 MB of GPU memory.
+  if(isMobile){
+    const done=new Set(),small=new Map(),cap=1024;
+    for(const g of [dragon,land,treeModel,rockModel,ridge,fork,grassM,fernM,flowerM,bushM,baby,moonGltf,...decorRaw])g?.scene?.traverse(n=>{
+      if(!n.isMesh)return;for(const m of [].concat(n.material))for(const key in m){const tx=m[key];
+        if(!tx||!tx.isTexture||done.has(tx))continue;done.add(tx);const im=tx.image;if(!im||!(im.width>cap))continue;
+        let c=small.get(im);   // textures can share one picture
+        if(!c){c=document.createElement('canvas');const k=cap/Math.max(im.width,im.height);c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+          c.getContext('2d').drawImage(im,0,0,c.width,c.height);small.set(im,c)}
+        tx.image=c;tx.needsUpdate=true}});
+  }
   const plants=[grassM,fernM,flowerM,bushM];
 
   function sized(node,size,axis,ground){
@@ -138,6 +161,7 @@ async function main(){
   const plateau=sized(land.scene,10,'x',false);scene.add(plateau);scene.updateMatrixWorld(true);
   const groundRay=new T.Raycaster(),down=new T.Vector3(0,-1,0);
   function surface(x,z){groundRay.set(new T.Vector3(x,6,z),down);return groundRay.intersectObject(plateau,true)[0]?.point.y??-8}
+  const surfaceFast=cachedHeight(surface);
 
   const moonTreeRaw=moonGltf?treeModel.scene.clone(true):null;
   const tree=sized(treeModel.scene,3.65,'y',true);
@@ -411,7 +435,7 @@ async function main(){
   const stFeedBtn=document.querySelector('#st-feed-btn');
   const stSleepBtn=document.querySelector('#st-sleep-btn');
   const moonNames={
-    idle:'Парит в сиянии Лунного Древа',
+    idle:'Нежится в сиянии Лунного Древа',
     walk:'Грациозно обходит Лунный остров',
     seek:'Учуяла лунные ягоды',
     eat:'Лакомится звёздными ягодами',
@@ -673,8 +697,11 @@ async function main(){
     // Safe open patrol points on Moon Island (clear of the Lunar Heart Tree & perimeter boulders)
     const moonStops=[[0.55,0.12],[1.45,-0.55],[-0.42,-0.65],[0.78,0.85],[-0.62,0.52]].filter(([lx,lz])=>moonSurface(moonCenter.x+lx,moonCenter.z+lz)>moonCenter.y-.55);
 
+    // What the Moon dragon must keep clear of (island-local x/z, radius, height it reaches): the tree and the rocks
+    const moonAvoid=[{x:-2.45,z:.15,r:1.35,rFly:2.8,top:4.4},...moonRockOffsets.map(([rx,rz,sc])=>({x:rx,z:rz,r:.42+.5*sc,top:.95*sc}))];
     moonNeighbor={
-      center:moonCenter,baseY:moonBaseY,surface:moonSurface,
+      avoid:moonAvoid,
+      center:moonCenter,baseY:moonBaseY,surface:cachedHeight(moonSurface),
       isle:moonIsle,tree:moonTree,treePos:moonTreePos,heart:moonHeart,
       motes:{geo:mmGeo,coords:mmCoords,orig:mmOrig,pts:mmPts},
       berries:moonBerries,shadow:moonShadow,stops:moonStops,stopIdx:0,
@@ -767,7 +794,8 @@ async function main(){
     voice,
     tweakStats,
     getActiveIsland:()=>activeIsland,
-    upgrades
+    upgrades,
+    onDecorChanged:(isle,list)=>{if(isle==='kochkar'){nav.setDynamic(list)}}
   });
 
   const treeBloom={value:0};
@@ -1439,7 +1467,7 @@ async function main(){
 
     egg.update(dt);
     {const night=(skyState.hour>19.5||skyState.hour<6)?1:0;rimTint.value.setRGB(1-.25*night,.88-.05*night,.72+.25*night)}
-    const rawGroundY=surface(pos.x,pos.y);
+    const rawGroundY=surfaceFast(pos.x,pos.y);
     const overIsland=rawGroundY>-1.5;
     groundY=(phase==='fly'||phase==='takeoff'||phase==='land')?(overIsland?Math.max(rawGroundY,0):0):rawGroundY;
     burial.value=bury;
@@ -1649,8 +1677,8 @@ async function main(){
       }else if(M.phase==='fly'){
         mDive=windowBellJS(mu,.34,.44,.54,.64);
         M.angle+=dt*(.86+.66*mDive);
-        const R=2.75;
-        M.local.lerp(new T.Vector2(.4+Math.cos(M.angle)*R,Math.sin(M.angle)*R*.88),1-Math.exp(-dt*3));
+        const R=2.45;   // the circle stays on the open side of the island (the Lunar tree stands at x=-2.45)
+        M.local.lerp(new T.Vector2(.85+Math.cos(M.angle)*R,Math.sin(M.angle)*R*.88),1-Math.exp(-dt*3));
         const tx=-Math.sin(M.angle)*R,tz=Math.cos(M.angle)*R*.88;
         const want=Math.atan2(tx,tz);
         const tr=Math.atan2(Math.sin(want-M.facing),Math.cos(want-M.facing));
@@ -1672,7 +1700,7 @@ async function main(){
           const fxPos=mp.clone().add(new T.Vector3(Math.sin(M.facing)*.75,.15,Math.cos(M.facing)*.75));
           games.burst(fxPos,0xd8a8ff,24,2.8,1.05);
           games.burst(M.rig.getCrescentWorld(new T.Vector3()),0xffe494,14,1.9,.8);
-          games.shockwave(fxPos,0xffe494,5.4,false);
+          games.shockwave(new T.Vector3(fxPos.x,M.carrier.position.y+.06,fxPos.z),0xb48cff,3.6,true);   // a flat lilac wave over the grass (a camera-facing ring read as a white bubble)
         }
       }else{
         const lookAtX=activeIsland==='moon'?camera.position.x:pos.x;
@@ -1680,6 +1708,13 @@ async function main(){
         const want=Math.atan2(lookAtX-(M.center.x+M.local.x),lookAtZ-(M.center.z+M.local.y));
         M.facing+=Math.atan2(Math.sin(want-M.facing),Math.cos(want-M.facing))*(1-Math.exp(-dt*1.8));
         M.height*=Math.exp(-dt*6);M.bank*=Math.exp(-dt*6);M.tilt*=Math.exp(-dt*6);
+      }
+      // Keep clear of the tree and the rocks: anything lower than an obstacle's top is pushed out of its circle
+      // (the body is long, so the dragon's own size is part of the radius).
+      for(const a of M.avoid){
+        if(M.height>a.top)continue;
+        const dx=M.local.x-a.x,dz=M.local.y-a.z,d=Math.hypot(dx,dz),r=M.height>.3&&a.rFly?a.rFly:a.r;   // the crown is wider than the trunk
+        if(d<r&&d>1e-4){const k=1-Math.exp(-dt*(M.phase==='fly'?6:12));M.local.x+=dx/d*(r-d)*k;M.local.y+=dz/d*(r-d)*k}
       }
       if(M.age>=M.limit){
         if(M.phase==='takeoff')startMoon('fly',7.6);
@@ -1760,14 +1795,26 @@ async function main(){
   function windowBellJS(t,a,b,c,d){return smooth((t-a)/(b-a))*(1-smooth((t-c)/(d-c)))}
 
   start(eggMode?'egg':'idle',eggMode?99:3.2);loading.hidden=true;let last=performance.now(),manual=false,frameIdx=0;
+  // Frame pacing on phones: full frame rate while something moves (a touch, a mini-game, the dragon walking or
+  // flying); a steady 30 fps only when everything is calm, to keep the phone cool. A frame is skipped only when it
+  // comes clearly early: rAF times jitter by a millisecond, and a hard 33 ms cut dropped frames at random (stutter).
+  // If frames still come slow, the picture renders slightly smaller instead of stuttering, and grows back later.
+  const basePR=Math.min(devicePixelRatio,isMobile?1.25:1.75);let pr=basePR,slowFor=0,fastFor=0,avgMs=16.7;
   function frame(t){
     requestAnimationFrame(frame);
     if(document.hidden||manual)return;
-    // Mobile anti-overheat FPS pacing: 30 FPS calm viewing, 45 FPS when interacting/playing mini-games
-    const minInterval=isMobile?(games.isActive()||t<interactionUntil?22:33):0;
+    const busy=games.isActive()||t<interactionUntil+2500||!['idle','sleep','egg','dig'].includes(phase)||activeIsland==='moon'&&moonNeighbor&&moonNeighbor.phase!=='idle';
+    const minInterval=isMobile&&!busy?33:0;
     const elapsed=t-last;
-    if(elapsed<minInterval)return;
+    if(elapsed<minInterval-4)return;
     const dt=Math.min(.12,elapsed/1000);last=t;
+    if(!minInterval&&elapsed<100){
+      avgMs+=(elapsed-avgMs)*.08;
+      if(avgMs>23){slowFor+=elapsed;fastFor=0}else if(avgMs<17.5){fastFor+=elapsed;slowFor=0}else{slowFor=fastFor=0}
+      const floor=isMobile?.72:1;
+      if(slowFor>1500&&pr>floor){pr=Math.max(floor,pr-.1);renderer.setPixelRatio(pr);slowFor=0;avgMs=16.7}
+      else if(fastFor>6000&&pr<basePR){pr=Math.min(basePR,pr+.05);renderer.setPixelRatio(pr);fastFor=0}
+    }
     tick(dt);controls.update();nav.guardCamera(camera,controls.target);
     if(isMobile&&(frameIdx++%2===0))renderer.shadowMap.needsUpdate=true;
     renderer.render(scene,camera);
