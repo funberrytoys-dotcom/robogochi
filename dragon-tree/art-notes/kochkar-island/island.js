@@ -16,6 +16,7 @@ import {createUpgrades} from './upgrades.js';
 import {createBuilder} from './builder.js';
 import {createTreeTricks} from './tree-tricks.js';
 import {createEgg} from './egg.js';
+import {createGuide} from './guide.js';
 
 const canvas=document.querySelector('canvas'),loading=document.querySelector('#loading');
 const mood=document.querySelector('#mood'),hint=document.querySelector('#hint'),feed=document.querySelector('#feed');
@@ -774,6 +775,10 @@ async function main(){
       voice.play('wing');
     }
   });
+  // First-five-minutes guide + the dragon's speech bubble (guide.js)
+  const guide=createGuide({award:n=>games.award(n,n,false),
+    onStepDone:(id,last)=>{if(last){start('purr',3);flightWait=Math.max(flightWait,clock+25);sleepWait=Math.max(sleepWait,clock+40)}}});
+  const headV=new T.Vector3(),headScreen={x:0,y:0};let lastHungry=-99,wasGameActive=false,petTaps=[];
 
   const trickFX={rollT:9,hopT:9,ringSwoop:null};
 
@@ -901,7 +906,7 @@ async function main(){
     if(state==='fall')voice.play('sigh');
     if(state==='sleep'){voice.play('snore');zTimer=.15;spawnZzz();}
     if(state==='dig'){voice.play('dig');puff(1.55);nextStep=.42;}
-    if(state==='wake'){voice.play('dig');puff(1.85);nextStep=.45;setTimeout(()=>voice.play('yawn'),900);}
+    if(state==='wake'){voice.play('dig');puff(1.85);nextStep=.45;setTimeout(()=>voice.play('yawn'),900);setTimeout(()=>guide.say('Доброе утро!',2.6),1500);}
     if(state==='eat')voice.play('berry');
     if(state==='fire')fireIntensity=1.0;
     if(state==='walk'||state==='seek'){
@@ -927,12 +932,13 @@ async function main(){
     pose.visible=true;evoT=0;evoFrom=.25;
     const c=egg.top();games.burst(c,0xffe39a,46,3.2,1.2);games.burst(c,0x8ff0c0,26,2.4,.9);games.shockwave(c,0xffe3a0,4.5,false);
     pulseHeart.boost(1.6);voice.play('win');voice.play('hatch');setTimeout(()=>start('purr',2.8),900);start('idle',.9);mood.textContent='Вылупился малыш Кочкарь!';
+    setTimeout(()=>guide.say('Привет! Я Кочкарь!',3.4),1300);
   }
   function backToEgg(){
     egg.reset();eggMode=true;try{localStorage.setItem('toysberry.kochkar.hatched','0')}catch{}
     if(stageKey!=='baby')useStage('baby');markStage();
     pending=false;berries.visible=false;feed.disabled=false;feed.textContent='Дать ягоды';burial.value=0;
-    pos.copy(eggSpot);pose.visible=false;start('egg',99);
+    pos.copy(eggSpot);pose.visible=false;start('egg',99);guide.reset();
   }
   // While the egg waits, the care buttons only hint at tapping it.
   document.addEventListener('click',e=>{
@@ -943,8 +949,9 @@ async function main(){
     if(eggMode){start('egg',99);return}
     if(games.isActive()){start('idle',4);return}
     if(pending){if(phase==='sleep'||phase==='dig'){queuedWake=true;start('wake',1.55)}else start('seek',1);return}
-    if(clock>=sleepWait){sleepWait=clock+52+Math.random()*9;start('dig',2.25);return}
-    if(clock>=flightWait){flightWait=clock+39+Math.random()*9;if(stage.fly){start('takeoff',1.15);return}}
+    // while the first-minutes guide runs he stays close by: no naps underground, no flights away
+    if(!guide.active()&&clock>=sleepWait){sleepWait=clock+52+Math.random()*9;start('dig',2.25);return}
+    if(!guide.active()&&clock>=flightWait){flightWait=clock+39+Math.random()*9;if(stage.fly){start('takeoff',1.15);return}}
     visits++;if(visits%3===0)start('grumble',2.15);else start('walk',2);
   }
 
@@ -963,7 +970,8 @@ async function main(){
       case 'eat':{
         berries.visible=false;const b=upgrades.bonuses();
         games.award(5,8);tweakStats({satiety:24*b.feedBonus,health:6*b.feedBonus,mood:12,flame:8});
-        pulseHeart.boost(.55);start('purr',2.6);break;
+        pulseHeart.boost(.55);start('purr',2.6);
+        guide.complete('feed');guide.say(['Ням! Спасибо!','Вкуснятина!','Ещё бы ягодку…'][Math.floor(Math.random()*3)]);break;
       }
       case 'purr':pending=false;feed.disabled=false;feed.textContent='Дать ягоды';start('idle',2);break;
       case 'walk':case 'grumble':case 'angry':case 'fire':start('idle',2+Math.random()*1.4);break;
@@ -1261,8 +1269,15 @@ async function main(){
       return;
     }
     if(eggMode){if(egg.hit(petRay))eggTap();return}
-    if(['walk','idle','grumble'].includes(phase)&&petRay.intersectObject(skin,false).length){
-      start('angry',3.15);
+    // A touch is a stroke: he purrs and is happy. Only a quick flurry of taps makes him roar - in play.
+    if(['walk','idle','grumble','purr'].includes(phase)&&petRay.intersectObject(skin,false).length){
+      petTaps=petTaps.filter(t=>clock-t<3.5);petTaps.push(clock);
+      if(petTaps.length>=4){petTaps=[];start('angry',3.15);mood.textContent='Рычит понарошку — играет!';guide.say('Р-р-р! Я грозный!',2.4);return}
+      if(phase!=='purr')start('purr',2.4);
+      games.burst(carrier.position.clone().add(new T.Vector3(0,.7*scale/3.55+.35,0)),0xff8fb1,10,1.4,.7);
+      tweakStats({mood:6});games.award(1,1,true);
+      if(!guide.complete('pet'))guide.say(['Мрр!','Ещё погладь!','Щекотно!'][Math.floor(Math.random()*3)],2.2);
+      else guide.say('Мрр! Как приятно!',2.6);
       return;
     }
     if(petRay.intersectObject(tree,true).length){
@@ -1778,6 +1793,24 @@ async function main(){
 
     for(const g of guests)updateGuest(g,dt);
     games.update(dt,clock);
+    {
+      const gameOn=games.isActive();
+      if(wasGameActive&&!gameOn&&!eggMode){if(!guide.complete('game'))guide.say('Здорово поиграли!',2.6);else guide.say('Ура! Ещё поиграем?',2.8)}
+      wasGameActive=gameOn;
+      if(!eggMode&&builder.hasPier('kochkar'))guide.complete('build');
+      if(!eggMode&&phase==='idle'&&stats.satiety<35&&clock-lastHungry>45&&!pending){lastHungry=clock;guide.say('Я проголодался…',3)}
+      let head=null;
+      if(!eggMode&&activeIsland!=='moon'&&pose.visible&&rig.nodes?.head){
+        rig.nodes.head.getWorldPosition(headV);headV.y+=.25*scale/3.55+.12;headV.project(camera);
+        if(headV.z<1&&Math.abs(headV.x)<1.1&&Math.abs(headV.y)<1.1){headScreen.x=(headV.x+1)/2*innerWidth;headScreen.y=(1-headV.y)/2*innerHeight;head=headScreen}
+      }
+      let eggPt=null;
+      if(eggMode&&activeIsland!=='moon'&&!document.querySelector('#games-sheet:not([hidden]),#upgrade-sheet:not([hidden])')){
+        headV.copy(egg.top()).project(camera);
+        if(headV.z<1&&Math.abs(headV.x)<1&&Math.abs(headV.y)<1)eggPt={x:(headV.x+1)/2*innerWidth,y:(1-headV.y)/2*innerHeight};
+      }
+      guide.update(dt,clock,{head,egg:eggPt,hatched:!eggMode&&activeIsland!=='moon',busy:gameOn||['sleep','dig','fly','takeoff','land'].includes(phase)});
+    }
     upgrades.update(dt,clock);
     builder.update(dt,clock,skyState);
     treeTricks.update(dt,clock);
@@ -1786,6 +1819,7 @@ async function main(){
       mood.textContent=moonNames[moonNeighbor.phase]||moonNames.idle;
       if(clock>6)hint.textContent='Твой Лунный остров · Нажми на Древо, Лунную или кнопки внизу';
     }else if(eggMode)hint.textContent=egg.taps?'Ещё! Постучи по яйцу':'Постучи по яйцу три раза';
+    else if(guide.active()&&!games.isActive())hint.textContent=guide.hint();
     else if(clock>10&&!games.isActive()){
       hint.textContent=phase==='sleep'?'Храпит под мхом · Разбуди ягодами':phase==='recover'?'Он бережёт больное крыло':'Нажми на Древо, соседний Лунный остров или ✦ Игры';
     }
@@ -1794,7 +1828,11 @@ async function main(){
   function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
   function windowBellJS(t,a,b,c,d){return smooth((t-a)/(b-a))*(1-smooth((t-c)/(d-c)))}
 
-  start(eggMode?'egg':'idle',eggMode?99:3.2);loading.hidden=true;let last=performance.now(),manual=false,frameIdx=0;
+  start(eggMode?'egg':'idle',eggMode?99:3.2);loading.hidden=true;
+  // Coming back: he turns to you and says hello (how warmly depends on how long you were away); a gift after half a day.
+  {const hello=guide.greeting(!eggMode);if(hello)setTimeout(()=>{if(eggMode||games.isActive())return;
+    desiredFacing=Math.atan2(camera.position.x-pos.x,camera.position.z-pos.y);start('purr',2.8);guide.say(hello.text,3.6);
+    if(hello.gift){games.award(hello.gift,0,false);hint.textContent=`Подарок за возвращение: +${hello.gift} ✦`}},1600)}let last=performance.now(),manual=false,frameIdx=0;
   // Frame pacing on phones: full frame rate while something moves (a touch, a mini-game, the dragon walking or
   // flying); a steady 30 fps only when everything is calm, to keep the phone cool. A frame is skipped only when it
   // comes clearly early: rAF times jitter by a millisecond, and a hard 33 ms cut dropped frames at random (stutter).
